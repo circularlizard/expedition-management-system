@@ -3,13 +3,14 @@ declare(strict_types=1);
 
 namespace EMS\Modules\RouteEngine;
 
+use EMS\Contracts\BackupContributorInterface;
 use EMS\Contracts\ModuleInterface;
 use EMS\Modules\RouteEngine\Admin\Admin_Studio_Controller;
 use EMSRoute\Core\REST\DEM_Management_Controller;
 use EMSRoute\Core\REST\Route_Card_Controller;
 use EMSRoute\Core\REST\Settings_Controller;
 
-class RouteEngineModule implements ModuleInterface {
+class RouteEngineModule implements ModuleInterface, BackupContributorInterface {
 
 	public function getSlug(): string {
 		return 'route_engine';
@@ -48,5 +49,42 @@ class RouteEngineModule implements ModuleInterface {
 		( new Route_Card_Controller() )->register_routes();
 		( new DEM_Management_Controller() )->register_routes();
 		( new Settings_Controller() )->register_routes();
+	}
+
+	/**
+	 * @return array<string>
+	 */
+	public function getBackupTables(): array {
+		return array(
+			'dofe_route_cards',
+		);
+	}
+
+	/**
+	 * @return array<string>
+	 */
+	public function getBackupPostTypes(): array {
+		return array();
+	}
+
+	/**
+	 * @return array<string>
+	 */
+	public function getBackupOptionNames(): array {
+		return array();
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function exportData(): array {
+		return array();
+	}
+
+	/**
+	 * @param array<string, mixed> $data
+	 */
+	public function importData( array $data ): bool {
+		return true;
 	}
 }

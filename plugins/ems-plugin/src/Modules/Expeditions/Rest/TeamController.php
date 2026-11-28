@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace EMS\Modules\Expeditions\Rest;
 
+use EMS\Core\Feature_Flags;
 use EMS\Data\Expedition_Repository;
 use EMS\Data\Team_Member_Repository;
 use EMS\Data\Team_Repository;
@@ -11,6 +12,7 @@ use EMS\Modules\Expeditions\Services\TeamSolverService;
 use EMS\Modules\Expeditions\Services\WishlistMatcherService;
 use EMS\Modules\Expeditions\Services\WishlistPreferenceRepository;
 use EMS\Modules\Notifications\Services\ExpeditionOfferDispatcher;
+use EMS\Modules\Notifications\Services\NotificationDispatcher;
 use EMS\Modules\Signups\Services\SignupStatusTransitionService;
 
 /**
@@ -321,7 +323,7 @@ class TeamController {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function list_teams( \WP_REST_Request $request ): \WP_REST_Response {
+	public function list_teams( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$filter_level     = strtolower( sanitize_text_field( (string) ( $request->get_param( 'dofe_level' ) ?? '' ) ) );
 		$filter_transport = $this->normalize_transport( (string) ( $request->get_param( 'transport_mode' ) ?? '' ) );
 
@@ -769,33 +771,24 @@ class TeamController {
 				$to       = (string) ( $envelope['to'] ?? '' );
 				$cc       = (array) ( $envelope['cc'] ?? array() );
 
-				if ( $to !== '' ) {
-					$name    = trim( ( $signup['explorer_first_name'] ?? '' ) . ' ' . ( $signup['explorer_last_name'] ?? '' ) );
-					$subject = 'Re: Your DofE Expedition Place Offer Query';
-					$body_tx = "Hi {$name},\n\n{$reply_message}\n\nYou can now log back into the Explorer Portal to respond to your Place Offer.\n";
-					$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
-					if ( ! empty( $cc ) ) {
-						$headers[] = 'Cc: ' . implode( ', ', $cc );
-					}
-					$sent = (bool) wp_mail( $to, $subject, $body_tx, $headers );
-
-					$wpdb->insert(
-						$wpdb->prefix . 'ems_notification_logs',
+				if ( $to !== '' && Feature_Flags::is_enabled( 'notifications' ) ) {
+					$name       = trim( ( $signup['explorer_first_name'] ?? '' ) . ' ' . ( $signup['explorer_last_name'] ?? '' ) );
+					$subject    = 'Re: Your DofE Expedition Place Offer Query';
+					$body_tx    = "Hi {$name},\n\n{$reply_message}\n\nYou can now log back into the Explorer Portal to respond to your Place Offer.\n";
+					$dispatcher = new NotificationDispatcher( $wpdb );
+					$dispatcher->sendRaw(
+						'offer_query_reply',
+						$to,
+						$subject,
+						$body_tx,
+						$cc,
+						array(),
+						array( 'Content-Type: text/plain; charset=UTF-8' ),
 						array(
-							'template_slug'      => 'offer_query_reply',
 							'trigger_type'       => 'manual',
-							'dispatch_mode'      => 'immediate',
-							'recipient_to'       => $to,
-							'recipient_cc'       => ! empty( $cc ) ? implode( ', ', $cc ) : null,
-							'recipient_email'    => $to,
-							'cc_emails'          => ! empty( $cc ) ? implode( ', ', $cc ) : null,
-							'subject'            => $subject,
 							'target_scout_id'    => $s_scout_id,
 							'target_signup_id'   => $expedition_signup_id,
 							'target_signup_type' => 'expedition',
-							'status'             => $sent ? 'sent' : 'failed',
-							'triggered_by'       => function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0,
-							'sent_at'            => current_time( 'mysql' ),
 						)
 					);
 				}
@@ -812,7 +805,7 @@ class TeamController {
 		);
 	}
 
-	public function get_teams_readiness( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_teams_readiness( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$filters = array();
 		foreach ( array( 'dofe_level', 'transport_mode', 'stage' ) as $key ) {
 			$val = $request->get_param( $key );
@@ -830,6 +823,9 @@ class TeamController {
 	}
 
 	public function preview_notifications( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		if ( ! Feature_Flags::is_enabled( 'notifications' ) ) {
+			return $this->error( 'ems_module_disabled', 'Notifications module is currently disabled.', 503 );
+		}
 		$dispatcher = new ExpeditionOfferDispatcher();
 		try {
 			$result = $dispatcher->previewBatch( $this->get_request_body( $request ) );
@@ -840,6 +836,9 @@ class TeamController {
 	}
 
 	public function dispatch_notifications( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		if ( ! Feature_Flags::is_enabled( 'notifications' ) ) {
+			return $this->error( 'ems_module_disabled', 'Notifications module is currently disabled.', 503 );
+		}
 		$dispatcher = new ExpeditionOfferDispatcher();
 		try {
 			$result = $dispatcher->dispatchBatch( $this->get_request_body( $request ) );
@@ -849,13 +848,13 @@ class TeamController {
 		}
 	}
 
-	public function parse_preferences( \WP_REST_Request $request ): \WP_REST_Response {
+	public function parse_preferences( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$body   = $this->get_request_body( $request );
 		$result = $this->get_wishlist_matcher()->parseAll( $body );
 		return new \WP_REST_Response( $result, 200 );
 	}
 
-	public function get_preferences_queue( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_preferences_queue( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$filters = array(
 			'dofe_level'     => sanitize_text_field( (string) ( $request->get_param( 'dofe_level' ) ?? '' ) ),
 			'transport_mode' => sanitize_text_field( (string) ( $request->get_param( 'transport_mode' ) ?? '' ) ),
@@ -888,7 +887,7 @@ class TeamController {
 		return new \WP_REST_Response( $result, 200 );
 	}
 
-	public function update_preference_genders( \WP_REST_Request $request ): \WP_REST_Response {
+	public function update_preference_genders( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$body    = $this->get_request_body( $request );
 		$genders = is_array( $body['genders'] ?? null ) ? $body['genders'] : array();
 		$this->get_preference_repo()->setGenders( $genders );
@@ -901,14 +900,14 @@ class TeamController {
 		);
 	}
 
-	public function get_solver_weights(): \WP_REST_Response {
+	public function get_solver_weights(): \WP_REST_Response|\WP_Error {
 		return new \WP_REST_Response(
 			array( 'weights' => $this->get_team_solver()->getSavedWeights() ),
 			200
 		);
 	}
 
-	public function save_solver_weights( \WP_REST_Request $request ): \WP_REST_Response {
+	public function save_solver_weights( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$body    = $this->get_request_body( $request );
 		$weights = is_array( $body['weights'] ?? null ) ? $body['weights'] : $body;
 		return new \WP_REST_Response(
@@ -917,7 +916,7 @@ class TeamController {
 		);
 	}
 
-	public function get_solver_expeditions( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_solver_expeditions( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$params = array(
 			'scope'          => sanitize_text_field( (string) ( $request->get_param( 'scope' ) ?? 'bucket' ) ),
 			'dofe_level'     => sanitize_text_field( (string) ( $request->get_param( 'dofe_level' ) ?? '' ) ),
@@ -929,13 +928,13 @@ class TeamController {
 		);
 	}
 
-	public function propose_teams( \WP_REST_Request $request ): \WP_REST_Response {
+	public function propose_teams( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$body   = $this->get_request_body( $request );
 		$result = $this->get_team_solver()->propose( $body );
 		return new \WP_REST_Response( $result, 200 );
 	}
 
-	public function apply_proposed_teams( \WP_REST_Request $request ): \WP_REST_Response {
+	public function apply_proposed_teams( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$body   = $this->get_request_body( $request );
 		$result = $this->get_team_solver()->apply( $body );
 		return new \WP_REST_Response( $result, 200 );

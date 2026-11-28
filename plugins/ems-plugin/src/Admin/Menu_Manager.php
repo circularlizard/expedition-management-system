@@ -53,7 +53,9 @@ class Menu_Manager {
 		Admin_Studio_Controller::register_admin_menu();
 
 		// 6. Emails & Notifications
-		$this->admin_page->register_email_templates_menu();
+		if ( \EMS\Core\Feature_Flags::is_enabled( 'notifications' ) ) {
+			$this->admin_page->register_email_templates_menu();
+		}
 
 		// 7. Settings & System
 		$this->settings_page->register();

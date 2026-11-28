@@ -385,87 +385,36 @@ class Unit_Repository {
 			'{{user_email}}'       => $user_email,
 		);
 
-		$email_service = new \EMS\Modules\Notifications\Email_Template_Service();
-		$rendered      = $email_service->resolve_template(
-			'ems_leader_invite_email_subject',
-			self::DEFAULT_INVITE_SUBJECT,
-			'ems_leader_invite_email_body',
-			self::DEFAULT_INVITE_BODY,
-			$replacements
-		);
+		$subject_tpl = (string) get_option( 'ems_leader_invite_email_subject', self::DEFAULT_INVITE_SUBJECT );
+		$body_tpl    = (string) get_option( 'ems_leader_invite_email_body', self::DEFAULT_INVITE_BODY );
+		if ( trim( $subject_tpl ) === '' ) {
+			$subject_tpl = self::DEFAULT_INVITE_SUBJECT;
+		}
+		if ( trim( $body_tpl ) === '' ) {
+			$body_tpl = self::DEFAULT_INVITE_BODY;
+		}
+		$email_data['subject'] = strtr( $subject_tpl, $replacements );
+		$email_data['message'] = strtr( $body_tpl, $replacements );
 
-		$email_data['subject'] = $rendered['subject'];
-		$email_data['message'] = $rendered['message'];
-
-		$existing_headers = $email_data['headers'] ?? array();
-		$was_array        = is_array( $existing_headers );
-		$built_headers    = $email_service->build_headers(
-			'ems_leader_invite_email_reply_to',
-			$replacements,
-			is_array( $existing_headers ) || is_string( $existing_headers ) ? $existing_headers : array()
-		);
-
-		$cc_list  = array();
-		$bcc_list = array();
-		if ( class_exists( '\EMS\Modules\Notifications\Email_Template_Registry' ) && class_exists( '\EMS\Modules\Notifications\Services\TemplateRecipientResolver' ) ) {
-			$registry = new \EMS\Modules\Notifications\Email_Template_Registry();
-			$resolver = new \EMS\Modules\Notifications\Services\TemplateRecipientResolver();
-			$policy   = $registry->get_effective_policy( 'leader_invite' );
-			$envelope = $resolver->resolveEnvelope(
-				array(
-					'unit_leader_email' => $user_email,
-					'leader_email'      => $user_email,
-				),
-				$policy
-			);
-			$cc_list  = (array) ( $envelope['cc'] ?? array() );
-			$bcc_list = array_values( array_unique( array_merge( (array) ( $envelope['bcc'] ?? array() ), (array) ( $envelope['digest_bcc_targets'] ?? array() ) ) ) );
-
-			if ( ! empty( $cc_list ) ) {
-				$built_headers[] = 'Cc: ' . implode( ', ', $cc_list );
-			}
-			if ( ! empty( $bcc_list ) ) {
-				$built_headers[] = 'Bcc: ' . implode( ', ', $bcc_list );
-			}
-			$has_reply_to = false;
-			foreach ( $built_headers as $h ) {
-				if ( stripos( (string) $h, 'Reply-To:' ) === 0 ) {
-					$has_reply_to = true;
-					break;
-				}
-			}
-			if ( ! $has_reply_to && ! empty( $envelope['reply_to'] ) && is_email( (string) $envelope['reply_to'] ) ) {
-				$built_headers[] = 'Reply-To: ' . (string) $envelope['reply_to'];
-			}
+		$reply_to = trim( (string) get_option( 'ems_leader_invite_email_reply_to', '' ) );
+		$reply_to = (string) preg_replace( '/[\r\n\t]+/', '', $reply_to );
+		if ( $reply_to !== '' ) {
+			$existing_headers = $email_data['headers'] ?? array();
+			$headers_arr      = is_array( $existing_headers ) ? $existing_headers : ( is_string( $existing_headers ) && $existing_headers !== '' ? explode( "\n", $existing_headers ) : array() );
+			$headers_arr[]    = 'Reply-To: ' . $reply_to;
+			$email_data['headers'] = is_array( $existing_headers ) ? $headers_arr : implode( "\r\n", $headers_arr );
 		}
 
-		if ( ! empty( $built_headers ) ) {
-			$email_data['headers'] = $was_array ? $built_headers : implode( "\r\n", $built_headers );
-		}
-
-		if ( is_object( $this->wpdb ) && method_exists( $this->wpdb, 'insert' ) && $user_email !== '' ) {
-			$now = function_exists( 'current_time' ) ? (string) current_time( 'mysql' ) : gmdate( 'Y-m-d H:i:s' );
-			$this->wpdb->insert(
-				$this->wpdb->prefix . 'ems_notification_logs',
+		if ( function_exists( 'apply_filters' ) ) {
+			$email_data = (array) apply_filters(
+				'ems_customize_leader_invite_email',
+				$email_data,
 				array(
-					'template_slug'   => 'leader_invite',
-					'trigger_type'    => 'manual',
-					'dispatch_mode'   => 'immediate',
-					'recipient_to'    => $user_email,
-					'recipient_cc'    => ! empty( $cc_list ) ? implode( ', ', $cc_list ) : null,
-					'recipient_bcc'   => ! empty( $bcc_list ) ? implode( ', ', $bcc_list ) : null,
-					'recipient_email' => $user_email,
-					'cc_emails'       => ! empty( $cc_list ) ? implode( ', ', $cc_list ) : null,
-					'subject'         => (string) $email_data['subject'],
-					'metadata'        => wp_json_encode(
-						array(
-							'audience' => 'unit_leader',
-							'units'    => $matching_unit_names,
-						)
-					),
-					'status'          => 'sent',
-					'triggered_by'    => function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0,
-					'sent_at'         => $now,
+					'user_email'      => $user_email,
+					'units'           => $matching_unit_names,
+					'replacements'    => $replacements,
+					'default_subject' => self::DEFAULT_INVITE_SUBJECT,
+					'default_body'    => self::DEFAULT_INVITE_BODY,
 				)
 			);
 		}

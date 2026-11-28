@@ -41,23 +41,17 @@ class Plugin {
 		$this->module_registry->boot_all();
 		add_shortcode( 'ems-volunteer-signup', array( $this, 'render_volunteer_signup_shortcode' ) );
 		add_shortcode( 'ems-portal', array( $this, 'render_portal_shortcode' ) );
-		add_shortcode( 'ems-offer-confirm', array( $this, 'render_offer_confirm_shortcode' ) );
 		add_shortcode( 'ems-leader-dashboard', array( $this, 'render_leader_dashboard_shortcode' ) );
 		add_shortcode( 'ems_signup_banner', array( $this, 'render_signup_banner_shortcode' ) );
 	}
 
 	private function init_hooks(): void {
 		add_action( 'init', array( $this->cpt_registry, 'register' ) );
-		add_action( 'init', array( $this, 'ensure_offer_confirm_page' ), 20 );
 		add_action( 'init', array( $this, 'disable_emoji_cdn' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_and_enqueue_frontend_assets' ) );
 		add_action( 'template_redirect', array( $this, 'send_portal_nocache_headers' ) );
 		add_action( 'init', array( new \EMS\Core\Role_Manager(), 'register_roles' ) );
 		add_action( 'ems_daily_log_cleanup', array( '\\EMS\\Core\\Log_Rotator', 'purge_old_logs' ) );
-		add_action(
-			\EMS\Modules\Notifications\Services\DeadlineReminderCron::CRON_HOOK,
-			array( \EMS\Modules\Notifications\Services\DeadlineReminderCron::class, 'run_scheduled' )
-		);
 
 		add_action( 'wp_login', function( $user_login, $user ) {
 			$u_id = ( $user instanceof \WP_User ) ? $user->ID : null;
@@ -136,38 +130,12 @@ class Plugin {
 
 		new \EMS\Core\Access_Control_Guard();
 
-		// REST API
+		// REST API (core admin controllers; domain module routes are registered by Module_Registry)
 		add_action(
 			'rest_api_init',
 			function () use ( $osm_client ) {
 				$sync_preview_controller = new \EMS\Admin\Sync_Preview_Controller( $osm_client );
 				$sync_preview_controller->register_routes();
-
-				$view_controller = new \EMS\Modules\Signups\Admin_View_Controller(
-					new \EMS\Data\Team_Repository(),
-					new \EMS\Data\Team_Member_Repository(),
-					new \EMS\Integrations\TutorLMS_Client()
-				);
-				$view_controller->register_routes();
-
-				$expedition_controller = new \EMS\Modules\Expeditions\Expedition_Admin_Controller(
-					new \EMS\Data\Expedition_Repository(),
-					new \EMS\Data\Team_Repository(),
-					new \EMS\Data\Team_Member_Repository(),
-					null,
-					null,
-					new \EMS\Data\Signup_Repository()
-				);
-				$expedition_controller->register_routes();
-
-				$unit_leader_controller = new \EMS\Modules\LeaderDashboard\Unit_Leader_Controller();
-				$unit_leader_controller->register_routes();
-
-				$volunteer_controller = new \EMS\Modules\Volunteers\Volunteer_Controller();
-				$volunteer_controller->register_routes();
-
-				$portal_controller = new \EMS\Modules\Portal\Portal_Controller();
-				$portal_controller->register_routes();
 
 				$audit_controller = new \EMS\Admin\Audit_Log_Controller();
 				$audit_controller->register_routes();
@@ -628,7 +596,9 @@ class Plugin {
 		( new Table_Installer() )->install();
 		( new \EMS\Core\Role_Manager() )->register_roles();
 		\EMS\Core\Log_Rotator::register_cron();
-		\EMS\Modules\Notifications\Services\DeadlineReminderCron::register_cron();
+		if ( \EMS\Core\Feature_Flags::is_enabled( 'notifications' ) ) {
+			\EMS\Modules\Notifications\Services\DeadlineReminderCron::register_cron();
+		}
 		update_option( 'ems_db_version', EMS_VERSION );
 	}
 
@@ -637,7 +607,9 @@ class Plugin {
 			( new Table_Installer() )->install();
 			( new \EMS\Core\Role_Manager() )->register_roles();
 			\EMS\Core\Log_Rotator::register_cron();
-			\EMS\Modules\Notifications\Services\DeadlineReminderCron::register_cron();
+			if ( \EMS\Core\Feature_Flags::is_enabled( 'notifications' ) ) {
+				\EMS\Modules\Notifications\Services\DeadlineReminderCron::register_cron();
+			}
 			update_option( 'ems_db_version', EMS_VERSION );
 		}
 	}
@@ -660,7 +632,6 @@ class Plugin {
 		}
 		if (
 			has_shortcode( $post->post_content, 'ems-portal' ) ||
-			has_shortcode( $post->post_content, 'ems-offer-confirm' ) ||
 			has_shortcode( $post->post_content, 'ems-leader-dashboard' ) ||
 			has_shortcode( $post->post_content, 'ems-lic-dashboard' )
 		) {
@@ -679,8 +650,6 @@ class Plugin {
 		$volunteer_js_ver    = $this->get_asset_version( 'assets/js/volunteer-signup.js' );
 		$portal_js           = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/ems-portal.js';
 		$portal_js_ver       = $this->get_asset_version( 'assets/js/ems-portal.js' );
-		$offer_confirm_js     = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/ems-offer-confirm.js';
-		$offer_confirm_js_ver = $this->get_asset_version( 'assets/js/ems-offer-confirm.js' );
 		$leader_dashboard_js = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/leader-dashboard.js';
 		$leader_js_ver       = $this->get_asset_version( 'assets/js/leader-dashboard.js' );
 
@@ -698,13 +667,6 @@ class Plugin {
 			$portal_js,
 			array(),
 			$portal_js_ver,
-			true
-		);
-		wp_register_script(
-			'ems-offer-confirm',
-			$offer_confirm_js,
-			array(),
-			$offer_confirm_js_ver,
 			true
 		);
 		wp_register_script(
@@ -734,10 +696,6 @@ class Plugin {
 			if ( has_shortcode( $post->post_content, 'ems-portal' ) ) {
 				wp_enqueue_style( 'ems-portal' );
 				wp_enqueue_script( 'ems-portal' );
-			}
-			if ( has_shortcode( $post->post_content, 'ems-offer-confirm' ) ) {
-				wp_enqueue_style( 'ems-portal' );
-				wp_enqueue_script( 'ems-offer-confirm' );
 			}
 			if ( has_shortcode( $post->post_content, 'ems-leader-dashboard' ) ) {
 				wp_enqueue_style( 'ems-portal' );
@@ -868,67 +826,6 @@ class Plugin {
 
 			return '<div id="ems-portal-root"></div>';
 		}, array(), null, 'ems-portal' );
-	}
-
-	public function render_offer_confirm_shortcode(): string {
-		return \EMS\Core\Shortcode_Boundary::execute( function() {
-			if ( function_exists( 'nocache_headers' ) && ! headers_sent() ) {
-				nocache_headers();
-			}
-
-			wp_enqueue_style( 'ems-portal' );
-			wp_enqueue_script( 'ems-offer-confirm' );
-
-			$portal_url     = home_url( '/expedition-portal/' );
-			$portal_page_id = (int) get_option( 'ems_portal_page_id', 0 );
-			if ( $portal_page_id > 0 ) {
-				$permalink = get_permalink( $portal_page_id );
-				if ( $permalink ) {
-					$portal_url = $permalink;
-				}
-			}
-
-			wp_localize_script(
-				'ems-offer-confirm',
-				'emsOfferConfirmConfig',
-				array(
-					'restUrl'   => get_rest_url( null, 'ems/v1' ),
-					'portalUrl' => $portal_url,
-				)
-			);
-
-			return '<div id="ems-offer-confirm-root" class="ems-portal-root"></div>';
-		}, array(), null, 'ems-offer-confirm' );
-	}
-
-	/**
-	 * Ensures the /expedition-offer/ WordPress page exists with the [ems-offer-confirm] shortcode.
-	 */
-	public function ensure_offer_confirm_page(): void {
-		$page_id = (int) get_option( 'ems_offer_confirm_page_id', 0 );
-		if ( $page_id > 0 && get_post_status( $page_id ) === 'publish' ) {
-			return;
-		}
-
-		$existing = function_exists( 'get_page_by_path' ) ? get_page_by_path( 'expedition-offer' ) : null;
-		if ( $existing instanceof \WP_Post && $existing->post_status === 'publish' ) {
-			update_option( 'ems_offer_confirm_page_id', (int) $existing->ID );
-			return;
-		}
-
-		$new_id = wp_insert_post(
-			array(
-				'post_type'    => 'page',
-				'post_title'   => 'Expedition Place Offer',
-				'post_name'    => 'expedition-offer',
-				'post_content' => '[ems-offer-confirm]',
-				'post_status'  => 'publish',
-			),
-			true
-		);
-		if ( ! is_wp_error( $new_id ) ) {
-			update_option( 'ems_offer_confirm_page_id', (int) $new_id );
-		}
 	}
 
 	public function render_signup_banner_shortcode( $atts ): string {

@@ -997,7 +997,29 @@ class Portal_Controller {
 					$scout_id,
 					$message
 				);
-				wp_mail( $admin_email, $subject, $body_tx );
+				if ( \EMS\Core\Feature_Flags::is_enabled( 'notifications' ) ) {
+					$dispatcher = new \EMS\Modules\Notifications\Services\NotificationDispatcher( $wpdb );
+					$dispatcher->sendRaw(
+						'offer_queried_admin',
+						$admin_email,
+						$subject,
+						$body_tx,
+						array(),
+						array(),
+						array(),
+						array(
+							'trigger_type'       => 'event',
+							'target_scout_id'    => $scout_id,
+							'target_signup_id'   => $expedition_signup_id,
+							'target_signup_type' => 'expedition',
+							'metadata'           => array(
+								'cohort_id'    => $cohort_id,
+								'team_post_id' => $team_post_id,
+								'offer_status' => $new_status,
+							),
+						)
+					);
+				}
 			}
 		}
 

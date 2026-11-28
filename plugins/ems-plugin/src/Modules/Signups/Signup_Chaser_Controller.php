@@ -535,62 +535,52 @@ class Signup_Chaser_Controller {
 		update_option( self::OPTION_HISTORY, $all_history );
 
 		// Log dispatch to canonical ems_notification_logs table (unit summary + per-Explorer entries).
-		global $wpdb;
-		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'insert' ) ) {
-			$subject_used = $subject_override !== '' ? $subject_override : $rendered['subject'];
-			$user_id      = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
-			$meta_json    = wp_json_encode(
-				array(
-					'audience'  => 'unit_leader',
-					'unit_name' => $unit_name,
-					'anomalies' => $anomalies,
-				)
-			);
+		$subject_used = $subject_override !== '' ? $subject_override : $rendered['subject'];
+		$meta         = array(
+			'audience'  => 'unit_leader',
+			'unit_name' => $unit_name,
+			'anomalies' => $anomalies,
+		);
+		$dispatcher   = new \EMS\Modules\Notifications\Services\NotificationDispatcher();
+		$dispatcher->recordLog(
+			array(
+				'template_slug'   => $chaser_type,
+				'trigger_type'    => 'manual',
+				'dispatch_mode'   => 'immediate',
+				'recipient_to'    => $recipient,
+				'recipient_email' => $recipient,
+				'subject'         => $subject_used,
+				'metadata'        => $meta,
+				'status'          => 'sent',
+				'sent_at'         => $now,
+			)
+		);
 
-			$wpdb->insert(
-				$wpdb->prefix . 'ems_notification_logs',
-				array(
-					'template_slug'   => $chaser_type,
-					'trigger_type'    => 'manual',
-					'dispatch_mode'   => 'immediate',
-					'recipient_to'    => $recipient,
-					'recipient_email' => $recipient,
-					'subject'         => $subject_used,
-					'metadata'        => $meta_json,
-					'status'          => 'sent',
-					'triggered_by'    => $user_id,
-					'sent_at'         => $now,
-				),
-				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
-			);
-
-			$included = $request->get_param( 'included_signups' );
-			if ( is_array( $included ) ) {
-				foreach ( $included as $inc ) {
-					$inc_id    = (int) ( $inc['id'] ?? 0 );
-					$inc_type  = sanitize_key( (string) ( $inc['type'] ?? '' ) );
-					$inc_scout = (int) ( $inc['scout_id'] ?? 0 );
-					if ( $inc_id <= 0 && $inc_scout <= 0 ) {
-						continue;
-					}
-					$wpdb->insert(
-						$wpdb->prefix . 'ems_notification_logs',
-						array(
-							'template_slug'      => $chaser_type,
-							'trigger_type'       => 'manual',
-							'recipient_email'    => $recipient,
-							'subject'            => $subject_used,
-							'target_scout_id'    => $inc_scout,
-							'target_signup_id'   => $inc_id > 0 ? $inc_id : null,
-							'target_signup_type' => in_array( $inc_type, array( 'participant', 'expedition' ), true ) ? $inc_type : null,
-							'metadata'           => $meta_json,
-							'status'             => 'sent',
-							'triggered_by'       => $user_id,
-							'sent_at'            => $now,
-						),
-						array( '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
-					);
+		$included = $request->get_param( 'included_signups' );
+		if ( is_array( $included ) ) {
+			foreach ( $included as $inc ) {
+				$inc_id    = (int) ( $inc['id'] ?? 0 );
+				$inc_type  = sanitize_key( (string) ( $inc['type'] ?? '' ) );
+				$inc_scout = (int) ( $inc['scout_id'] ?? 0 );
+				if ( $inc_id <= 0 && $inc_scout <= 0 ) {
+					continue;
 				}
+				$dispatcher->recordLog(
+					array(
+						'template_slug'      => $chaser_type,
+						'trigger_type'       => 'manual',
+						'dispatch_mode'      => 'immediate',
+						'recipient_to'       => $recipient,
+						'recipient_email'    => $recipient,
+						'subject'            => $subject_used,
+						'target_scout_id'    => $inc_scout,
+						'target_signup_id'   => $inc_id > 0 ? $inc_id : null,
+						'target_signup_type' => in_array( $inc_type, array( 'participant', 'expedition' ), true ) ? $inc_type : null,
+						'metadata'           => $meta,
+						'status'             => 'sent',
+						'sent_at'            => $now,
+					)
+				);
 			}
 		}
 
@@ -631,6 +621,9 @@ class Signup_Chaser_Controller {
 	 */
 	private function send_individual_chaser( \WP_REST_Request $request, string $chaser_type, array $anomalies ): \WP_REST_Response|\WP_Error {
 		$preview          = (bool) $request->get_param( 'preview' );
+		if ( ! $preview && ! Feature_Flags::is_enabled( 'notifications' ) ) {
+			return new \WP_Error( 'ems_module_disabled', 'Notifications module is currently disabled.', array( 'status' => 503 ) );
+		}
 		$to_raw           = trim( (string) $request->get_param( 'to_override' ) );
 		$cc               = trim( (string) $request->get_param( 'cc_email' ) );
 		$subject_override = trim( (string) $request->get_param( 'subject_override' ) );
@@ -829,41 +822,31 @@ class Signup_Chaser_Controller {
 			true
 		);
 
-		$sent = (bool) wp_mail( $to_param, $subject, $body, $headers );
+		$now        = current_time( 'mysql' ) ?: gmdate( 'Y-m-d H:i:s' );
+		$dispatcher = new \EMS\Modules\Notifications\Services\NotificationDispatcher();
+		$sent       = $dispatcher->sendRaw(
+			$chaser_type,
+			$to_param,
+			$subject,
+			$body,
+			array(),
+			array(),
+			$headers,
+			array(
+				'trigger_type'       => 'manual',
+				'recipient_to_log'   => $to_log,
+				'target_scout_id'    => $scout_id,
+				'target_signup_id'   => $signup_id > 0 ? $signup_id : null,
+				'target_signup_type' => in_array( $signup_type, array( 'participant', 'expedition' ), true ) ? $signup_type : null,
+				'metadata'           => array(
+					'audience'  => 'individual',
+					'anomalies' => $anomalies,
+				),
+				'sent_at'            => $now,
+			)
+		);
 		if ( ! $sent ) {
 			return new \WP_Error( 'ems_email_send_failed', 'Failed to send individual chaser email.', array( 'status' => 500 ) );
-		}
-
-		$now = current_time( 'mysql' ) ?: gmdate( 'Y-m-d H:i:s' );
-		global $wpdb;
-		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'insert' ) ) {
-			$wpdb->insert(
-				$wpdb->prefix . 'ems_notification_logs',
-				array(
-					'template_slug'      => $chaser_type,
-					'trigger_type'       => 'manual',
-					'dispatch_mode'      => 'immediate',
-					'recipient_to'       => $to_log,
-					'recipient_cc'       => $cc_log !== '' ? $cc_log : null,
-					'recipient_bcc'      => $bcc_log !== '' ? $bcc_log : null,
-					'recipient_email'    => $to_log,
-					'cc_emails'          => $cc_log !== '' ? $cc_log : null,
-					'subject'            => $subject,
-					'target_scout_id'    => $scout_id,
-					'target_signup_id'   => $signup_id > 0 ? $signup_id : null,
-					'target_signup_type' => in_array( $signup_type, array( 'participant', 'expedition' ), true ) ? $signup_type : null,
-					'metadata'           => wp_json_encode(
-						array(
-							'audience'  => 'individual',
-							'anomalies' => $anomalies,
-						)
-					),
-					'status'             => 'sent',
-					'triggered_by'       => function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0,
-					'sent_at'            => $now,
-				),
-				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
-			);
 		}
 
 		return new \WP_REST_Response(

@@ -5,6 +5,7 @@ namespace EMS\Modules\Notifications;
 
 use EMS\Core\Audit_Logger;
 use EMS\Core\Event_Bus;
+use EMS\Modules\Notifications\Services\NotificationDispatcher;
 use EMS\Modules\Notifications\Services\OfferActionTokenService;
 use EMS\Modules\Notifications\Services\TemplateRecipientResolver;
 use EMS\Services\DeadlinePolicyService;
@@ -385,42 +386,46 @@ class Public_Offer_Token_Controller {
 			'{{site_name}}'            => $siteName,
 		);
 
-		$receiptDef = $this->registry->get( 'offer_response_receipt' );
-		if ( is_array( $receiptDef ) ) {
-			$policy   = TemplateRecipientResolver::normalizePolicy( $receiptDef['addressing_policy'] ?? array() );
-			$envelope = $this->resolver->resolveEnvelope( $row, $policy );
-			if ( $envelope['status'] === 'ready' && $envelope['to'] !== '' ) {
-				$rendered = $this->template_service->resolve_template(
-					(string) $receiptDef['subject_option'],
-					(string) $receiptDef['default_subject'],
-					(string) $receiptDef['body_option'],
-					(string) $receiptDef['default_body'],
-					$replacements
-				);
-				$headers  = array( 'Content-Type: text/html; charset=UTF-8' );
-				if ( ! empty( $envelope['cc'] ) ) {
-					$headers[] = 'Cc: ' . implode( ', ', (array) $envelope['cc'] );
-				}
-				wp_mail( (string) $envelope['to'], $rendered['subject'], $rendered['message'], $headers );
-			}
-		}
+		$dispatcher = new NotificationDispatcher(
+			$this->wpdb,
+			$this->registry,
+			$this->template_service,
+			$this->resolver
+		);
+
+		$meta = array(
+			'cohort_id'            => (int) ( $row['cohort_id'] ?? 0 ),
+			'team_post_id'         => (int) ( $row['team_post_id'] ?? 0 ),
+			'offer_status'         => $newStatus,
+			'responded_actor_role' => $actorRole,
+		);
+
+		$dispatcher->sendTemplated(
+			'offer_response_receipt',
+			$row,
+			$replacements,
+			array(
+				'trigger_type'       => 'event',
+				'target_scout_id'    => (int) ( $row['scout_id'] ?? 0 ) ?: null,
+				'target_signup_id'   => (int) ( $row['expedition_signup_id'] ?? 0 ) ?: null,
+				'target_signup_type' => 'expedition',
+				'metadata'           => $meta,
+			)
+		);
 
 		if ( $newStatus === 'queried' ) {
-			$adminDef = $this->registry->get( 'offer_queried_admin' );
-			if ( is_array( $adminDef ) ) {
-				$policy   = TemplateRecipientResolver::normalizePolicy( $adminDef['addressing_policy'] ?? array() );
-				$envelope = $this->resolver->resolveEnvelope( $row, $policy );
-				if ( $envelope['status'] === 'ready' && $envelope['to'] !== '' ) {
-					$rendered = $this->template_service->resolve_template(
-						(string) $adminDef['subject_option'],
-						(string) $adminDef['default_subject'],
-						(string) $adminDef['body_option'],
-						(string) $adminDef['default_body'],
-						$replacements
-					);
-					wp_mail( (string) $envelope['to'], $rendered['subject'], $rendered['message'], array( 'Content-Type: text/html; charset=UTF-8' ) );
-				}
-			}
+			$dispatcher->sendTemplated(
+				'offer_queried_admin',
+				$row,
+				$replacements,
+				array(
+					'trigger_type'       => 'event',
+					'target_scout_id'    => (int) ( $row['scout_id'] ?? 0 ) ?: null,
+					'target_signup_id'   => (int) ( $row['expedition_signup_id'] ?? 0 ) ?: null,
+					'target_signup_type' => 'expedition',
+					'metadata'           => $meta,
+				)
+			);
 		}
 	}
 }

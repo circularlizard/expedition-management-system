@@ -1076,20 +1076,26 @@ class Fluent_Forms_Sync {
 		set_transient( $rate_limit_key, true, 60 );
 
 		$site_name = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
-		$service   = new \EMS\Modules\Notifications\Email_Template_Service();
-		$mail_sent = $service->send(
-			$email,
-			\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_SUBJECT,
-			\EMS\Modules\Notifications\Email_Template_Registry::DEFAULT_OTP_SUBJECT,
-			\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_BODY,
-			\EMS\Modules\Notifications\Email_Template_Registry::DEFAULT_OTP_BODY,
-			\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_REPLY_TO,
-			array(
-				'{{otp}}'       => (string) $otp,
-				'{{site_name}}' => $site_name,
-			),
-			true
-		);
+		if ( \EMS\Core\Feature_Flags::is_enabled( 'notifications' ) ) {
+			$service   = new \EMS\Modules\Notifications\Email_Template_Service();
+			$mail_sent = $service->send(
+				$email,
+				\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_SUBJECT,
+				\EMS\Modules\Notifications\Email_Template_Registry::DEFAULT_OTP_SUBJECT,
+				\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_BODY,
+				\EMS\Modules\Notifications\Email_Template_Registry::DEFAULT_OTP_BODY,
+				\EMS\Modules\Notifications\Email_Template_Registry::OPTION_OTP_REPLY_TO,
+				array(
+					'{{otp}}'       => (string) $otp,
+					'{{site_name}}' => $site_name,
+				),
+				true
+			);
+		} else {
+			$subject   = sprintf( '[%s] Email Verification Code', $site_name );
+			$body      = sprintf( 'Your verification code is: %s', (string) $otp );
+			$mail_sent = (bool) wp_mail( $email, $subject, $body );
+		}
 
 		if ( $mail_sent ) {
 			wp_send_json_success( array( 'message' => __( 'Verification code sent to your email.', 'ems-plugin' ) ) );
