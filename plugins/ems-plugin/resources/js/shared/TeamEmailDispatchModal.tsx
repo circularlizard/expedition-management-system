@@ -6,12 +6,20 @@ import {
   faCircleCheck,
   faCircleExclamation,
   faPaperPlane,
+  faSearch,
   faSpinner,
   faTriangleExclamation,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
+import type { BatchProgressDTO } from '@seee/contracts';
 
-export type DispatchModalMode = 'place_offer' | 'compliance_reminder';
+export type DispatchModalMode =
+  | 'place_offer'
+  | 'compliance_reminder'
+  | 'broadcast'
+  | 'chaser'
+  | 'leader_invite'
+  | 'offer_query_reply';
 
 export interface DispatchModalWarning {
   code: string;
@@ -26,11 +34,17 @@ export interface DispatchModalRecipient {
   explorer_name: string;
   explorer_email: string;
   parent_email?: string;
+  recipient_to?: string;
+  recipient_cc?: string[];
   has_valid_email: boolean;
   notification_status: string;
   cohort_id?: number | null;
   cohort_name?: string | null;
   team_code?: string | null;
+  unit_name?: string;
+  is_networker?: boolean;
+  shared_parent_email?: boolean;
+  missing_parent_email?: boolean;
   warnings?: string[];
   gaps?: string[];
 }
@@ -39,6 +53,8 @@ export interface DispatchModalSampleEmail {
   subject?: string;
   html?: string;
   message?: string;
+  to?: string;
+  cc?: string[];
 }
 
 export interface DispatchModalResult {
@@ -46,6 +62,10 @@ export interface DispatchModalResult {
   sent_count?: number;
   failed_count?: number;
   skipped_count?: number;
+  batch_id?: string;
+  queued_count?: number;
+  digest_queued?: boolean;
+  status?: string;
   [key: string]: unknown;
 }
 
@@ -56,7 +76,9 @@ export interface TeamEmailDispatchModalProps {
   title?: string;
   subtitle?: string;
   ariaLabel?: string;
+  initialStep?: 1 | 2;
   scopeControls?: React.ReactNode;
+  composerSlot?: React.ReactNode;
   recipients: DispatchModalRecipient[];
   warnings?: DispatchModalWarning[];
   loadingPreview?: boolean;
@@ -72,6 +94,10 @@ export interface TeamEmailDispatchModalProps {
   dispatchResult?: DispatchModalResult | null;
   onDispatch: () => void;
   emptyMessage?: string;
+  rootUrl?: string;
+  nonce?: string;
+  batchProgress?: BatchProgressDTO | null;
+  onBatchComplete?: (progress: BatchProgressDTO) => void;
 }
 
 const UK_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -116,6 +142,8 @@ const WARNING_LABELS: Record<string, { label: string; isError?: boolean }> = {
   date_conflict_pending: { label: 'Date Conflict' },
   unlinked_oidc: { label: 'Unlinked OIDC' },
   missing_email: { label: 'Missing Email', isError: true },
+  missing_parent_email: { label: 'Missing Parent Email', isError: true },
+  unpopulated_team_token: { label: 'Unpopulated Team Token' },
 };
 
 const OFFER_STATUS_STYLES: Record<string, { label: string; bg: string; color: string }> = {
@@ -156,7 +184,9 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
   title,
   subtitle,
   ariaLabel,
+  initialStep = 1,
   scopeControls,
+  composerSlot,
   recipients,
   warnings = [],
   loadingPreview = false,
@@ -172,18 +202,73 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
   dispatchResult = null,
   onDispatch,
   emptyMessage = 'No explorers found for the selected scope.',
+  rootUrl,
+  nonce,
+  batchProgress = null,
+  onBatchComplete,
 }) => {
-  const [templateExpanded, setTemplateExpanded] = useState<boolean>(false);
+  const [step, setStep] = useState<1 | 2>(initialStep);
+  const [templateExpanded, setTemplateExpanded] = useState<boolean>(true);
   const [confirmed, setConfirmed] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [polledProgress, setPolledProgress] = useState<BatchProgressDTO | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    setStep(initialStep);
     setConfirmed(false);
-    setTemplateExpanded(false);
-  }, [isOpen, mode, recipients.length]);
+    setTemplateExpanded(true);
+    setSearchQuery('');
+    setPolledProgress(null);
+  }, [isOpen, mode, initialStep]);
+
+  useEffect(() => {
+    const batchId = dispatchResult?.batch_id;
+    if (!isOpen || !batchId || !rootUrl) {
+      return;
+    }
+
+    let cancelled = false;
+    let timerId: number | undefined;
+
+    const pollBatch = async () => {
+      try {
+        const res = await fetch(`${rootUrl}/notifications/batches/${encodeURIComponent(batchId)}`, {
+          headers: nonce ? { 'X-WP-Nonce': nonce } : {},
+        });
+        if (!res.ok) return;
+        const data: BatchProgressDTO = await res.json();
+        if (cancelled) return;
+        setPolledProgress(data);
+        if (data.status === 'completed' || data.status === 'failed') {
+          onBatchComplete?.(data);
+          return;
+        }
+        timerId = window.setTimeout(pollBatch, 1500);
+      } catch {
+        if (!cancelled) {
+          timerId = window.setTimeout(pollBatch, 2500);
+        }
+      }
+    };
+
+    pollBatch();
+
+    return () => {
+      cancelled = true;
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [isOpen, dispatchResult?.batch_id, rootUrl, nonce]);
+
+  const activeProgress = batchProgress ?? polledProgress;
+
+  const isRecipientBlocked = (r: DispatchModalRecipient): boolean =>
+    Boolean(r.missing_parent_email || (r.warnings && r.warnings.includes('missing_parent_email')));
 
   const validRecipients = useMemo(
-    () => recipients.filter((r) => r.has_valid_email && r.expedition_signup_id > 0),
+    () => recipients.filter((r) => r.has_valid_email && r.expedition_signup_id > 0 && !isRecipientBlocked(r)),
     [recipients]
   );
 
@@ -191,6 +276,31 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
     () => recipients.filter((r) => !r.has_valid_email).length,
     [recipients]
   );
+
+  const missingParentEmailCount = useMemo(
+    () => recipients.filter((r) => isRecipientBlocked(r)).length,
+    [recipients]
+  );
+
+  const filteredRecipients = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return recipients;
+    return recipients.filter((r) => {
+      const hay = [
+        r.explorer_name,
+        r.explorer_email,
+        r.parent_email,
+        r.recipient_to,
+        ...(r.recipient_cc || []),
+        r.team_code,
+        r.unit_name,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [recipients, searchQuery]);
 
   const allValidSelected =
     validRecipients.length > 0 &&
@@ -202,19 +312,38 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
       list.push({
         code: 'missing_email',
         severity: 'error',
-        message: `${missingEmailCount} recipient(s) do not have a valid explorer email address and cannot be notified.`,
+        message: `${missingEmailCount} recipient(s) do not have a valid email address and cannot be notified.`,
         count: missingEmailCount,
       });
     }
+    if (missingParentEmailCount > 0 && !list.some((w) => w.code === 'missing_parent_email')) {
+      list.push({
+        code: 'missing_parent_email',
+        severity: 'error',
+        message: `${missingParentEmailCount} under-18 recipient(s) are missing a parent/carer email address (Place Offer blocker).`,
+        count: missingParentEmailCount,
+      });
+    }
     return list;
-  }, [warnings, missingEmailCount]);
+  }, [warnings, missingEmailCount, missingParentEmailCount]);
 
   if (!isOpen) {
     return null;
   }
 
   const resolvedTitle =
-    title || (mode === 'place_offer' ? 'Manual Place Offer Dispatch' : 'Send Team Readiness Reminder');
+    title ||
+    (mode === 'place_offer'
+      ? 'Manual Place Offer Dispatch'
+      : mode === 'broadcast'
+      ? 'Review & Dispatch Broadcast'
+      : mode === 'chaser'
+      ? 'Send Chaser Email'
+      : mode === 'leader_invite'
+      ? 'Send Unit Leader Invitation'
+      : mode === 'offer_query_reply'
+      ? 'Respond to Offer Query'
+      : 'Send Team Readiness Reminder');
   const resolvedAriaLabel = ariaLabel || resolvedTitle;
   const sampleHtml = sampleEmail?.html ?? sampleEmail?.message ?? '';
   const sampleSubject = sampleEmail?.subject ?? '';
@@ -244,29 +373,85 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
           </button>
         </div>
 
-        {/* Optional Scope Controls (Place Offer batch/team selector) */}
-        {scopeControls}
+        {/* 2-Stage Step Bar */}
+        <div className="ems-dispatch-steps" role="tablist" aria-label="Email dispatch steps">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 1}
+            className={`ems-dispatch-step ${step === 1 ? 'ems-dispatch-step--active' : 'ems-dispatch-step--done'}`}
+            disabled={dispatching}
+            onClick={() => setStep(1)}
+          >
+            <span className="ems-dispatch-step__num">1</span>
+            <span>Select Recipients ({selectedIds.length})</span>
+          </button>
+          <span className="ems-dispatch-step__sep" aria-hidden="true">→</span>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 2}
+            className={`ems-dispatch-step ${step === 2 ? 'ems-dispatch-step--active' : ''}`}
+            disabled={loadingPreview || selectedIds.length === 0}
+            onClick={() => setStep(2)}
+          >
+            <span className="ems-dispatch-step__num">2</span>
+            <span>Review &amp; Send</span>
+          </button>
+        </div>
 
-        {/* Success Banner after Dispatch */}
-        {dispatchResult && (
-          <div className="ems-dispatch-alert ems-dispatch-alert--ok ems-dispatch-section">
-            <FontAwesomeIcon icon={faCircleCheck} />
-            <div>
-              <strong>
-                {mode === 'place_offer'
-                  ? 'Place Offer emails dispatched successfully!'
-                  : 'Readiness reminder emails dispatched successfully!'}
-              </strong>
-              <span style={{ marginLeft: '8px' }}>
-                Sent: <strong>{dispatchResult.dispatched_count ?? dispatchResult.sent_count ?? 0}</strong>
-                {typeof dispatchResult.failed_count === 'number' && dispatchResult.failed_count > 0 && (
-                  <> · Failed: <strong>{dispatchResult.failed_count}</strong></>
-                )}
-                {typeof dispatchResult.skipped_count === 'number' && dispatchResult.skipped_count > 0 && (
-                  <> · Skipped: <strong>{dispatchResult.skipped_count}</strong></>
-                )}
-              </span>
+        {/* Stage 1: Optional Scope Controls (Place Offer batch/team selector) */}
+        {step === 1 && scopeControls}
+
+        {/* Success / Batch Progress Banner after Dispatch */}
+        {(dispatchResult || activeProgress) && (
+          <div className="ems-dispatch-alert ems-dispatch-alert--ok ems-dispatch-section" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FontAwesomeIcon icon={activeProgress && activeProgress.status !== 'completed' ? faSpinner : faCircleCheck} spin={Boolean(activeProgress && activeProgress.status !== 'completed')} />
+              <div>
+                <strong>
+                  {mode === 'place_offer'
+                    ? 'Place Offer emails dispatched!'
+                    : mode === 'broadcast'
+                    ? activeProgress && activeProgress.status !== 'completed'
+                      ? 'Dispatching broadcast batch…'
+                      : 'Broadcast batch queued & dispatched!'
+                    : mode === 'chaser'
+                    ? 'Chaser email sent!'
+                    : mode === 'leader_invite'
+                    ? 'Unit Leader invitation(s) sent!'
+                    : 'Readiness reminder emails dispatched successfully!'}
+                </strong>
+                <span style={{ marginLeft: '8px' }}>
+                  {activeProgress ? (
+                    <>
+                      Sent <strong>{activeProgress.sent} / {activeProgress.total}</strong>
+                      {activeProgress.queued > 0 && <> · Queued: <strong>{activeProgress.queued}</strong></>}
+                      {activeProgress.failed > 0 && <> · Failed: <strong>{activeProgress.failed}</strong></>}
+                      {activeProgress.skipped_no_email > 0 && <> · Skipped: <strong>{activeProgress.skipped_no_email}</strong></>}
+                    </>
+                  ) : (
+                    <>
+                      Sent: <strong>{dispatchResult?.dispatched_count ?? dispatchResult?.sent_count ?? dispatchResult?.queued_count ?? 0}</strong>
+                      {typeof dispatchResult?.failed_count === 'number' && dispatchResult.failed_count > 0 && (
+                        <> · Failed: <strong>{dispatchResult.failed_count}</strong></>
+                      )}
+                      {typeof dispatchResult?.skipped_count === 'number' && dispatchResult.skipped_count > 0 && (
+                        <> · Skipped: <strong>{dispatchResult.skipped_count}</strong></>
+                      )}
+                    </>
+                  )}
+                </span>
+              </div>
             </div>
+            {activeProgress && activeProgress.total > 0 && (
+              <div className="ems-batch-progress-track" role="progressbar" aria-valuenow={activeProgress.sent} aria-valuemin={0} aria-valuemax={activeProgress.total}>
+                <div
+                  className="ems-batch-progress-fill"
+                  style={{ width: `${Math.min(100, Math.round((activeProgress.sent / activeProgress.total) * 100))}%` }}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -287,9 +472,9 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
             <FontAwesomeIcon icon={faSpinner} spin size="lg" />
             <div style={{ marginTop: '8px', fontSize: '13px' }}>Loading recipient preview &amp; readiness checks…</div>
           </div>
-        ) : (
+        ) : step === 1 ? (
           <>
-            {/* 1. Pre-Flight Readiness Banner */}
+            {/* STAGE 1: Pre-Flight Readiness Banner */}
             <div className="ems-dispatch-section">
               <div className="ems-dispatch-section__title" style={{ marginBottom: '6px' }}>
                 Pre-Flight Readiness Checks
@@ -353,6 +538,20 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                 )}
               </div>
 
+              {recipients.length > 0 && (
+                <div className="ems-dispatch-search-row">
+                  <FontAwesomeIcon icon={faSearch} className="ems-dispatch-search-icon" />
+                  <input
+                    type="search"
+                    className="ems-w-full"
+                    placeholder="Filter recipients by name, email, unit, or team…"
+                    aria-label="Filter recipients"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+              )}
+
               {recipients.length === 0 ? (
                 <div
                   style={{
@@ -376,16 +575,21 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                         <th>Explorer</th>
                         <th>Email &amp; Parent CC</th>
                         {showTeamColumn && <th>Team</th>}
-                        <th>{mode === 'place_offer' ? 'Status' : 'Compliance Gaps'}</th>
+                        <th>{mode === 'place_offer' ? 'Status' : mode === 'broadcast' || mode === 'chaser' || mode === 'leader_invite' ? 'Addressing / Routing' : 'Compliance Gaps'}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {recipients.map((rec, idx) => {
+                      {filteredRecipients.map((rec, idx) => {
                         const signupId = rec.expedition_signup_id || 0;
-                        const canSelect = rec.has_valid_email && signupId > 0;
+                        const blocked = isRecipientBlocked(rec);
+                        const canSelect = rec.has_valid_email && signupId > 0 && !blocked;
                         const checked = canSelect && selectedIds.includes(signupId);
                         const offerBadge = getOfferStatusBadge(rec.notification_status);
                         const gaps = rec.gaps || [];
+                        const toDisplay = rec.recipient_to || rec.explorer_email;
+                        const ccDisplay = rec.recipient_cc && rec.recipient_cc.length > 0
+                          ? rec.recipient_cc.join(', ')
+                          : rec.parent_email || '';
 
                         return (
                           <tr
@@ -418,6 +622,9 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                               ) : (
                                 <strong>{rec.explorer_name || 'Unnamed Explorer'}</strong>
                               )}
+                              {rec.unit_name && (
+                                <div className="ems-dispatch-cc">{rec.unit_name}</div>
+                              )}
                               {rec.warnings && rec.warnings.length > 0 && (
                                 <div className="ems-dispatch-gap-list" style={{ marginTop: '3px' }}>
                                   {rec.warnings.map((wCode) => {
@@ -442,16 +649,16 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                             </td>
                             <td style={{ fontSize: '12px' }}>
                               <div>
-                                {rec.has_valid_email && rec.explorer_email ? (
-                                  rec.explorer_email
+                                {rec.has_valid_email && toDisplay ? (
+                                  toDisplay
                                 ) : (
                                   <span style={{ color: '#991b1b', fontWeight: 600 }}>
                                     Missing / invalid email
                                   </span>
                                 )}
                               </div>
-                              {rec.parent_email ? (
-                                <div className="ems-dispatch-cc">Parent CC: {rec.parent_email}</div>
+                              {ccDisplay ? (
+                                <div className="ems-dispatch-cc">Parent CC: {ccDisplay}</div>
                               ) : (
                                 <div className="ems-dispatch-cc">Parent CC: None recorded</div>
                               )}
@@ -466,12 +673,51 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                             )}
                             <td>
                               {mode === 'place_offer' ? (
-                                <span
-                                  className="ems-badge"
-                                  style={{ background: offerBadge.bg, color: offerBadge.color }}
-                                >
-                                  {offerBadge.label}
-                                </span>
+                                <div className="ems-dispatch-gap-list">
+                                  <span
+                                    className="ems-badge"
+                                    style={{ background: offerBadge.bg, color: offerBadge.color }}
+                                  >
+                                    {offerBadge.label}
+                                  </span>
+                                  {blocked ? (
+                                    <span className="ems-badge" style={{ background: '#fee2e2', color: '#991b1b' }}>
+                                      Missing Parent Email
+                                    </span>
+                                  ) : rec.is_networker ? (
+                                    <span className="ems-badge" style={{ background: '#e0f2fe', color: '#075985' }}>
+                                      Networker
+                                    </span>
+                                  ) : rec.shared_parent_email ? (
+                                    <span className="ems-badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                      Shared Email — Parent Offer Only
+                                    </span>
+                                  ) : (
+                                    <span className="ems-badge" style={{ background: '#f0fdf4', color: '#166534' }}>
+                                      Parent Approval + Youth Info
+                                    </span>
+                                  )}
+                                </div>
+                              ) : mode === 'broadcast' || mode === 'chaser' || mode === 'leader_invite' ? (
+                                <div className="ems-dispatch-gap-list">
+                                  {blocked ? (
+                                    <span className="ems-badge" style={{ background: '#fee2e2', color: '#991b1b' }}>
+                                      Missing Parent Email
+                                    </span>
+                                  ) : rec.is_networker ? (
+                                    <span className="ems-badge" style={{ background: '#e0f2fe', color: '#075985' }}>
+                                      Networker
+                                    </span>
+                                  ) : rec.shared_parent_email ? (
+                                    <span className="ems-badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                                      Shared Email — Parent Offer Only
+                                    </span>
+                                  ) : (
+                                    <span className="ems-badge" style={{ background: '#f0fdf4', color: '#166534' }}>
+                                      Individual Email
+                                    </span>
+                                  )}
+                                </div>
                               ) : gaps.length === 0 ? (
                                 <span style={{ color: '#15803d', fontWeight: 600, fontSize: '12px' }}>
                                   All checks complete
@@ -506,8 +752,26 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                 </div>
               )}
             </div>
+          </>
+        ) : (
+          <>
+            {/* STAGE 2: Addressing Summary, Preview / Composer, and Confirmation */}
+            <div className="ems-dispatch-section">
+              <div className="ems-dispatch-alert ems-dispatch-alert--ok">
+                <FontAwesomeIcon icon={faCircleCheck} />
+                <span>
+                  Ready to send <strong>{selectedIds.length}</strong> individual zero-exposure email(s)
+                  {sampleEmail?.to ? (
+                    <> · Sample <strong>To:</strong> {sampleEmail.to}</>
+                  ) : null}
+                  {sampleEmail?.cc && sampleEmail.cc.length > 0 ? (
+                    <> · <strong>CC:</strong> {sampleEmail.cc.join(', ')}</>
+                  ) : null}
+                </span>
+              </div>
+            </div>
 
-            {/* 3. Expandable Preview Email Template */}
+            {/* Expandable Preview Email Template */}
             {sampleEmail && (
               <div className="ems-dispatch-section">
                 <button
@@ -537,6 +801,9 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
               </div>
             )}
 
+            {/* 3b. Optional Editable Composer Slot (e.g. Chaser / 1:1 Reply) */}
+            {composerSlot}
+
             {/* 4. Confirmation Gate */}
             <div className="ems-dispatch-confirm-box">
               <label className="ems-dispatch-confirm-label">
@@ -548,7 +815,9 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
                   style={{ marginTop: '2px' }}
                 />
                 <span>
-                  I confirm I have reviewed the recipients and warnings and want to dispatch these emails.
+                  {mode === 'broadcast'
+                    ? 'I confirm I have reviewed the recipients and addressing settings and want to dispatch these emails.'
+                    : 'I confirm I have reviewed the recipients and warnings and want to dispatch these emails.'}
                 </span>
               </label>
             </div>
@@ -557,33 +826,56 @@ export const TeamEmailDispatchModal: React.FC<TeamEmailDispatchModalProps> = ({
 
         {/* Footer */}
         <div className="ems-dispatch-modal__footer">
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={onClose}
-            disabled={dispatching}
-          >
-            {dispatchResult ? 'Close' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={loadingPreview || dispatching || !confirmed || selectedIds.length === 0}
-            onClick={onDispatch}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            {dispatching ? (
-              <>
-                <FontAwesomeIcon icon={faSpinner} spin />
-                Dispatching…
-              </>
-            ) : (
-              <>
-                <FontAwesomeIcon icon={faPaperPlane} />
-                Dispatch Emails ({selectedIds.length})
-              </>
-            )}
-          </button>
+          {step === 1 ? (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={onClose}
+                disabled={dispatching}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={loadingPreview || selectedIds.length === 0}
+                onClick={() => setStep(2)}
+              >
+                Next: Review &amp; Send ({selectedIds.length}) &rarr;
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => (dispatchResult ? onClose() : setStep(1))}
+                disabled={dispatching}
+              >
+                {dispatchResult ? 'Close' : '← Back to Recipients'}
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={loadingPreview || dispatching || !confirmed || selectedIds.length === 0}
+                onClick={onDispatch}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                {dispatching ? (
+                  <>
+                    <FontAwesomeIcon icon={faSpinner} spin />
+                    Dispatching…
+                  </>
+                ) : (
+                  <>
+                    <FontAwesomeIcon icon={faPaperPlane} />
+                    Dispatch Emails ({selectedIds.length})
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

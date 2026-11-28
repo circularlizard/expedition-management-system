@@ -22,15 +22,21 @@ class ExpeditionOfferDispatcher {
 	private ?object $wpdb;
 	private Email_Template_Registry $registry;
 	private Email_Template_Service $template_service;
+	private TemplateRecipientResolver $recipient_resolver;
+	private OfferActionTokenService $token_service;
 
 	public function __construct(
 		?object $wpdb = null,
 		?Email_Template_Registry $registry = null,
-		?Email_Template_Service $template_service = null
+		?Email_Template_Service $template_service = null,
+		?TemplateRecipientResolver $recipient_resolver = null,
+		?OfferActionTokenService $token_service = null
 	) {
-		$this->wpdb             = $wpdb;
-		$this->registry         = $registry ?? new Email_Template_Registry();
-		$this->template_service = $template_service ?? new Email_Template_Service();
+		$this->wpdb               = $wpdb;
+		$this->registry           = $registry ?? new Email_Template_Registry();
+		$this->template_service   = $template_service ?? new Email_Template_Service();
+		$this->recipient_resolver = $recipient_resolver ?? new TemplateRecipientResolver();
+		$this->token_service      = $token_service ?? new OfferActionTokenService();
 	}
 
 	private function get_wpdb(): object {
@@ -93,6 +99,13 @@ class ExpeditionOfferDispatcher {
 		$sample_email      = null;
 		$unmatched_ids     = array();
 		$conflict_ids      = array();
+		$missing_parent    = array();
+
+		$parentDef      = $this->get_template_definition( 'expedition_place_offer_parent' );
+		$explorerDef    = $this->get_template_definition( 'expedition_place_offer_explorer' );
+		$registry       = new Email_Template_Registry();
+		$parentPolicy   = $this->resolve_parent_offer_policy( $registry );
+		$explorerPolicy = $registry->get_effective_policy( 'expedition_place_offer_explorer' );
 
 		foreach ( $explorers as $explorer ) {
 			$signup_id     = (int) $explorer['expedition_signup_id'];
@@ -100,7 +113,12 @@ class ExpeditionOfferDispatcher {
 			$explorer_name = trim( $explorer['first_name'] . ' ' . $explorer['last_name'] );
 			$exp_email     = (string) $explorer['resolved_explorer_email'];
 			$parent_email  = (string) $explorer['resolved_parent_email'];
-			$has_email     = $exp_email !== '' && (bool) is_email( $exp_email );
+
+			$resolved = $this->recipient_resolver->resolvePlaceOfferEnvelopes( $explorer, $parentPolicy, $explorerPolicy );
+			$is_adult = (bool) $resolved['is_adult'];
+			$blocked  = (bool) $resolved['blocked'];
+			$envelopes = (array) ( $resolved['envelopes'] ?? array() );
+			$has_email = ! $blocked && ! empty( $envelopes );
 
 			$per_recipient_warnings = array();
 			if ( $scout_id <= 0 ) {
@@ -111,8 +129,26 @@ class ExpeditionOfferDispatcher {
 				$per_recipient_warnings[] = 'date_conflict_pending';
 				$conflict_ids[]           = $signup_id;
 			}
-			if ( ! $has_email ) {
-				$per_recipient_warnings[] = 'missing_email';
+			if ( $blocked ) {
+				$reason = (string) ( $resolved['blocker_reason'] ?? 'missing_email' );
+				$per_recipient_warnings[] = $reason;
+				if ( $reason === 'missing_parent_email' ) {
+					$missing_parent[] = $signup_id;
+				}
+			}
+
+			$primaryEnv = $envelopes[0] ?? array();
+			$resolvedTo = (string) ( $primaryEnv['to'] ?? '' );
+			$resolvedCc = (array) ( $primaryEnv['cc'] ?? array() );
+
+			if ( $blocked ) {
+				$dispatchBadge = 'Blocked — Missing Parent Email';
+			} elseif ( $is_adult ) {
+				$dispatchBadge = 'Networker';
+			} elseif ( count( $envelopes ) >= 2 ) {
+				$dispatchBadge = 'Parent Approval + Youth Info';
+			} else {
+				$dispatchBadge = 'Shared Email — Parent Offer Only';
 			}
 
 			$cid       = (int) ( $explorer['cohort_id'] ?? 0 );
@@ -128,9 +164,14 @@ class ExpeditionOfferDispatcher {
 					$explorer,
 					$dates,
 					$teammates,
-					$deadline
+					$deadline,
+					array(
+						'offer_accept_url'  => '#sample-accept',
+						'offer_query_url'   => '#sample-query',
+						'offer_decline_url' => '#sample-decline',
+					)
 				);
-				$sample_email = $this->render_offer_email( $replacements );
+				$sample_email = $this->render_offer_email( $replacements, 'expedition_place_offer_parent' );
 			}
 
 			$recipients[] = array(
@@ -139,6 +180,14 @@ class ExpeditionOfferDispatcher {
 				'explorer_name'          => $explorer_name,
 				'explorer_email'         => $exp_email,
 				'parent_email'           => $parent_email,
+				'resolved_to'            => $resolvedTo,
+				'resolved_cc'            => $resolvedCc,
+				'is_adult'               => $is_adult,
+				'actor_role'             => (string) ( $primaryEnv['actor_role'] ?? ( $is_adult ? 'networker' : 'parent' ) ),
+				'dispatch_summary'       => $dispatchBadge,
+				'envelope_count'         => count( $envelopes ),
+				'blocked'                => $blocked,
+				'blocker_reason'         => $resolved['blocker_reason'] ?? null,
 				'has_valid_email'        => $has_email,
 				'notification_status'    => (string) $explorer['notification_status'],
 				'availability_override'  => (string) $explorer['availability_override'],
@@ -157,7 +206,8 @@ class ExpeditionOfferDispatcher {
 			$unmatched_ids,
 			$conflict_ids,
 			$cohort_rosters,
-			$explorers
+			$explorers,
+			$missing_parent
 		);
 
 		return array(
@@ -199,8 +249,12 @@ class ExpeditionOfferDispatcher {
 			$fetch_params['cohort_id'] = $cohort_id_filter;
 		}
 
-		$explorers = $this->fetch_target_explorers( $fetch_params );
-		$def       = $this->get_template_definition();
+		$explorers   = $this->fetch_target_explorers( $fetch_params );
+		$parentDef   = $this->get_template_definition( 'expedition_place_offer_parent' );
+		$explorerDef = $this->get_template_definition( 'expedition_place_offer_explorer' );
+		$registry    = new Email_Template_Registry();
+		$parentPol   = $this->resolve_parent_offer_policy( $registry );
+		$explorerPol = $registry->get_effective_policy( 'expedition_place_offer_explorer' );
 
 		$cohort_ids       = $this->extract_cohort_ids( $explorers );
 		$cohort_rosters   = $this->fetch_cohort_rosters( $cohort_ids );
@@ -209,24 +263,34 @@ class ExpeditionOfferDispatcher {
 
 		$wpdb            = $this->get_wpdb();
 		$team_table      = $wpdb->prefix . 'ems_team_members';
+		$logs_table      = $wpdb->prefix . 'ems_notification_logs';
 		$current_user_id = (int) get_current_user_id();
 		$now             = current_time( 'mysql' ) ?: gmdate( 'Y-m-d H:i:s' );
+		$offer_epoch     = (int) strtotime( $now );
+		$batch_id        = function_exists( 'wp_generate_uuid4' ) ? (string) wp_generate_uuid4() : uniqid( 'ems-offer-', true );
 
-		$sent_ids    = array();
-		$failed_ids  = array();
-		$skipped_ids = array();
-		$errors      = array();
+		$sent_ids       = array();
+		$failed_ids     = array();
+		$skipped_ids    = array();
+		$errors         = array();
+		$digestTargets  = array();
+		$digestEntries  = array();
+		$sampleDigest   = null;
 
 		foreach ( $explorers as $explorer ) {
-			$signup_id    = (int) $explorer['expedition_signup_id'];
-			$to           = trim( (string) $explorer['resolved_explorer_email'] );
-			$parent_email = trim( (string) $explorer['resolved_parent_email'] );
+			$signup_id = (int) $explorer['expedition_signup_id'];
+			$scout_id  = (int) ( $explorer['scout_id'] ?? 0 );
+			$tm_id     = (int) ( $explorer['team_member_id'] ?? 0 );
 
-			if ( $to === '' || ! is_email( $to ) ) {
+			$resolved = $this->recipient_resolver->resolvePlaceOfferEnvelopes( $explorer, $parentPol, $explorerPol );
+			if ( ! empty( $resolved['blocked'] ) || empty( $resolved['envelopes'] ) ) {
 				$skipped_ids[] = $signup_id;
+				$reason        = (string) ( $resolved['blocker_reason'] ?? 'missing_email' );
 				$errors[]      = array(
 					'expedition_signup_id' => $signup_id,
-					'reason'               => 'Missing or invalid explorer email address.',
+					'reason'               => $reason === 'missing_parent_email'
+						? 'Missing parent email for under-18 Explorer.'
+						: 'Missing or invalid recipient email address.',
 				);
 				continue;
 			}
@@ -239,40 +303,96 @@ class ExpeditionOfferDispatcher {
 				'team_code'       => (string) ( $explorer['team_code'] ?? '' ),
 			);
 
-			$replacements = $this->build_replacements(
-				$explorer,
-				$dates,
-				$teammates,
-				$deadline
-			);
+			$primarySent = false;
+			foreach ( $resolved['envelopes'] as $env ) {
+				$to        = (string) ( $env['to'] ?? '' );
+				$tplSlug   = (string) ( $env['template_slug'] ?? 'expedition_place_offer_parent' );
+				$tplDef    = $tplSlug === 'expedition_place_offer_explorer' ? $explorerDef : $parentDef;
+				$actorRole = (string) ( $env['actor_role'] ?? 'parent' );
 
-			$rendered = $this->render_offer_email( $replacements );
-			$headers  = $this->template_service->build_headers(
-				(string) $def['reply_to_option'],
-				$replacements,
-				array(),
-				true
-			);
+				$actionUrls = array();
+				if ( ! empty( $env['include_action_links'] ) && $tm_id > 0 ) {
+					$token      = $this->token_service->generateToken( $tm_id, $signup_id, $actorRole, $offer_epoch );
+					$actionUrls = $this->token_service->buildActionUrls( $token );
+				}
 
-			if ( ! empty( $explorer['cc_emails'] ) && is_array( $explorer['cc_emails'] ) ) {
-				$clean_ccs = array();
-				foreach ( $explorer['cc_emails'] as $cc_addr ) {
-					$cc_addr = trim( (string) $cc_addr );
-					if ( $cc_addr !== '' && is_email( $cc_addr ) && strcasecmp( $cc_addr, $to ) !== 0 ) {
-						$clean_ccs[ strtolower( $cc_addr ) ] = (string) preg_replace( '/[\r\n\t]+/', '', $cc_addr );
+				$replacements = $this->build_replacements(
+					$explorer,
+					$dates,
+					$teammates,
+					$deadline,
+					$actionUrls
+				);
+
+				$rendered = $this->render_offer_email( $replacements, $tplSlug );
+				$headers  = $this->template_service->build_headers(
+					(string) ( $tplDef['reply_to_option'] ?? '' ),
+					$replacements,
+					array(),
+					true
+				);
+
+				$ccList  = (array) ( $env['cc'] ?? array() );
+				$bccList = (array) ( $env['bcc'] ?? array() );
+				if ( ! empty( $ccList ) ) {
+					$headers[] = 'Cc: ' . implode( ', ', $ccList );
+				}
+				if ( ! empty( $bccList ) ) {
+					$headers[] = 'Bcc: ' . implode( ', ', $bccList );
+				}
+
+				$sent = (bool) wp_mail( $to, $rendered['subject'], $rendered['message'], $headers );
+
+				$wpdb->insert(
+					$logs_table,
+					array(
+						'template_slug'      => $tplSlug,
+						'trigger_type'       => 'manual',
+						'batch_id'           => $batch_id,
+						'dispatch_mode'      => 'immediate',
+						'recipient_to'       => substr( $to, 0, 255 ),
+						'recipient_cc'       => ! empty( $ccList ) ? implode( ', ', $ccList ) : null,
+						'recipient_bcc'      => ! empty( $bccList ) ? implode( ', ', $bccList ) : null,
+						'recipient_email'    => substr( $to, 0, 190 ),
+						'cc_emails'          => ! empty( $ccList ) ? implode( ', ', $ccList ) : null,
+						'subject'            => substr( $rendered['subject'], 0, 255 ),
+						'target_scout_id'    => $scout_id,
+						'target_signup_id'   => $signup_id,
+						'target_signup_type' => 'expedition',
+						'target_team_id'     => $cid > 0 ? $cid : null,
+						'status'             => $sent ? 'sent' : 'failed',
+						'error_message'      => $sent ? null : 'wp_mail() returned false.',
+						'triggered_by'       => $current_user_id,
+						'sent_at'            => $now,
+					)
+				);
+
+				if ( $tplSlug === 'expedition_place_offer_parent' ) {
+					$primarySent = $sent;
+					foreach ( (array) ( $env['digest_bcc_targets'] ?? array() ) as $dt ) {
+						$digestTargets[ strtolower( (string) $dt ) ] = (string) $dt;
+					}
+					$digestEntries[] = array(
+						'explorer_name'     => trim( (string) ( ( $explorer['first_name'] ?? '' ) . ' ' . ( $explorer['last_name'] ?? '' ) ) ),
+						'unit_name'         => (string) ( $explorer['unit_name'] ?? '' ),
+						'unit_leader_email' => strtolower( trim( (string) ( $explorer['unit_leader_email'] ?? '' ) ) ),
+						'team_code'         => $dates['team_code'] !== '' ? (string) $dates['team_code'] : 'TBC',
+						'to'                => $to,
+						'cc'                => $ccList,
+						'delivery_label'    => ! empty( $resolved['is_adult'] )
+							? 'Networker (Signed Links)'
+							: 'Parent Offer (Signed Links)',
+					);
+					if ( $sampleDigest === null ) {
+						$sampleDigest = array(
+							'subject' => $rendered['subject'],
+							'body'    => $rendered['message'],
+						);
 					}
 				}
-				if ( ! empty( $clean_ccs ) ) {
-					$headers[] = 'Cc: ' . implode( ', ', array_values( $clean_ccs ) );
-				}
-			} elseif ( $parent_email !== '' && is_email( $parent_email ) && strcasecmp( $parent_email, $to ) !== 0 ) {
-				$clean_cc  = (string) preg_replace( '/[\r\n\t]+/', '', $parent_email );
-				$headers[] = 'Cc: ' . $clean_cc;
 			}
 
-			$sent = (bool) wp_mail( $to, $rendered['subject'], $rendered['message'], $headers );
-
-			if ( ! $sent ) {
+			if ( ! $primarySent ) {
 				$failed_ids[] = $signup_id;
 				$errors[]     = array(
 					'expedition_signup_id' => $signup_id,
@@ -293,6 +413,56 @@ class ExpeditionOfferDispatcher {
 			$sent_ids[] = $signup_id;
 		}
 
+		if ( ! empty( $digestTargets ) && ! empty( $sent_ids ) && $sampleDigest !== null ) {
+			$digestSubject = '[Leader / Archive Copy] ' . (string) $sampleDigest['subject'];
+			foreach ( $digestTargets as $targetLower => $targetEmail ) {
+				// Scope Unit Leader summaries to only their unit's Explorers; admins/LiCs see the full batch.
+				$unitRows = array_values(
+					array_filter(
+						$digestEntries,
+						static fn( array $entry ): bool => $entry['unit_leader_email'] !== '' && $entry['unit_leader_email'] === $targetLower
+					)
+				);
+				$isUnitLeaderOnly = ! empty( $unitRows ) && $targetLower !== strtolower( TemplateRecipientResolver::DEFAULT_SHARED_MAILBOX );
+				$rowsForTarget    = $isUnitLeaderOnly ? $unitRows : $digestEntries;
+				$scopeLabel       = $isUnitLeaderOnly
+					? 'Unit Summary (' . ( (string) ( $unitRows[0]['unit_name'] ?? 'Unit' ) ) . ')'
+					: 'Full Place Offer Batch';
+
+				$digestSummary = TemplateRecipientResolver::buildDigestHtml(
+					$batch_id,
+					$now,
+					$rowsForTarget,
+					(string) $sampleDigest['body'],
+					$scopeLabel,
+					true
+				);
+
+				$digestSent = (bool) wp_mail(
+					$targetEmail,
+					$digestSubject,
+					$digestSummary,
+					array( 'Content-Type: text/html; charset=UTF-8' )
+				);
+				$wpdb->insert(
+					$logs_table,
+					array(
+						'template_slug'   => 'expedition_place_offer_parent',
+						'trigger_type'    => 'manual',
+						'batch_id'        => $batch_id,
+						'dispatch_mode'   => 'digest_copy',
+						'recipient_to'    => substr( $targetEmail, 0, 255 ),
+						'recipient_email' => substr( $targetEmail, 0, 190 ),
+						'subject'         => substr( $digestSubject, 0, 255 ),
+						'status'          => $digestSent ? 'sent' : 'failed',
+						'error_message'   => $digestSent ? null : 'wp_mail() returned false.',
+						'triggered_by'    => $current_user_id,
+						'sent_at'         => $now,
+					)
+				);
+			}
+		}
+
 		$event_payload = (object) array(
 			'expedition_signup_ids' => $sent_ids,
 			'failed_ids'            => $failed_ids,
@@ -306,6 +476,7 @@ class ExpeditionOfferDispatcher {
 		Audit_Logger::log( 'expedition_offers_dispatched', null, $current_user_id );
 
 		return array(
+			'batch_id'      => $batch_id,
 			'sent_count'    => count( $sent_ids ),
 			'failed_count'  => count( $failed_ids ),
 			'skipped_count' => count( $skipped_ids ),
@@ -314,6 +485,26 @@ class ExpeditionOfferDispatcher {
 			'skipped_ids'   => $skipped_ids,
 			'errors'        => $errors,
 		);
+	}
+
+	/**
+	 * Resolves the parent/networker offer policy, checking both
+	 * expedition_place_offer_parent and legacy expedition_place_offer options.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function resolve_parent_offer_policy( Email_Template_Registry $registry ): array {
+		if ( function_exists( 'get_option' ) ) {
+			$explicit = get_option( 'ems_tpl_policy_expedition_place_offer_parent', null );
+			if ( is_array( $explicit ) || ( is_string( $explicit ) && trim( $explicit ) !== '' ) ) {
+				return TemplateRecipientResolver::normalizePolicy( $explicit );
+			}
+			$legacy = get_option( 'ems_tpl_policy_expedition_place_offer', null );
+			if ( is_array( $legacy ) || ( is_string( $legacy ) && trim( $legacy ) !== '' ) ) {
+				return TemplateRecipientResolver::normalizePolicy( $legacy );
+			}
+		}
+		return $registry->get_effective_policy( 'expedition_place_offer_parent' );
 	}
 
 	/**
@@ -355,6 +546,11 @@ class ExpeditionOfferDispatcher {
 		$sql = "SELECT
 				s.id AS expedition_signup_id,
 				s.scout_id,
+				s.dob AS dob,
+				s.unit_name AS unit_name,
+				COALESCE(NULLIF(u.leader_email, ''), s.leader_email, '') AS unit_leader_email,
+				COALESCE(NULLIF(pm_lic.meta_value, ''), '') AS assigned_lic_email,
+				e.patrol AS patrol,
 				COALESCE(NULLIF(e.first_name, ''), s.explorer_first_name) AS first_name,
 				COALESCE(NULLIF(e.last_name, ''), s.explorer_last_name) AS last_name,
 				COALESCE(NULLIF(e.email, ''), NULLIF(s.explorer_email, ''), '') AS resolved_explorer_email,
@@ -369,6 +565,7 @@ class ExpeditionOfferDispatcher {
 				COALESCE(NULLIF(e.first_aid_level, ''), NULLIF(s.first_aid_status, ''), 'none') AS resolved_first_aid_level,
 				s.first_aid_expiry,
 				s.dofe_level,
+				tm.id AS team_member_id,
 				tm.team_post_id,
 				t.post_title AS team_title,
 				exp.ID AS expedition_id,
@@ -380,9 +577,11 @@ class ExpeditionOfferDispatcher {
 			INNER JOIN {$posts_table} exp ON exp.ID = t.post_parent
 			INNER JOIN {$signups_table} s ON (s.id = tm.expedition_signup_id OR (tm.expedition_signup_id IS NULL AND tm.scout_id > 0 AND s.scout_id = tm.scout_id))
 			LEFT JOIN {$explorers_table} e ON (s.scout_id > 0 AND s.scout_id = e.scout_id)
+			LEFT JOIN {$wpdb->prefix}ems_units u ON (s.unit_id > 0 AND s.unit_id = u.unit_id)
 			LEFT JOIN {$postmeta_table} pm_trans ON pm_trans.post_id = exp.ID AND pm_trans.meta_key = 'ems_transport'
 			LEFT JOIN {$postmeta_table} pm_type ON pm_type.post_id = exp.ID AND pm_type.meta_key = 'ems_type'
-			LEFT JOIN {$postmeta_table} pm_tcode ON pm_tcode.post_id = t.ID AND pm_tcode.meta_key = 'ems_team_code'";
+			LEFT JOIN {$postmeta_table} pm_tcode ON pm_tcode.post_id = t.ID AND pm_tcode.meta_key = 'ems_team_code'
+			LEFT JOIN {$postmeta_table} pm_lic ON pm_lic.post_id = exp.ID AND pm_lic.meta_key = 'ems_lic_email'";
 
 		$sql .= ' WHERE ' . implode( ' AND ', $where );
 		$sql .= ' ORDER BY s.id ASC, tm.id ASC';
@@ -476,11 +675,24 @@ class ExpeditionOfferDispatcher {
 
 			$result[] = array(
 				'expedition_signup_id'     => $sid,
+				'team_member_id'           => (int) ( $row['team_member_id'] ?? 0 ),
 				'scout_id'                 => (int) ( $row['scout_id'] ?? 0 ),
+				'dob'                      => (string) ( $row['dob'] ?? '' ),
+				'unit_name'                => (string) ( $row['unit_name'] ?? '' ),
+				'unit_leader_email'        => (string) ( $row['unit_leader_email'] ?? '' ),
+				'assigned_lic_email'       => (string) ( $row['assigned_lic_email'] ?? '' ),
+				'patrol'                   => (string) ( $row['patrol'] ?? '' ),
 				'first_name'               => (string) ( $row['first_name'] ?? '' ),
 				'last_name'                => (string) ( $row['last_name'] ?? '' ),
 				'resolved_explorer_email'  => (string) ( $row['resolved_explorer_email'] ?? '' ),
 				'resolved_parent_email'    => (string) ( $row['resolved_parent_email'] ?? '' ),
+				'osm_email1'               => (string) ( $row['osm_email1'] ?? '' ),
+				'osm_email2'               => (string) ( $row['osm_email2'] ?? '' ),
+				'osm_p1_email1'            => (string) ( $row['osm_p1_email1'] ?? '' ),
+				'osm_p1_email2'            => (string) ( $row['osm_p1_email2'] ?? '' ),
+				'osm_p2_email1'            => (string) ( $row['osm_p2_email1'] ?? '' ),
+				'osm_p2_email2'            => (string) ( $row['osm_p2_email2'] ?? '' ),
+				'signup_parent_email'      => (string) ( $row['signup_parent_email'] ?? '' ),
 				'cc_emails'                => $cc_emails,
 				'resolved_first_aid_level' => (string) ( $row['resolved_first_aid_level'] ?? 'none' ),
 				'first_aid_expiry'         => isset( $row['first_aid_expiry'] ) ? (string) $row['first_aid_expiry'] : null,
@@ -628,13 +840,55 @@ class ExpeditionOfferDispatcher {
 	 */
 	private function resolve_expedition_dates_for_explorers( array $explorers ): array {
 		$resolved = array();
+		/** @var \wpdb $wpdb */
+		$wpdb     = $this->get_wpdb();
+
+		// Preload all stage memberships for the target signups so single-team dispatches
+		// still resolve both Practice and Qualifier dates and team codes.
+		$all_sids = array_values( array_unique( array_filter( array_map( static fn( array $e ): int => (int) ( $e['expedition_signup_id'] ?? 0 ), $explorers ) ) ) );
+		$extra_stages = array();
+		if ( ! empty( $all_sids ) && method_exists( $wpdb, 'get_results' ) ) {
+			$ph       = implode( ', ', array_fill( 0, count( $all_sids ), '%d' ) );
+			$tm_table = $wpdb->prefix . 'ems_team_members';
+			$posts    = $wpdb->posts;
+			$postmeta = $wpdb->postmeta;
+			$sql      = $wpdb->prepare(
+				"SELECT tm.expedition_signup_id, tm.team_post_id, t.post_parent AS expedition_id,
+				        COALESCE(NULLIF(pm_type.meta_value, ''), '') AS exp_type
+				 FROM {$tm_table} tm
+				 INNER JOIN {$posts} t ON t.ID = tm.team_post_id
+				 LEFT JOIN {$postmeta} pm_type ON (pm_type.post_id = t.post_parent AND pm_type.meta_key = 'ems_type')
+				 WHERE tm.expedition_signup_id IN ({$ph})
+				   AND tm.team_post_id > 0",
+				...$all_sids
+			);
+			$rows = $wpdb->get_results( $sql, ARRAY_A );
+			if ( is_array( $rows ) ) {
+				foreach ( $rows as $r ) {
+					$sid  = (int) ( $r['expedition_signup_id'] ?? 0 );
+					$eid  = (int) ( $r['expedition_id'] ?? 0 );
+					$tpid = (int) ( $r['team_post_id'] ?? 0 );
+					$type = strtolower( trim( (string) ( $r['exp_type'] ?? '' ) ) );
+					if ( $sid <= 0 || $eid <= 0 ) {
+						continue;
+					}
+					if ( $type === 'practice' ) {
+						$extra_stages[ $sid ]['practice_exp_id']  = $extra_stages[ $sid ]['practice_exp_id'] ?? $eid;
+						$extra_stages[ $sid ]['practice_team_id'] = $extra_stages[ $sid ]['practice_team_id'] ?? $tpid;
+					} elseif ( $type === 'qualifying' || $type === 'qualifier' ) {
+						$extra_stages[ $sid ]['qualifier_exp_id']  = $extra_stages[ $sid ]['qualifier_exp_id'] ?? $eid;
+						$extra_stages[ $sid ]['qualifier_team_id'] = $extra_stages[ $sid ]['qualifier_team_id'] ?? $tpid;
+					}
+				}
+			}
+		}
 
 		foreach ( $explorers as $exp ) {
-			$sid              = (int) $exp['expedition_signup_id'];
-			$practice_exp_id  = (int) ( $exp['practice_expedition_id'] ?? 0 );
-			$qualifier_exp_id = (int) ( $exp['qualifier_expedition_id'] ?? 0 );
-			$practice_team_id = (int) ( $exp['practice_team_post_id'] ?? 0 );
-			$qualifier_team_id = (int) ( $exp['qualifier_team_post_id'] ?? 0 );
+			$sid               = (int) $exp['expedition_signup_id'];
+			$practice_exp_id   = (int) ( $exp['practice_expedition_id'] ?? $extra_stages[ $sid ]['practice_exp_id'] ?? 0 );
+			$qualifier_exp_id  = (int) ( $exp['qualifier_expedition_id'] ?? $extra_stages[ $sid ]['qualifier_exp_id'] ?? 0 );
+			$practice_team_id  = (int) ( $exp['practice_team_post_id'] ?? $extra_stages[ $sid ]['practice_team_id'] ?? 0 );
+			$qualifier_team_id = (int) ( $exp['qualifier_team_post_id'] ?? $extra_stages[ $sid ]['qualifier_team_id'] ?? 0 );
 
 			$team_codes = array();
 			foreach ( array( $practice_team_id, $qualifier_team_id ) as $tpid ) {
@@ -743,13 +997,15 @@ class ExpeditionOfferDispatcher {
 	/**
 	 * @param array<string, mixed>                         $explorer
 	 * @param array{practice_dates: string, qualifier_dates: string, team_code: string, earliest_date?: ?string} $dates
+	 * @param array<string, string>                        $actionUrls
 	 * @return array<string, string>
 	 */
 	private function build_replacements(
 		array $explorer,
 		array $dates,
 		string $teammates_html,
-		string $deadline
+		string $deadline,
+		array $actionUrls = array()
 	): array {
 		$explorer_name = trim( (string) $explorer['first_name'] . ' ' . (string) $explorer['last_name'] );
 		$site_name     = function_exists( 'get_bloginfo' ) ? trim( (string) get_bloginfo( 'name' ) ) : 'SE Explorer Expeditions';
@@ -774,6 +1030,9 @@ class ExpeditionOfferDispatcher {
 			'{{date_conflict_notice}}' => $date_conflict_notice,
 			'{{portal_offer_url}}'     => $portal_offer_url,
 			'{{acceptance_deadline}}'  => $deadline,
+			'{{offer_accept_url}}'     => (string) ( $actionUrls['offer_accept_url'] ?? $portal_offer_url ),
+			'{{offer_query_url}}'      => (string) ( $actionUrls['offer_query_url'] ?? $portal_offer_url ),
+			'{{offer_decline_url}}'    => (string) ( $actionUrls['offer_decline_url'] ?? $portal_offer_url ),
 			'{{site_name}}'            => $site_name,
 		);
 	}
@@ -782,8 +1041,8 @@ class ExpeditionOfferDispatcher {
 	 * @param array<string, string> $replacements
 	 * @return array{subject: string, message: string}
 	 */
-	private function render_offer_email( array $replacements ): array {
-		$def = $this->get_template_definition();
+	private function render_offer_email( array $replacements, string $slug = 'expedition_place_offer' ): array {
+		$def = $this->get_template_definition( $slug );
 
 		return $this->template_service->resolve_template(
 			(string) $def['subject_option'],
@@ -797,19 +1056,20 @@ class ExpeditionOfferDispatcher {
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function get_template_definition(): array {
-		$def = $this->registry->get( 'expedition_place_offer' );
+	private function get_template_definition( string $slug = 'expedition_place_offer' ): array {
+		$def = $this->registry->get( $slug );
 		if ( is_array( $def ) ) {
 			return $def;
 		}
 
 		return array(
-			'slug'            => 'expedition_place_offer',
-			'subject_option'  => Email_Template_Registry::OPTION_PLACE_OFFER_SUBJECT,
-			'reply_to_option' => Email_Template_Registry::OPTION_PLACE_OFFER_REPLY_TO,
-			'body_option'     => Email_Template_Registry::OPTION_PLACE_OFFER_BODY,
-			'default_subject' => Email_Template_Registry::DEFAULT_PLACE_OFFER_SUBJECT,
-			'default_body'    => Email_Template_Registry::DEFAULT_PLACE_OFFER_BODY,
+			'slug'              => 'expedition_place_offer',
+			'subject_option'    => Email_Template_Registry::OPTION_PLACE_OFFER_SUBJECT,
+			'reply_to_option'   => Email_Template_Registry::OPTION_PLACE_OFFER_REPLY_TO,
+			'body_option'       => Email_Template_Registry::OPTION_PLACE_OFFER_BODY,
+			'default_subject'   => Email_Template_Registry::DEFAULT_PLACE_OFFER_SUBJECT,
+			'default_body'      => Email_Template_Registry::DEFAULT_PLACE_OFFER_BODY,
+			'addressing_policy' => TemplateRecipientResolver::defaultPolicy(),
 		);
 	}
 
@@ -818,15 +1078,27 @@ class ExpeditionOfferDispatcher {
 	 * @param array<int, int>                             $conflict_ids
 	 * @param array<int, array<int, array<string, mixed>>> $cohort_rosters
 	 * @param array<int, array<string, mixed>>            $explorers
+	 * @param array<int, int>                             $missing_parent_ids
 	 * @return array<int, array<string, mixed>>
 	 */
 	private function build_batch_warnings(
 		array $unmatched_ids,
 		array $conflict_ids,
 		array $cohort_rosters,
-		array $explorers
+		array $explorers,
+		array $missing_parent_ids = array()
 	): array {
 		$warnings = array();
+
+		if ( ! empty( $missing_parent_ids ) ) {
+			$warnings[] = array(
+				'code'                  => 'missing_parent_email',
+				'severity'              => 'error',
+				'message'               => sprintf( '%d under-18 Explorer(s) have no parent email on file and are blocked from Place Offer dispatch.', count( $missing_parent_ids ) ),
+				'count'                 => count( $missing_parent_ids ),
+				'expedition_signup_ids' => $missing_parent_ids,
+			);
+		}
 
 		if ( ! empty( $unmatched_ids ) ) {
 			$warnings[] = array(

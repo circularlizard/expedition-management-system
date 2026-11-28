@@ -17,9 +17,15 @@ class NotificationsModule implements ModuleInterface {
 	public function register(): void {
 		add_action( 'ems_daily_log_cleanup', array( '\\EMS\\Core\\Log_Rotator', 'purge_old_logs' ) );
 		add_action(
+			Services\BroadcastDispatchQueue::CRON_HOOK,
+			array( Services\BroadcastDispatchQueue::class, 'run_scheduled' )
+		);
+		add_action(
 			'rest_api_init',
 			static function (): void {
 				( new Email_Templates_Controller() )->register_routes();
+				( new Broadcast_Controller() )->register_routes();
+				( new Public_Offer_Token_Controller() )->register_routes();
 			}
 		);
 	}

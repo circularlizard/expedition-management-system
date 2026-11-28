@@ -316,3 +316,115 @@ export interface SolverApplyResponseDTO {
   cleared_draft_teams: number;
   preserved_notified_teams: number;
 }
+
+export type AddressingPolicyPrimaryTo = 'explorer' | 'parent' | 'unit_leader' | 'lic' | 'admin';
+
+export type AddressingPolicyLeaderCopyMode = 'single_digest' | 'per_email_bcc';
+
+export interface AddressingPolicy {
+  primary_to: AddressingPolicyPrimaryTo;
+  cc_rules: {
+    linked_parents: boolean;
+    second_parent: boolean;
+    unit_leader: boolean;
+    assigned_lic: boolean;
+    custom_emails: string[];
+  };
+  bcc_rules: {
+    unit_leader: boolean;
+    assigned_lic: boolean;
+    shared_mailbox: boolean;
+    custom_emails: string[];
+  };
+  leader_copy_mode: AddressingPolicyLeaderCopyMode;
+  allow_dispatch_override: boolean;
+  reply_to: string;
+}
+
+export interface BroadcastPreviewWarningDTO {
+  code: string;
+  severity?: 'warning' | 'error' | 'info' | string;
+  message: string;
+  count?: number;
+}
+
+export interface BroadcastPreviewRecipientDTO {
+  expedition_signup_id: number;
+  scout_id?: number;
+  explorer_name: string;
+  explorer_email: string;
+  parent_email?: string;
+  second_parent_email?: string;
+  recipient_to: string;
+  recipient_cc: string[];
+  recipient_bcc?: string[];
+  has_valid_email: boolean;
+  notification_status: string;
+  dofe_level?: string;
+  transport_mode?: string;
+  unit_name?: string;
+  team_code?: string | null;
+  cohort_id?: number | null;
+  cohort_name?: string | null;
+  is_networker?: boolean;
+  shared_parent_email?: boolean;
+  missing_parent_email?: boolean;
+  warnings?: string[];
+  gaps?: string[];
+}
+
+export interface BroadcastPreviewDTO {
+  audience_summary: {
+    matched_count: number;
+    parent_cc_count: number;
+    no_email_count: number;
+    deduplicated_merged_count: number;
+    blocker_count?: number;
+  };
+  warnings: BroadcastPreviewWarningDTO[];
+  blockers: BroadcastPreviewWarningDTO[];
+  recipients: BroadcastPreviewRecipientDTO[];
+  sample_preview: {
+    explorer_name?: string;
+    to: string;
+    cc: string[];
+    bcc?: string[];
+    subject: string;
+    html: string;
+  } | null;
+}
+
+export interface BroadcastDispatchResultDTO {
+  batch_id: string;
+  queued_count: number;
+  digest_queued: boolean;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+}
+
+export interface BatchProgressDTO {
+  batch_id: string;
+  total: number;
+  queued: number;
+  sent: number;
+  failed: number;
+  skipped_no_email: number;
+  status: 'queued' | 'processing' | 'completed' | 'failed';
+}
+
+export interface PublicOfferTokenDTO {
+  explorer_display_name: string;
+  dofe_level: string;
+  transport_mode: string;
+  team_code: string;
+  practice_dates: string;
+  qualifier_dates: string;
+  date_conflict_pending: boolean;
+  offer_status: string;
+  actor_role: 'parent' | 'networker' | 'explorer';
+  communicated_deadline: string | null;
+  offer_acceptance_declaration: string;
+  is_expired: boolean;
+  is_superseded: boolean;
+  can_respond: boolean;
+  block_reason: string | null;
+}

@@ -748,23 +748,33 @@ class Portal_Controller {
 			$is_viewing_child = ! $own_explorer || (int) $own_explorer['scout_id'] !== $scout_id;
 		}
 
-		$offers = $this->build_offers_for_scout( $wpdb, $scout_id );
+		$offers    = $this->build_offers_for_scout( $wpdb, $scout_id );
+		$actor_ctx = $this->resolve_offer_actor_context(
+			$access_type,
+			$is_admin,
+			$explorer,
+			$expedition_signups,
+			$participant_signups
+		);
 
 		return new \WP_REST_Response(
 			array(
-				'explorer'           => array(
+				'explorer'             => array(
 					'scout_id'                 => $scout_id,
 					'first_name'               => $first_name,
 					'last_name'                => $last_name,
 					'first_aid_level'          => $first_aid_level,
 					'additional_support_needs' => $latest_support_needs,
 				),
-				'signups'            => $signups,
-				'events'             => $events,
-				'training_checklist' => $training_checklist,
-				'training_readonly'  => $is_viewing_child,
-				'team'               => $team_info,
-				'offers'             => $offers,
+				'signups'              => $signups,
+				'events'               => $events,
+				'training_checklist'   => $training_checklist,
+				'training_readonly'    => $is_viewing_child,
+				'team'                 => $team_info,
+				'offers'               => $offers,
+				'is_under_18'          => $actor_ctx['is_under_18'],
+				'actor_role'           => $actor_ctx['actor_role'],
+				'can_respond_to_offer' => $actor_ctx['can_respond_to_offer'],
 			),
 			200
 		);
@@ -823,14 +833,8 @@ class Portal_Controller {
 		$user_id  = get_current_user_id();
 		$is_admin = current_user_can( 'manage_options' );
 		if ( ! $is_admin ) {
+			global $wpdb;
 			$access_type     = (string) get_user_meta( $user_id, 'ems_access_type', true );
-			if ( ! in_array( $access_type, array( 'parent', 'network_member' ), true ) ) {
-				return new \WP_Error(
-					'ems_forbidden',
-					'Only parents, guardians, or networkers can respond to place offers.',
-					array( 'status' => 403 )
-				);
-			}
 			$member_sids     = array_map( 'intval', (array) ( get_user_meta( $user_id, 'ems_scout_ids', true ) ?: array() ) );
 			$children        = (array) ( get_user_meta( $user_id, 'ems_children', true ) ?: array() );
 			$child_sids      = array_map( static fn( $c ) => (int) ( $c['scout_id'] ?? 0 ), $children );
@@ -839,10 +843,9 @@ class Portal_Controller {
 			$allowed_sids    = array_filter( array_merge( $member_sids, $child_sids, array( $own_sid ) ) );
 			$signup_parent   = 0;
 
-			global $wpdb;
 			$signup_row = $wpdb->get_row(
 				$wpdb->prepare(
-					"SELECT scout_id, parent_user_id FROM {$wpdb->prefix}ems_expedition_signups WHERE id = %d",
+					"SELECT scout_id, parent_user_id, dob, unit_name FROM {$wpdb->prefix}ems_expedition_signups WHERE id = %d",
 					$expedition_signup_id
 				),
 				ARRAY_A
@@ -852,6 +855,22 @@ class Portal_Controller {
 				if ( $scout_id <= 0 ) {
 					$scout_id = (int) ( $signup_row['scout_id'] ?? 0 );
 				}
+			}
+
+			$target_explorer = $scout_id > 0 ? $this->explorer_repo->find_by_scout_id( $scout_id ) : $own_explorer;
+			$actor_ctx       = $this->resolve_offer_actor_context(
+				$access_type,
+				false,
+				$target_explorer,
+				$signup_row ? array( $signup_row ) : array(),
+				array()
+			);
+			if ( ! $actor_ctx['can_respond_to_offer'] ) {
+				return new \WP_Error(
+					'ems_forbidden',
+					'Only parents, guardians, or networkers can respond to place offers.',
+					array( 'status' => 403 )
+				);
 			}
 
 			if (
@@ -1117,5 +1136,90 @@ class Portal_Controller {
 			$result[] = $entry;
 		}
 		return $result;
+	}
+
+	/**
+	 * Determines whether the current portal viewer is an under-18 Explorer, Parent/Carer,
+	 * or adult Networker (18+ or in a Network unit) and whether they can respond to offers.
+	 *
+	 * @param array<string, mixed>|null        $explorer
+	 * @param array<int, array<string, mixed>> $expedition_signups
+	 * @param array<int, array<string, mixed>> $participant_signups
+	 * @return array{is_under_18: bool, actor_role: string, can_respond_to_offer: bool}
+	 */
+	private function resolve_offer_actor_context(
+		string $access_type,
+		bool $is_admin,
+		?array $explorer,
+		array $expedition_signups,
+		array $participant_signups
+	): array {
+		$dob       = '';
+		$unit_text = '';
+
+		if ( is_array( $explorer ) ) {
+			$dob       = trim( (string) ( $explorer['dob'] ?? '' ) );
+			$unit_text = trim( (string) ( ( $explorer['patrol'] ?? '' ) . ' ' . ( $explorer['unit_name'] ?? '' ) ) );
+		}
+
+		if ( '' === $dob ) {
+			foreach ( array_merge( $expedition_signups, $participant_signups ) as $signup ) {
+				if ( ! empty( $signup['dob'] ) ) {
+					$dob = trim( (string) $signup['dob'] );
+					break;
+				}
+			}
+		}
+
+		foreach ( array_merge( $expedition_signups, $participant_signups ) as $signup ) {
+			if ( ! empty( $signup['unit_name'] ) ) {
+				$unit_text .= ' ' . trim( (string) $signup['unit_name'] );
+			}
+		}
+
+		$is_adult = false;
+		if ( $access_type === 'network_member' || preg_match( '/\bnetwork\b/i', $unit_text ) === 1 ) {
+			$is_adult = true;
+		} elseif ( '' !== $dob ) {
+			try {
+				$dob_dt   = new \DateTimeImmutable( $dob );
+				$cutoff   = ( new \DateTimeImmutable( 'today' ) )->modify( '-18 years' );
+				$is_adult = ( $dob_dt <= $cutoff );
+			} catch ( \Throwable $e ) {
+				$is_adult = false;
+			}
+		}
+
+		$is_under_18 = ! $is_adult;
+
+		if ( $access_type === 'parent' ) {
+			return array(
+				'is_under_18'          => $is_under_18,
+				'actor_role'           => 'parent',
+				'can_respond_to_offer' => true,
+			);
+		}
+
+		if ( $is_admin ) {
+			return array(
+				'is_under_18'          => $is_under_18,
+				'actor_role'           => 'admin',
+				'can_respond_to_offer' => true,
+			);
+		}
+
+		if ( $is_adult ) {
+			return array(
+				'is_under_18'          => false,
+				'actor_role'           => 'networker',
+				'can_respond_to_offer' => true,
+			);
+		}
+
+		return array(
+			'is_under_18'          => true,
+			'actor_role'           => 'explorer',
+			'can_respond_to_offer' => false,
+		);
 	}
 }

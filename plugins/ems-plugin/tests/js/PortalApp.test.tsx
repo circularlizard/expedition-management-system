@@ -615,10 +615,10 @@ describe('PortalApp', () => {
         render(<PortalApp />);
 
         await waitFor(() => {
-            expect(screen.getByText(/Pending parent\/guardian response/i)).toBeDefined();
+            expect(screen.getByText(/Awaiting parent\/carer approval/i)).toBeDefined();
         });
-        expect(screen.queryByRole('button', { name: 'Accept Offer' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+        expect((screen.getByRole('button', { name: 'Accept Offer' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it('renders child selector as buttons with obvious active highlight and switches child on click', async () => {

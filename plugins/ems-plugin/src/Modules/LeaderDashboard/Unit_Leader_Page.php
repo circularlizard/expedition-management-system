@@ -580,9 +580,9 @@ class Unit_Leader_Page {
 						<span style="color: #b32d2e; font-weight: 600;"><?php echo sprintf( esc_html__( 'Not Invited: %d', 'ems-plugin' ), $not_invited_count ); ?></span>
 					</div>
 				</div>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units&tab=leaders' ) ); ?>" style="margin: 0;">
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="margin: 0;">
 					<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-					<button type="submit" name="ems_bulk_invite_leaders" value="1" class="button button-primary" onclick="return confirm('<?php echo esc_attr( __( 'Send invitation emails to all unit leaders who have not yet been invited?', 'ems-plugin' ) ); ?>');">
+					<button type="submit" name="ems_bulk_invite_leaders" value="1" class="button button-primary" data-ems-leader-invite="bulk" data-leader-email="">
 						<span class="dashicons dashicons-email-alt" style="vertical-align: text-top; font-size: 15px; margin-right: 2px;"></span>
 						<?php esc_html_e( 'Invite All Uninvited Leaders', 'ems-plugin' ); ?>
 					</button>
@@ -677,9 +677,9 @@ class Unit_Leader_Page {
 								</div>
 							</td>
 							<td style="text-align: center;">
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units&tab=leaders' ) ); ?>" style="margin: 0;">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="margin: 0;">
 									<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-									<button type="submit" name="ems_invite_leader_email" value="<?php echo esc_attr( $leader_email ); ?>" class="button button-small" style="font-size: 11px; min-height: 24px; line-height: 22px; padding: 0 8px;">
+									<button type="submit" name="ems_invite_leader_email" value="<?php echo esc_attr( $leader_email ); ?>" class="button button-small" data-ems-leader-invite="single" data-leader-email="<?php echo esc_attr( $leader_email ); ?>" style="font-size: 11px; min-height: 24px; line-height: 22px; padding: 0 8px;">
 										<?php echo $status['invited'] ? esc_html__( 'Resend Invite', 'ems-plugin' ) : esc_html__( 'Send Invite', 'ems-plugin' ); ?>
 									</button>
 								</form>
@@ -688,7 +688,26 @@ class Unit_Leader_Page {
 					<?php endforeach; ?>
 				</tbody>
 			</table>
-		<?php endif;
+		<?php endif; ?>
+		<div id="ems-leader-invite-root"></div>
+		<?php
+		if ( function_exists( 'wp_enqueue_script' ) && defined( 'EMS_PLUGIN_URL' ) ) {
+			wp_enqueue_script(
+				'ems-leader-invite',
+				EMS_PLUGIN_URL . 'assets/js/leader-invite.js',
+				array( 'wp-element' ),
+				defined( 'EMS_PLUGIN_VERSION' ) ? EMS_PLUGIN_VERSION : '1.0.0',
+				true
+			);
+			wp_localize_script(
+				'ems-leader-invite',
+				'emsLeaderInviteConfig',
+				array(
+					'restUrl' => esc_url_raw( rest_url( 'ems/v1' ) ),
+					'nonce'   => wp_create_nonce( 'wp_rest' ),
+				)
+			);
+		}
 	}
 
 	// -------------------------------------------------------------

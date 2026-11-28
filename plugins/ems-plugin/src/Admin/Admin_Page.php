@@ -289,6 +289,7 @@ class Admin_Page {
 		echo '<div class="ems-admin-tab-content-panel">';
 
 		if ( in_array( $active_tab, array( 'units', 'leaders' ), true ) ) {
+			$unit_leader_page->handle_post_actions();
 			$unit_leader_page->render_tab_content( $active_tab );
 		} elseif ( $active_tab === 'explorers' ) {
 			$this->render_explorers_tab( $wpdb );

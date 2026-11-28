@@ -1,0 +1,244 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { OfferConfirmApp } from '../../resources/js/offer-confirm/OfferConfirmApp';
+import { PublicOfferTokenDTO } from '../../resources/js/offer-confirm/types';
+
+function makeOfferDTO(overrides: Partial<PublicOfferTokenDTO> = {}): PublicOfferTokenDTO {
+    return {
+        explorer_display_name: 'David S.',
+        dofe_level: 'silver',
+        transport_mode: 'hillwalking',
+        team_code: 'H-SP1-1',
+        practice_dates: '12–14 June 2026',
+        qualifier_dates: '10–12 July 2026',
+        date_conflict_pending: false,
+        offer_status: 'pending',
+        actor_role: 'parent',
+        communicated_deadline: '1 June 2026',
+        offer_acceptance_declaration: 'I confirm attendance for Practice & Qualifier and agree to complete OSM payment & medicals.',
+        is_expired: false,
+        is_superseded: false,
+        can_respond: true,
+        block_reason: null,
+        ...overrides,
+    };
+}
+
+describe('OfferConfirmApp', () => {
+    beforeEach(() => {
+        vi.resetAllMocks();
+        global.fetch = vi.fn();
+        (window as unknown as { emsOfferConfirmConfig?: unknown }).emsOfferConfirmConfig = {
+            restUrl: 'https://example.com/wp-json/ems/v1',
+            portalUrl: 'https://example.com/expedition-portal/',
+        };
+    });
+
+    it('performs a strictly read-only GET on mount and renders offer details + date conflict notice', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_123&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () => makeOfferDTO({ date_conflict_pending: true }),
+        });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('David S.')).toBeDefined();
+        });
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch).toHaveBeenCalledWith(
+            'https://example.com/wp-json/ems/v1/public/offer-token?t=tok_123',
+            expect.objectContaining({ method: 'GET' })
+        );
+
+        expect(screen.getByText('H-SP1-1')).toBeDefined();
+        expect(screen.getByText('12–14 June 2026')).toBeDefined();
+        expect(screen.getByText('10–12 July 2026')).toBeDefined();
+        expect(screen.getByText('1 June 2026')).toBeDefined();
+        expect(screen.getByText(/Date Conflict Flagged/i)).toBeDefined();
+    });
+
+    it('gates Confirm Acceptance on the declaration checkbox and submits POST when checked', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_accept&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => makeOfferDTO(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ offer_status: 'accepted', offer_responded_at: '2026-05-20 10:00:00' }),
+            });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText(/I confirm attendance for Practice & Qualifier/i)).toBeDefined();
+        });
+
+        const confirmBtn = screen.getByRole('button', { name: 'Confirm Acceptance' }) as HTMLButtonElement;
+        expect(confirmBtn.disabled).toBe(true);
+
+        const checkbox = screen.getByRole('checkbox');
+        fireEvent.click(checkbox);
+        expect(confirmBtn.disabled).toBe(false);
+
+        fireEvent.click(confirmBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Response Recorded: Accepted/i)).toBeDefined();
+        });
+
+        expect(global.fetch).toHaveBeenLastCalledWith(
+            'https://example.com/wp-json/ems/v1/public/offer-token/respond',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({
+                    t: 'tok_accept',
+                    action: 'accept',
+                    declaration_accepted: true,
+                    note: '',
+                }),
+            })
+        );
+    });
+
+    it('requires a query note when Query is selected and allows switching to Decline', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_q&action=query');
+
+        (global.fetch as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => makeOfferDTO(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ offer_status: 'queried' }),
+            });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('button', { name: 'Submit Query' })).toBeDefined();
+        });
+
+        const submitQueryBtn = screen.getByRole('button', { name: 'Submit Query' }) as HTMLButtonElement;
+        expect(submitQueryBtn.disabled).toBe(true);
+
+        const textarea = screen.getByPlaceholderText(/describe your question/i);
+        fireEvent.change(textarea, { target: { value: 'Unavailable on 12 June due to exams.' } });
+        expect(submitQueryBtn.disabled).toBe(false);
+
+        fireEvent.click(submitQueryBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Response Recorded: Queried/i)).toBeDefined();
+        });
+
+        expect(global.fetch).toHaveBeenLastCalledWith(
+            'https://example.com/wp-json/ems/v1/public/offer-token/respond',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({
+                    t: 'tok_q',
+                    action: 'query',
+                    declaration_accepted: false,
+                    note: 'Unavailable on 12 June due to exams.',
+                }),
+            })
+        );
+    });
+
+    it('allows switching from Accept to Decline and submitting', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_d&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => makeOfferDTO(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ offer_status: 'declined' }),
+            });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('button', { name: 'Decline' })).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+        const confirmDeclineBtn = screen.getByRole('button', { name: 'Confirm Decline' }) as HTMLButtonElement;
+        expect(confirmDeclineBtn.disabled).toBe(false);
+
+        fireEvent.click(confirmDeclineBtn);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Response Recorded: Declined/i)).toBeDefined();
+        });
+
+        expect(global.fetch).toHaveBeenLastCalledWith(
+            'https://example.com/wp-json/ems/v1/public/offer-token/respond',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({
+                    t: 'tok_d',
+                    action: 'decline',
+                    declaration_accepted: false,
+                    note: '',
+                }),
+            })
+        );
+    });
+
+    it('renders expired and superseded error states with a link to [ems-portal]', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_exp');
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () =>
+                makeOfferDTO({
+                    is_expired: true,
+                    can_respond: false,
+                    block_reason: 'The place offer hard cutoff has passed.',
+                }),
+        });
+
+        const { unmount } = render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Offer Link Expired/i)).toBeDefined();
+        });
+        expect(screen.getByText(/The place offer hard cutoff has passed./i)).toBeDefined();
+        expect(screen.getByRole('link', { name: /Go to Expedition Portal/i }).getAttribute('href')).toBe(
+            'https://example.com/expedition-portal/'
+        );
+        expect(screen.queryByRole('button', { name: 'Confirm Acceptance' })).toBeNull();
+        unmount();
+
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_sup');
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () =>
+                makeOfferDTO({
+                    is_superseded: true,
+                    can_respond: false,
+                    block_reason: 'This team allocation was updated and a newer offer email was sent.',
+                }),
+        });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Offer Link Superseded/i)).toBeDefined();
+        });
+        expect(screen.getByText(/This team allocation was updated/i)).toBeDefined();
+        expect(screen.getByRole('link', { name: /Go to Expedition Portal/i })).toBeDefined();
+    });
+});

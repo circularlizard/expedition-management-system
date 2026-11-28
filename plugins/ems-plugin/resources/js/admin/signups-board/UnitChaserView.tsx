@@ -15,6 +15,7 @@ import {
 } from './dashboardMetrics';
 import { getUnitDistrictMap, normalize } from './tableUtils';
 import { RichTextEditor, ShortcodeOption } from '../expedition-board/RichTextEditor';
+import { TeamEmailDispatchModal, DispatchModalRecipient } from '../../shared/TeamEmailDispatchModal';
 
 export type ChaserType = 'osm_share' | 'unpaired_signups' | 'missing_edofe';
 export { ANOMALY_META };
@@ -396,8 +397,16 @@ export const UnitChaserView: React.FC<UnitChaserViewProps> = ({
                     target_audience: 'individual',
                     chaser_type: inferredType,
                     unit_name: group.unitName,
+                    target_signup_id: Number(exp.primarySignup.id),
+                    target_scout_id: Number(exp.scoutId || 0),
                     explorer_name: exp.name,
                     explorer_first_name: exp.firstName,
+                    explorer_email: exp.email || '',
+                    parent_email: exp.parentEmail || '',
+                    parent_emails: exp.recipientOptions
+                        .filter((o) => o.label.toLowerCase().includes('parent'))
+                        .map((o) => o.email),
+                    leader_email: group.leaderEmail || '',
                     dofe_level: exp.level,
                     anomalies: exp.anomalies,
                     preview: true,
@@ -405,14 +414,26 @@ export const UnitChaserView: React.FC<UnitChaserViewProps> = ({
             });
             const data = await res.json();
 
+            const defaultTo =
+                typeof data?.resolved_to === 'string' && data.resolved_to.trim() !== ''
+                    ? data.resolved_to.trim()
+                    : exp.email || exp.parentEmail || '';
+            const defaultCc = Array.isArray(data?.resolved_cc)
+                ? data.resolved_cc.join(', ')
+                : exp.parentEmail &&
+                    defaultTo &&
+                    exp.parentEmail.toLowerCase() !== defaultTo.toLowerCase()
+                  ? exp.parentEmail
+                  : '';
+
             setDraft({
                 audience: 'individual',
                 chaserType: inferredType,
                 unitName: group.unitName,
-                to: allSelected.join(', '),
-                cc: group.leaderEmail || '',
+                to: defaultTo,
+                cc: defaultCc,
                 recipientOptions: exp.recipientOptions,
-                selectedEmails: allSelected,
+                selectedEmails: defaultTo ? [defaultTo] : allSelected.slice(0, 1),
                 manualEmails: '',
                 subject: data?.subject || fallbackSubject,
                 message: data?.message || fallbackBody,
@@ -664,130 +685,166 @@ export const UnitChaserView: React.FC<UnitChaserViewProps> = ({
                 </div>
             )}
 
-            {draft && (
-                <div className="ems-modal-backdrop">
-                    <div
-                        className="ems-modal ems-chaser-modal"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="Compose Chaser Email"
-                    >
-                        <h3 className="ems-m-0 ems-mb-12">
-                            {draft.audience === 'unit_leader'
-                                ? `Email Unit Leader — ${draft.unitName}`
-                                : `Email Individual / Parent — ${draft.explorerName}`}
-                        </h3>
+            <TeamEmailDispatchModal
+                isOpen={draft !== null}
+                onClose={() => setDraft(null)}
+                mode="chaser"
+                title={
+                    draft
+                        ? draft.audience === 'unit_leader'
+                            ? `Email Unit Leader — ${draft.unitName}`
+                            : `Email Individual / Parent — ${draft.explorerName}`
+                        : undefined
+                }
+                subtitle={draft ? `${draft.unitName} · Template addressing & zero-exposure checks active` : undefined}
+                ariaLabel="Compose Chaser Email"
+                recipients={
+                    draft
+                        ? [
+                              {
+                                  expedition_signup_id: draft.targetSignupId || 1,
+                                  scout_id: draft.targetScoutId,
+                                  explorer_name:
+                                      draft.audience === 'unit_leader'
+                                          ? `${draft.unitName} Leader`
+                                          : draft.explorerName || 'Explorer',
+                                  explorer_email: draft.to,
+                                  recipient_to: draft.to,
+                                  recipient_cc: draft.cc
+                                      ? draft.cc
+                                            .split(/[,;]+/)
+                                            .map((s) => s.trim())
+                                            .filter(Boolean)
+                                      : [],
+                                  has_valid_email: Boolean(draft.to && draft.to.trim() !== ''),
+                                  notification_status: 'draft',
+                                  unit_name: draft.unitName,
+                              } as DispatchModalRecipient,
+                          ]
+                        : []
+                }
+                selectedIds={
+                    draft && draft.to && draft.to.trim() !== '' ? [draft.targetSignupId || 1] : []
+                }
+                onToggleRecipient={() => {}}
+                onToggleSelectAll={() => {}}
+                sampleEmail={
+                    draft
+                        ? {
+                              to: draft.to,
+                              cc: draft.cc
+                                  ? draft.cc
+                                        .split(/[,;]+/)
+                                        .map((s) => s.trim())
+                                        .filter(Boolean)
+                                  : [],
+                              subject: draft.subject,
+                              message: draft.message,
+                          }
+                        : null
+                }
+                dispatching={sending}
+                onDispatch={handleSend}
+                composerSlot={
+                    draft ? (
+                        <div className="ems-dispatch-section">
+                            {draft.audience === 'unit_leader' ? (
+                                <div className="ems-mb-12">
+                                    <label className="ems-toolbar__label">To</label>
+                                    <input
+                                        type="email"
+                                        className="regular-text ems-w-full"
+                                        value={draft.to}
+                                        onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                                    />
+                                </div>
+                            ) : (
+                                <div className="ems-mb-12">
+                                    <div className="ems-mb-12">
+                                        <label className="ems-toolbar__label">Recipients</label>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
+                                            {(draft.recipientOptions || []).map((opt) => {
+                                                const checked = (draft.selectedEmails || []).some(
+                                                    (e) => e.toLowerCase() === opt.email.toLowerCase()
+                                                );
+                                                return (
+                                                    <label
+                                                        key={opt.email}
+                                                        style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={(e) => {
+                                                                const prev = draft.selectedEmails || [];
+                                                                const next = e.target.checked
+                                                                    ? [...prev, opt.email]
+                                                                    : prev.filter((x) => x.toLowerCase() !== opt.email.toLowerCase());
+                                                                setDraft({
+                                                                    ...draft,
+                                                                    selectedEmails: next,
+                                                                    to: next[0] || '',
+                                                                    cc: next.slice(1).join(', '),
+                                                                });
+                                                            }}
+                                                        />
+                                                        <span>
+                                                            <strong>{opt.email}</strong>{' '}
+                                                            <span className="ems-meta-text">({opt.label})</span>
+                                                        </span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
 
-                        {draft.audience === 'unit_leader' ? (
+                                    <div className="ems-chaser-modal__recipients">
+                                        <div>
+                                            <label className="ems-toolbar__label">Additional Emails (comma-separated)</label>
+                                            <input
+                                                type="text"
+                                                className="regular-text ems-w-full"
+                                                placeholder="extra1@example.com, extra2@example.com"
+                                                value={draft.manualEmails || ''}
+                                                onChange={(e) => setDraft({ ...draft, manualEmails: e.target.value })}
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="ems-toolbar__label">CC</label>
+                                            <input
+                                                type="text"
+                                                className="regular-text ems-w-full"
+                                                value={draft.cc}
+                                                onChange={(e) => setDraft({ ...draft, cc: e.target.value })}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="ems-mb-12">
-                                <label className="ems-toolbar__label">To</label>
+                                <label className="ems-toolbar__label">Subject</label>
                                 <input
-                                    type="email"
+                                    type="text"
                                     className="regular-text ems-w-full"
-                                    value={draft.to}
-                                    onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+                                    value={draft.subject}
+                                    onChange={(e) => setDraft({ ...draft, subject: e.target.value })}
                                 />
                             </div>
-                        ) : (
-                            <div className="ems-mb-12">
-                                <div className="ems-mb-12">
-                                    <label className="ems-toolbar__label">Recipients</label>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '4px' }}>
-                                        {(draft.recipientOptions || []).map((opt) => {
-                                            const checked = (draft.selectedEmails || []).some(
-                                                (e) => e.toLowerCase() === opt.email.toLowerCase()
-                                            );
-                                            return (
-                                                <label
-                                                    key={opt.email}
-                                                    style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={checked}
-                                                        onChange={(e) => {
-                                                            const prev = draft.selectedEmails || [];
-                                                            const next = e.target.checked
-                                                                ? [...prev, opt.email]
-                                                                : prev.filter((x) => x.toLowerCase() !== opt.email.toLowerCase());
-                                                            setDraft({ ...draft, selectedEmails: next });
-                                                        }}
-                                                    />
-                                                    <span>
-                                                        <strong>{opt.email}</strong>{' '}
-                                                        <span className="ems-meta-text">({opt.label})</span>
-                                                    </span>
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
 
-                                <div className="ems-chaser-modal__recipients">
-                                    <div>
-                                        <label className="ems-toolbar__label">Additional Emails (comma-separated)</label>
-                                        <input
-                                            type="text"
-                                            className="regular-text ems-w-full"
-                                            placeholder="extra1@example.com, extra2@example.com"
-                                            value={draft.manualEmails || ''}
-                                            onChange={(e) => setDraft({ ...draft, manualEmails: e.target.value })}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="ems-toolbar__label">CC (Unit Leader)</label>
-                                        <input
-                                            type="text"
-                                            className="regular-text ems-w-full"
-                                            value={draft.cc}
-                                            onChange={(e) => setDraft({ ...draft, cc: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
+                            <div className="ems-chaser-modal__body">
+                                <label className="ems-toolbar__label">Message</label>
+                                <RichTextEditor
+                                    value={draft.message}
+                                    onChange={(html) => setDraft({ ...draft, message: html })}
+                                    shortcodes={draft.shortcodes}
+                                    minHeight="220px"
+                                />
                             </div>
-                        )}
-
-                        <div className="ems-mb-12">
-                            <label className="ems-toolbar__label">Subject</label>
-                            <input
-                                type="text"
-                                className="regular-text ems-w-full"
-                                value={draft.subject}
-                                onChange={(e) => setDraft({ ...draft, subject: e.target.value })}
-                            />
                         </div>
-
-                        <div className="ems-chaser-modal__body ems-mb-16">
-                            <label className="ems-toolbar__label">Message</label>
-                            <RichTextEditor
-                                value={draft.message}
-                                onChange={(html) => setDraft({ ...draft, message: html })}
-                                shortcodes={draft.shortcodes}
-                                minHeight="240px"
-                            />
-                        </div>
-
-                        <div className="ems-chaser-modal__footer">
-                            <button
-                                type="button"
-                                className="button button-secondary"
-                                disabled={sending}
-                                onClick={() => setDraft(null)}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                className="button button-primary"
-                                disabled={sending || !draft.to}
-                                onClick={handleSend}
-                            >
-                                {sending ? 'Sending…' : 'Send Email'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+                    ) : null
+                }
+            />
         </div>
     );
 };

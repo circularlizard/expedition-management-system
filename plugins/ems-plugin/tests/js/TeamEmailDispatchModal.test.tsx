@@ -65,6 +65,9 @@ describe('TeamEmailDispatchModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Alice MacLeod' }));
     expect(onInspectExplorer).toHaveBeenCalledWith({ scoutId: 1001, signupId: 501 });
 
+    // Advance to Stage 2: Review & Send
+    fireEvent.click(screen.getByRole('button', { name: /Next: Review & Send \(1\)/i }));
+
     const dispatchBtn = screen.getByRole('button', { name: /Dispatch Emails \(1\)/i });
     expect(dispatchBtn).toBeDisabled();
 

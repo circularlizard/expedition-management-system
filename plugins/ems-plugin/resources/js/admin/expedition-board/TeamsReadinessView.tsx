@@ -190,6 +190,7 @@ export const TeamsReadinessView: React.FC<TeamsReadinessViewProps> = ({
   const [queryReplyTarget, setQueryReplyTarget] = useState<{ member: TeamReadinessMember; record: TeamReadinessRecord } | null>(null);
   const [queryReplyText, setQueryReplyText] = useState<string>('');
   const [queryReplyBusy, setQueryReplyBusy] = useState<boolean>(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selectedSignupIds, setSelectedSignupIds] = useState<number[]>([]);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [previewData, setPreviewData] = useState<PreviewResponse | null>(null);
@@ -444,6 +445,8 @@ export const TeamsReadinessView: React.FC<TeamsReadinessViewProps> = ({
       }
       const sent = body.dispatched_count ?? body.sent_count ?? selectedSignupIds.length;
       setDispatchResult({ ...body, dispatched_count: sent });
+      setReminderRecord(null);
+      setNotice(`Dispatched ${sent} readiness reminder email${sent === 1 ? '' : 's'}.`);
       fetchReadiness();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed to send reminder.');
@@ -600,6 +603,12 @@ export const TeamsReadinessView: React.FC<TeamsReadinessViewProps> = ({
         </button>
       </div>
 
+      {notice && (
+        <div className="notice notice-success is-dismissible ems-mb-12" role="status">
+          <p>{notice}</p>
+        </div>
+      )}
+
       {error && (
         <div className="ems-error-notice">
           <FontAwesomeIcon icon={faCircleExclamation} style={{ marginRight: '6px' }} />
@@ -662,19 +671,93 @@ export const TeamsReadinessView: React.FC<TeamsReadinessViewProps> = ({
         onUpdated={fetchReadiness}
       />
 
-      {queryReplyTarget && (
-        <div className="ems-modal-backdrop">
-          <div className="ems-modal" role="dialog" aria-modal="true" aria-label="Respond to Offer Query" style={{ maxWidth: '580px' }}>
-            <h3 className="ems-m-0 ems-mb-12">
-              Offer Query — {queryReplyTarget.member.name}
-            </h3>
-            <div style={{ background: '#fef3c7', border: '1px solid #f59e0b', padding: '10px 12px', borderRadius: '6px', marginBottom: '12px', fontSize: '13px', color: '#78350f' }}>
-              <strong>Explorer / Parent Query:</strong>
-              <div style={{ marginTop: '4px' }}>{queryReplyTarget.member.offer_query_message}</div>
-            </div>
-            <div className="ems-mb-16">
-              <label className="ems-toolbar__label">Reply Message (emailed to Explorer &amp; Parent if provided)</label>
+      <TeamEmailDispatchModal
+        isOpen={queryReplyTarget !== null}
+        onClose={() => setQueryReplyTarget(null)}
+        mode="offer_query_reply"
+        initialStep={2}
+        title={queryReplyTarget ? `Offer Query — ${queryReplyTarget.member.name}` : 'Respond to Offer Query'}
+        subtitle={
+          queryReplyTarget
+            ? `${(queryReplyTarget.record.cohort_name || queryReplyTarget.record.team_code || '').replace(/^Team\s+/i, '').trim()} · Re-opens offer after reply`
+            : undefined
+        }
+        ariaLabel="Respond to Offer Query"
+        recipients={
+          queryReplyTarget
+            ? [
+                {
+                  expedition_signup_id: queryReplyTarget.member.expedition_signup_id || 1,
+                  scout_id: queryReplyTarget.member.scout_id || 0,
+                  explorer_name: queryReplyTarget.member.name,
+                  explorer_email: '',
+                  parent_email: '',
+                  has_valid_email: true,
+                  notification_status: queryReplyTarget.member.offer_status || 'queried',
+                },
+              ]
+            : []
+        }
+        selectedIds={queryReplyTarget ? [queryReplyTarget.member.expedition_signup_id || 1] : []}
+        onToggleRecipient={() => {}}
+        onToggleSelectAll={() => {}}
+        dispatching={queryReplyBusy}
+        onDispatch={async () => {
+          if (!queryReplyTarget) return;
+          setQueryReplyBusy(true);
+          try {
+            const res = await fetch(`${rootUrl}/teams/resolve-query`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-WP-Nonce': nonce,
+              },
+              body: JSON.stringify({
+                cohort_id: queryReplyTarget.record.cohort_id || 0,
+                expedition_signup_id: queryReplyTarget.member.expedition_signup_id || 0,
+                team_post_id: queryReplyTarget.record.team_post_id || 0,
+                scout_id: queryReplyTarget.member.scout_id || 0,
+                reply_message: queryReplyText,
+                new_status: 'pending',
+              }),
+            });
+            if (!res.ok) throw new Error('Failed to resolve query.');
+            const targetName = queryReplyTarget.member.name;
+            setQueryReplyTarget(null);
+            setNotice(
+              queryReplyText.trim()
+                ? `Sent query reply to ${targetName} and re-opened their Place Offer.`
+                : `Marked offer query resolved for ${targetName}.`
+            );
+            await fetchReadiness();
+          } catch (err: any) {
+            setError(err?.message || 'Failed to resolve query.');
+          } finally {
+            setQueryReplyBusy(false);
+          }
+        }}
+        composerSlot={
+          queryReplyTarget ? (
+            <div className="ems-dispatch-section">
+              <div
+                style={{
+                  background: '#fef3c7',
+                  border: '1px solid #f59e0b',
+                  padding: '10px 12px',
+                  borderRadius: '6px',
+                  marginBottom: '12px',
+                  fontSize: '13px',
+                  color: '#78350f',
+                }}
+              >
+                <strong>Explorer / Parent Query:</strong>
+                <div style={{ marginTop: '4px' }}>{queryReplyTarget.member.offer_query_message}</div>
+              </div>
+              <label className="ems-toolbar__label" htmlFor="ems-offer-query-reply-text">
+                Reply Message (emailed to Explorer with linked Parent(s) CC&apos;d if provided)
+              </label>
               <textarea
+                id="ems-offer-query-reply-text"
                 rows={4}
                 className="ems-w-full"
                 placeholder="Write a reply explaining any changes or confirming details..."
@@ -682,55 +765,9 @@ export const TeamsReadinessView: React.FC<TeamsReadinessViewProps> = ({
                 onChange={(e) => setQueryReplyText(e.target.value)}
               />
             </div>
-            <div className="ems-flex-between" style={{ gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="button"
-                disabled={queryReplyBusy}
-                onClick={() => setQueryReplyTarget(null)}
-              >
-                Cancel
-              </button>
-              <div className="ems-flex-center ems-gap-8">
-                <button
-                  type="button"
-                  className="button button-primary"
-                  disabled={queryReplyBusy}
-                  onClick={async () => {
-                    setQueryReplyBusy(true);
-                    try {
-                      const res = await fetch(`${rootUrl}/teams/resolve-query`, {
-                        method: 'POST',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          'X-WP-Nonce': nonce,
-                        },
-                        body: JSON.stringify({
-                          cohort_id: queryReplyTarget.record.cohort_id || 0,
-                          expedition_signup_id: queryReplyTarget.member.expedition_signup_id || 0,
-                          team_post_id: queryReplyTarget.record.team_post_id || 0,
-                          scout_id: queryReplyTarget.member.scout_id || 0,
-                          reply_message: queryReplyText,
-                          new_status: 'pending',
-                        }),
-                      });
-                      if (!res.ok) throw new Error('Failed to resolve query.');
-                      setQueryReplyTarget(null);
-                      await fetchReadiness();
-                    } catch (err: any) {
-                      setError(err?.message || 'Failed to resolve query.');
-                    } finally {
-                      setQueryReplyBusy(false);
-                    }
-                  }}
-                >
-                  {queryReplyBusy ? 'Sending…' : queryReplyText.trim() ? 'Send Reply & Re-open Offer' : 'Mark Query Resolved'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+          ) : null
+        }
+      />
     </div>
   );
 };

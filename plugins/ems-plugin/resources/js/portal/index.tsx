@@ -141,6 +141,9 @@ interface ExplorerDetail {
         teammates: Teammate[];
     } | null;
     offers?: OfferRecord[];
+    is_under_18?: boolean;
+    actor_role?: 'parent' | 'networker' | 'explorer' | 'admin' | string;
+    can_respond_to_offer?: boolean;
 }
 
 const MONTHS = [
@@ -784,9 +787,11 @@ export function PortalApp() {
                                         {teamContainers.map((teamItem) => {
                                             const offer = teamItem.offer;
                                             const canRoleRespond =
-                                                me?.access_type === 'parent' ||
-                                                me?.access_type === 'network_member' ||
-                                                Boolean(isAdmin && !me?.is_preview);
+                                                typeof explorerDetail.can_respond_to_offer === 'boolean'
+                                                    ? explorerDetail.can_respond_to_offer
+                                                    : me?.access_type === 'parent' ||
+                                                      me?.access_type === 'network_member' ||
+                                                      Boolean(isAdmin && !me?.is_preview);
                                             const canRespond = canRoleRespond && (offer ? offer.deadline?.allowed !== false : false);
                                             const isEditingResponse = offer
                                                 ? offer.offer_status === 'pending' || updatingOfferKey === teamItem.key
@@ -882,8 +887,36 @@ export function PortalApp() {
                                                             {isEditingResponse && (
                                                                 <>
                                                                     {!canRoleRespond ? (
-                                                                        <div style={{ color: '#475569', fontSize: '13px', marginTop: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px 12px' }}>
-                                                                            Pending parent/guardian response — only a parent, guardian, or networker can accept or decline this offer.
+                                                                        <div className="ems-portal-offer-readonly">
+                                                                            <div className="ems-portal-offer-readonly__notice">
+                                                                                Awaiting parent/carer approval — only a parent, guardian, or networker can accept or decline this offer.
+                                                                            </div>
+                                                                            <div className="ems-portal-offer-actions">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="ems-btn-scout-primary"
+                                                                                    disabled
+                                                                                    title="Awaiting parent/carer approval"
+                                                                                >
+                                                                                    Accept Offer
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="ems-btn-scout-secondary"
+                                                                                    disabled
+                                                                                    title="Awaiting parent/carer approval"
+                                                                                >
+                                                                                    Request Team or Date Change
+                                                                                </button>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="ems-btn-scout-decline"
+                                                                                    disabled
+                                                                                    title="Awaiting parent/carer approval"
+                                                                                >
+                                                                                    Decline
+                                                                                </button>
+                                                                            </div>
                                                                         </div>
                                                                     ) : !canRespond ? (
                                                                         <div style={{ color: '#991b1b', fontSize: '13px', marginTop: '8px' }}>

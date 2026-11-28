@@ -102,9 +102,10 @@ describe('ManualNotifyModal — Two-Step Confirmation Gate', () => {
     expect(screen.getByText(/1 explorer is unmatched in OSM/i)).toBeInTheDocument();
     expect(screen.getByText(/fewer than 2 valid First Aiders/i)).toBeInTheDocument();
 
-    // Expandable preview email template
-    const previewToggle = screen.getByRole('button', { name: /Preview Email Template/i });
-    fireEvent.click(previewToggle);
+    // Advance to Stage 2: Review & Send
+    fireEvent.click(screen.getByRole('button', { name: /Next: Review & Send \(2\)/i }));
+
+    // Preview email template (expanded by default on Stage 2)
     expect(await screen.findByText(/Your DofE Expedition Place Offer — Alpha Team/i)).toBeInTheDocument();
 
     // Dispatch button must be disabled before confirmation checkbox is checked

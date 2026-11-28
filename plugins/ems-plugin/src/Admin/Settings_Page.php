@@ -1434,11 +1434,27 @@ class Settings_Page {
 			? $post_data['ems_deadline_policies']
 			: array();
 		$service->save_policies( $raw );
+
+		if ( isset( $post_data['ems_offer_acceptance_declaration'] ) ) {
+			$declaration = sanitize_textarea_field( (string) $post_data['ems_offer_acceptance_declaration'] );
+			if ( method_exists( $service, 'save_offer_acceptance_declaration' ) ) {
+				$service->save_offer_acceptance_declaration( $declaration );
+			} else {
+				update_option( 'ems_offer_acceptance_declaration', $declaration );
+			}
+		}
 	}
 
 	private function render_deadlines_tab(): void {
-		$service  = new \EMS\Services\DeadlinePolicyService();
-		$policies = $service->get_policies();
+		$service             = new \EMS\Services\DeadlinePolicyService();
+		$policies            = $service->get_policies();
+		$default_declaration = 'I confirm that the participant commits to attending both the Practice and Qualifier expedition dates shown above, that parent/carer consent is granted (where under 18), and that all required OSM payments and medical/emergency details will be completed by the communicated deadline.';
+		$declaration         = method_exists( $service, 'get_offer_acceptance_declaration' )
+			? (string) $service->get_offer_acceptance_declaration()
+			: (string) get_option( 'ems_offer_acceptance_declaration', $default_declaration );
+		if ( trim( $declaration ) === '' ) {
+			$declaration = $default_declaration;
+		}
 		?>
 		<form method="post">
 			<?php wp_nonce_field( 'ems_settings_deadlines' ); ?>
@@ -1473,6 +1489,24 @@ class Settings_Page {
 							</td>
 						</tr>
 					<?php endforeach; ?>
+					<tr>
+						<th scope="row">
+							<label for="ems_offer_acceptance_declaration">
+								<?php esc_html_e( 'Place Offer Acceptance Declaration', 'ems-plugin' ); ?>
+							</label>
+						</th>
+						<td>
+							<textarea
+								id="ems_offer_acceptance_declaration"
+								name="ems_offer_acceptance_declaration"
+								rows="4"
+								class="large-text"
+							><?php echo esc_textarea( $declaration ); ?></textarea>
+							<p class="description">
+								<?php esc_html_e( 'Mandatory declaration text displayed on the Place Offer confirmation screen and Explorer Portal before an acceptance can be submitted.', 'ems-plugin' ); ?>
+							</p>
+						</td>
+					</tr>
 				</table>
 				<?php submit_button( __( 'Save Deadlines & Cutoffs', 'ems-plugin' ), 'primary', 'ems_save_deadlines' ); ?>
 			</div>

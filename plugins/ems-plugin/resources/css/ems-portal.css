@@ -1539,4 +1539,257 @@
     line-height: 1.45;
 }
 
+/* ─── Portal Offer Read-Only Notice (Under-18 Explorer) ───────────────────── */
+.ems-portal-root .ems-portal-offer-readonly {
+    margin-top: 8px;
+}
+
+.ems-portal-root .ems-portal-offer-readonly__notice {
+    color: var(--ems-scout-navy);
+    font-size: 13px;
+    font-weight: 600;
+    background: #fefce8;
+    border: 1px solid var(--ems-scout-yellow);
+    border-left: 4px solid var(--ems-scout-yellow);
+    border-radius: 6px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+}
+
+.ems-portal-root .ems-btn-scout-secondary:disabled,
+.ems-portal-root .ems-btn-scout-decline:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* ─── Public Offer Confirmation Screen ([ems-offer-confirm]) ────────────── */
+.ems-portal-root.ems-offer-confirm-container {
+    max-width: 760px;
+    margin: 28px auto;
+    padding: 0 16px;
+}
+
+.ems-portal-root .ems-offer-confirm-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-top: 5px solid #003982;
+    border-radius: 10px;
+    padding: 24px;
+    box-shadow: 0 4px 14px rgba(0, 57, 130, 0.08);
+}
+
+.ems-portal-root .ems-offer-confirm-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 18px;
+}
+
+.ems-portal-root .ems-offer-confirm-eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #006ddf;
+    margin-bottom: 4px;
+}
+
+.ems-portal-root .ems-offer-confirm-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    color: #003982;
+}
+
+.ems-portal-root .ems-offer-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.ems-portal-root .ems-offer-status-badge--pending {
+    background: #ffe627;
+    color: #003982;
+}
+
+.ems-portal-root .ems-offer-status-badge--accepted {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.ems-portal-root .ems-offer-status-badge--queried {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.ems-portal-root .ems-offer-status-badge--declined {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.ems-portal-root .ems-offer-confirm-summary {
+    margin-bottom: 18px;
+}
+
+.ems-portal-root .ems-offer-confirm-alert {
+    padding: 14px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+}
+
+.ems-portal-root .ems-offer-confirm-alert p {
+    margin: 6px 0 0 0;
+}
+
+.ems-portal-root .ems-offer-confirm-alert--error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+}
+
+.ems-portal-root .ems-offer-confirm-alert--warning {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+}
+
+.ems-portal-root .ems-offer-confirm-alert--info {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+}
+
+.ems-portal-root .ems-offer-confirm-alert--success {
+    background: #f0fdf4;
+    border: 1px solid #86efac;
+    color: #166534;
+}
+
+.ems-portal-root .ems-offer-portal-link {
+    display: inline-flex;
+    margin-top: 12px;
+    text-decoration: none;
+}
+
+.ems-portal-root .ems-offer-confirm-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.ems-portal-root .ems-offer-confirm-mode-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 560px) {
+    .ems-portal-root .ems-offer-confirm-mode-group {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ems-portal-root .ems-offer-mode-btn {
+    padding: 10px 14px;
+    border: 2px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #003982;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ems-portal-root .ems-offer-mode-btn:hover {
+    border-color: #006ddf;
+    background: #eff6ff;
+}
+
+.ems-portal-root .ems-offer-mode-btn.is-selected.is-accept {
+    border-color: #003982;
+    background: #003982;
+    color: #ffffff;
+}
+
+.ems-portal-root .ems-offer-mode-btn.is-selected.is-query {
+    border-color: #006ddf;
+    background: #006ddf;
+    color: #ffffff;
+}
+
+.ems-portal-root .ems-offer-mode-btn.is-selected.is-decline {
+    border-color: #991b1b;
+    background: #991b1b;
+    color: #ffffff;
+}
+
+.ems-portal-root .ems-offer-declaration-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #003982;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.ems-portal-root .ems-offer-declaration-box__title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #003982;
+    margin-bottom: 8px;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text {
+    margin: 0 0 12px 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #1e293b;
+}
+
+.ems-portal-root .ems-offer-declaration-checkbox {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+}
+
+.ems-portal-root .ems-offer-declaration-checkbox input[type="checkbox"] {
+    margin-top: 3px;
+    width: 16px;
+    height: 16px;
+    accent-color: #003982;
+}
+
+.ems-portal-root .ems-offer-note-label {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #003982;
+}
+
+.ems-portal-root .ems-offer-char-count {
+    font-size: 12px;
+    color: #64748b;
+    text-align: right;
+}
+
+.ems-portal-root .ems-offer-confirm-submit-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-top: 6px;
+}
+
 

@@ -461,13 +461,26 @@ class Signup_Chaser_Controller {
 			$registry      = new Email_Template_Registry();
 			$template_def  = $registry->get( $template_slug );
 			$shortcodes    = is_array( $template_def['tokens'] ?? null ) ? $template_def['tokens'] : array();
+			$policy        = $registry->get_effective_policy( $template_slug );
+			$resolver      = new \EMS\Modules\Notifications\Services\TemplateRecipientResolver();
+			$envelope      = $resolver->resolveEnvelope(
+				array(
+					'unit_leader_email' => $recipient,
+					'leader_email'      => $recipient,
+				),
+				$policy
+			);
 
 			return new \WP_REST_Response(
 				array(
-					'unit_name'      => $unit_name,
-					'to'             => $recipient,
-					'subject'        => $rendered['subject'],
-					'message'        => $rendered['message'],
+					'unit_name'         => $unit_name,
+					'to'                => $recipient,
+					'resolved_to'       => $envelope['to'] ?: $recipient,
+					'resolved_cc'       => $envelope['cc'] ?? array(),
+					'resolved_bcc'      => array_values( array_unique( array_merge( (array) ( $envelope['bcc'] ?? array() ), (array) ( $envelope['digest_bcc_targets'] ?? array() ) ) ) ),
+					'addressing_policy' => $policy,
+					'subject'           => $rendered['subject'],
+					'message'           => $rendered['message'],
 					'raw_subject'    => $raw_subject,
 					'raw_message'    => $raw_body,
 					'replacements'   => $replacements,
@@ -539,6 +552,8 @@ class Signup_Chaser_Controller {
 				array(
 					'template_slug'   => $chaser_type,
 					'trigger_type'    => 'manual',
+					'dispatch_mode'   => 'immediate',
+					'recipient_to'    => $recipient,
 					'recipient_email' => $recipient,
 					'subject'         => $subject_used,
 					'metadata'        => $meta_json,
@@ -546,7 +561,7 @@ class Signup_Chaser_Controller {
 					'triggered_by'    => $user_id,
 					'sent_at'         => $now,
 				),
-				array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
+				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
 			);
 
 			$included = $request->get_param( 'included_signups' );
@@ -669,12 +684,57 @@ class Signup_Chaser_Controller {
 			$registry     = new Email_Template_Registry();
 			$template_def = $registry->get( 'individual_chase' );
 			$shortcodes   = is_array( $template_def['tokens'] ?? null ) ? $template_def['tokens'] : array();
+			$policy       = $registry->get_effective_policy( 'individual_chase' );
+			$resolver     = new \EMS\Modules\Notifications\Services\TemplateRecipientResolver();
+
+			$parent_emails_param = $request->get_param( 'parent_emails' );
+			$parent_emails_list  = is_array( $parent_emails_param )
+				? array_values( array_filter( array_map( 'strval', $parent_emails_param ) ) )
+				: array();
+
+			$resolve_context = array(
+				'explorer_email'    => trim( (string) $request->get_param( 'explorer_email' ) ),
+				'parent_email'      => trim( (string) $request->get_param( 'parent_email' ) ),
+				'unit_leader_email' => trim( (string) $request->get_param( 'leader_email' ) ),
+			);
+			if ( ! empty( $parent_emails_list ) ) {
+				$resolve_context['osm_p1_email1']       = $parent_emails_list[0] ?? '';
+				$resolve_context['osm_p1_email2']       = $parent_emails_list[1] ?? '';
+				$resolve_context['osm_p2_email1']       = $parent_emails_list[2] ?? '';
+				$resolve_context['osm_p2_email2']       = $parent_emails_list[3] ?? '';
+			}
+			if ( $scout_id > 0 ) {
+				global $wpdb;
+				if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_row' ) ) {
+					$osm_row = $wpdb->get_row(
+						$wpdb->prepare(
+							"SELECT email1, email2, p1_email1, p1_email2, p2_email1, p2_email2 FROM {$wpdb->prefix}ems_osm_explorers WHERE scout_id = %d LIMIT 1",
+							$scout_id
+						),
+						ARRAY_A
+					);
+					if ( is_array( $osm_row ) ) {
+						$resolve_context['osm_email1']    = (string) ( $osm_row['email1'] ?? '' );
+						$resolve_context['osm_email2']    = (string) ( $osm_row['email2'] ?? '' );
+						$resolve_context['osm_p1_email1'] = (string) ( $osm_row['p1_email1'] ?? $resolve_context['osm_p1_email1'] ?? '' );
+						$resolve_context['osm_p1_email2'] = (string) ( $osm_row['p1_email2'] ?? $resolve_context['osm_p1_email2'] ?? '' );
+						$resolve_context['osm_p2_email1'] = (string) ( $osm_row['p2_email1'] ?? $resolve_context['osm_p2_email1'] ?? '' );
+						$resolve_context['osm_p2_email2'] = (string) ( $osm_row['p2_email2'] ?? $resolve_context['osm_p2_email2'] ?? '' );
+					}
+				}
+			}
+
+			$envelope = $resolver->resolveEnvelope( $resolve_context, $policy );
 
 			return new \WP_REST_Response(
 				array(
-					'unit_name'    => $unit_name,
-					'subject'      => $rendered['subject'],
-					'message'      => $rendered['message'],
+					'unit_name'         => $unit_name,
+					'resolved_to'       => $envelope['to'] ?? '',
+					'resolved_cc'       => $envelope['cc'] ?? array(),
+					'resolved_bcc'      => array_values( array_unique( array_merge( (array) ( $envelope['bcc'] ?? array() ), (array) ( $envelope['digest_bcc_targets'] ?? array() ) ) ) ),
+					'addressing_policy' => $policy,
+					'subject'           => $rendered['subject'],
+					'message'           => $rendered['message'],
 					'raw_subject'  => $raw_subject,
 					'raw_message'  => $raw_body,
 					'replacements' => $replacements,
@@ -698,8 +758,11 @@ class Signup_Chaser_Controller {
 			return new \WP_Error( 'ems_invalid_recipient_email', 'A valid recipient email address is required.', array( 'status' => 400 ) );
 		}
 
-		$to_param = count( $to_list ) === 1 ? reset( $to_list ) : array_values( $to_list );
-		$to_log   = implode( ', ', array_values( $to_list ) );
+		// Enforce zero-exposure single To: recipient; move any extra addresses into CC:.
+		$to_values  = array_values( $to_list );
+		$primary_to = array_shift( $to_values );
+		$to_param   = $primary_to;
+		$to_log     = $primary_to;
 
 		$has_subject_override = $subject_override !== '';
 		$has_body_override    = trim( $body_override ) !== '';
@@ -717,19 +780,47 @@ class Signup_Chaser_Controller {
 		}
 
 		$base_headers = array();
+		$valid_ccs    = array();
+		foreach ( $to_values as $extra_to ) {
+			$lower = strtolower( $extra_to );
+			if ( $lower !== strtolower( $primary_to ) && ! isset( $valid_ccs[ $lower ] ) ) {
+				$valid_ccs[ $lower ] = $extra_to;
+			}
+		}
 		if ( $cc !== '' ) {
-			$valid_ccs = array();
 			foreach ( preg_split( '/[,;]+/', $cc ) ?: array() as $candidate ) {
 				$candidate = trim( (string) $candidate );
 				$lower     = strtolower( $candidate );
-				if ( $candidate !== '' && is_email( $candidate ) && ! isset( $to_list[ $lower ] ) && ! isset( $valid_ccs[ $lower ] ) ) {
+				if ( $candidate !== '' && is_email( $candidate ) && $lower !== strtolower( $primary_to ) && ! isset( $valid_ccs[ $lower ] ) ) {
 					$valid_ccs[ $lower ] = (string) preg_replace( '/[\r\n\t]+/', '', $candidate );
 				}
 			}
-			if ( ! empty( $valid_ccs ) ) {
-				$base_headers[] = 'Cc: ' . implode( ', ', array_values( $valid_ccs ) );
-			}
 		}
+		if ( ! empty( $valid_ccs ) ) {
+			$base_headers[] = 'Cc: ' . implode( ', ', array_values( $valid_ccs ) );
+		}
+		$cc_log = implode( ', ', array_values( $valid_ccs ) );
+
+		$registry = new Email_Template_Registry();
+		$policy   = $registry->get_effective_policy( 'individual_chase' );
+		$resolver = new \EMS\Modules\Notifications\Services\TemplateRecipientResolver();
+		$envelope = $resolver->resolveEnvelope(
+			array(
+				'explorer_email' => $primary_to,
+			),
+			$policy
+		);
+		$bcc_list = array_values( array_unique( array_merge( (array) ( $envelope['bcc'] ?? array() ), (array) ( $envelope['digest_bcc_targets'] ?? array() ) ) ) );
+		$bcc_list = array_values(
+			array_filter(
+				$bcc_list,
+				static fn( string $addr ): bool => strtolower( $addr ) !== strtolower( $primary_to ) && ! isset( $valid_ccs[ strtolower( $addr ) ] )
+			)
+		);
+		if ( ! empty( $bcc_list ) ) {
+			$base_headers[] = 'Bcc: ' . implode( ', ', $bcc_list );
+		}
+		$bcc_log = implode( ', ', $bcc_list );
 
 		$headers = $this->email_service->build_headers(
 			self::OPTION_INDIVIDUAL_CHASE_REPLY_TO,
@@ -751,8 +842,12 @@ class Signup_Chaser_Controller {
 				array(
 					'template_slug'      => $chaser_type,
 					'trigger_type'       => 'manual',
+					'dispatch_mode'      => 'immediate',
+					'recipient_to'       => $to_log,
+					'recipient_cc'       => $cc_log !== '' ? $cc_log : null,
+					'recipient_bcc'      => $bcc_log !== '' ? $bcc_log : null,
 					'recipient_email'    => $to_log,
-					'cc_emails'          => $cc !== '' ? $cc : null,
+					'cc_emails'          => $cc_log !== '' ? $cc_log : null,
 					'subject'            => $subject,
 					'target_scout_id'    => $scout_id,
 					'target_signup_id'   => $signup_id > 0 ? $signup_id : null,
@@ -767,7 +862,7 @@ class Signup_Chaser_Controller {
 					'triggered_by'       => function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0,
 					'sent_at'            => $now,
 				),
-				array( '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
+				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s', '%d', '%s' )
 			);
 		}
 
@@ -775,7 +870,7 @@ class Signup_Chaser_Controller {
 			array(
 				'sent'    => true,
 				'to'      => $to_log,
-				'cc'      => $cc,
+				'cc'      => $cc_log,
 				'sent_at' => $now,
 			),
 			200

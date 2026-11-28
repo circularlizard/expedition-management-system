@@ -10,6 +10,8 @@ namespace EMS\Services;
 class DeadlinePolicyService {
 
 	public const OPTION_NAME = 'ems_deadline_policies';
+	public const OPTION_OFFER_ACCEPTANCE_DECLARATION = 'ems_offer_acceptance_declaration';
+	public const DEFAULT_OFFER_ACCEPTANCE_DECLARATION = 'I confirm that the participant will attend both the Practice and Qualifying expeditions, that parent/carer consent is given (where applicable), and that all required OSM payments and medical/consent details will be completed by the stated deadlines.';
 
 	/**
 	 * Default policy configuration.
@@ -79,7 +81,62 @@ class DeadlinePolicyService {
 		}
 
 		update_option( self::OPTION_NAME, $sanitized );
+		if ( array_key_exists( 'offer_acceptance_declaration', $input ) ) {
+			$this->save_offer_acceptance_declaration( (string) $input['offer_acceptance_declaration'] );
+		}
 		return $this->get_policies();
+	}
+
+	/**
+	 * Returns the configurable Place Offer acceptance declaration text.
+	 */
+	public function get_offer_acceptance_declaration(): string {
+		$raw = trim( (string) get_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION, '' ) );
+		return $raw !== '' ? $raw : self::DEFAULT_OFFER_ACCEPTANCE_DECLARATION;
+	}
+
+	/**
+	 * Saves the Place Offer acceptance declaration text.
+	 */
+	public function save_offer_acceptance_declaration( string $declaration ): string {
+		$clean = function_exists( 'sanitize_textarea_field' )
+			? trim( (string) sanitize_textarea_field( $declaration ) )
+			: trim( strip_tags( $declaration ) );
+		if ( $clean === '' ) {
+			delete_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION );
+			return self::DEFAULT_OFFER_ACCEPTANCE_DECLARATION;
+		}
+		update_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION, $clean );
+		return $clean;
+	}
+
+	/**
+	 * Computes the effective Place Offer hard cutoff Unix timestamp (including rolling grace if applicable).
+	 */
+	public function getPlaceOfferHardCutoffTimestamp( ?string $allocated_at = null ): ?int {
+		$policies   = $this->get_policies();
+		$policy     = $policies['place_offer'] ?? array();
+		$hard_date  = (string) ( $policy['hard_cutoff_date'] ?? '' );
+		$grace_days = max( 0, (int) ( $policy['grace_days'] ?? 0 ) );
+
+		if ( $hard_date === '' ) {
+			return null;
+		}
+
+		$hard_ts      = strtotime( $hard_date . ' 23:59:59' );
+		$effective_ts = $hard_ts !== false ? $hard_ts : 0;
+
+		if ( $allocated_at && $grace_days > 0 ) {
+			$alloc_ts = strtotime( $allocated_at );
+			if ( $alloc_ts !== false ) {
+				$grace_ts = strtotime( gmdate( 'Y-m-d', $alloc_ts ) . ' 23:59:59 +' . $grace_days . ' days' );
+				if ( $grace_ts !== false && $grace_ts > $effective_ts ) {
+					$effective_ts = $grace_ts;
+				}
+			}
+		}
+
+		return $effective_ts > 0 ? $effective_ts : null;
 	}
 
 	/**

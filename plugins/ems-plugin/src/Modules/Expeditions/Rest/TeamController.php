@@ -747,19 +747,57 @@ class TeamController {
 						);
 					}
 				}
-				$to = array();
-				foreach ( $candidates as $cand ) {
-					$clean = sanitize_email( $cand );
-					if ( $clean !== '' && ! isset( $to[ strtolower( $clean ) ] ) ) {
-						$to[ strtolower( $clean ) ] = $clean;
-					}
-				}
-				$to = array_values( $to );
-				if ( ! empty( $to ) ) {
+				$resolver = new \EMS\Modules\Notifications\Services\TemplateRecipientResolver();
+				$policy   = array(
+					'primary_to' => 'explorer',
+					'cc_rules'   => array(
+						'linked_parents' => true,
+						'second_parent'  => true,
+					),
+				);
+				$context = array(
+					'explorer_email' => (string) ( $signup['explorer_email'] ?? '' ),
+					'parent_email'   => (string) ( $signup['parent_email'] ?? '' ),
+					'osm_email1'     => (string) ( $osm_row['email1'] ?? '' ),
+					'osm_email2'     => (string) ( $osm_row['email2'] ?? '' ),
+					'osm_p1_email1'  => (string) ( $osm_row['p1_email1'] ?? '' ),
+					'osm_p1_email2'  => (string) ( $osm_row['p1_email2'] ?? '' ),
+					'osm_p2_email1'  => (string) ( $osm_row['p2_email1'] ?? '' ),
+					'osm_p2_email2'  => (string) ( $osm_row['p2_email2'] ?? '' ),
+				);
+				$envelope = $resolver->resolveEnvelope( $context, $policy );
+				$to       = (string) ( $envelope['to'] ?? '' );
+				$cc       = (array) ( $envelope['cc'] ?? array() );
+
+				if ( $to !== '' ) {
 					$name    = trim( ( $signup['explorer_first_name'] ?? '' ) . ' ' . ( $signup['explorer_last_name'] ?? '' ) );
 					$subject = 'Re: Your DofE Expedition Place Offer Query';
 					$body_tx = "Hi {$name},\n\n{$reply_message}\n\nYou can now log back into the Explorer Portal to respond to your Place Offer.\n";
-					wp_mail( $to, $subject, $body_tx );
+					$headers = array( 'Content-Type: text/plain; charset=UTF-8' );
+					if ( ! empty( $cc ) ) {
+						$headers[] = 'Cc: ' . implode( ', ', $cc );
+					}
+					$sent = (bool) wp_mail( $to, $subject, $body_tx, $headers );
+
+					$wpdb->insert(
+						$wpdb->prefix . 'ems_notification_logs',
+						array(
+							'template_slug'      => 'offer_query_reply',
+							'trigger_type'       => 'manual',
+							'dispatch_mode'      => 'immediate',
+							'recipient_to'       => $to,
+							'recipient_cc'       => ! empty( $cc ) ? implode( ', ', $cc ) : null,
+							'recipient_email'    => $to,
+							'cc_emails'          => ! empty( $cc ) ? implode( ', ', $cc ) : null,
+							'subject'            => $subject,
+							'target_scout_id'    => $s_scout_id,
+							'target_signup_id'   => $expedition_signup_id,
+							'target_signup_type' => 'expedition',
+							'status'             => $sent ? 'sent' : 'failed',
+							'triggered_by'       => function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0,
+							'sent_at'            => current_time( 'mysql' ),
+						)
+					);
 				}
 			}
 		}

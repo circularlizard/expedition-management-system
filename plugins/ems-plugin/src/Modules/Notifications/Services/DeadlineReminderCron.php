@@ -16,10 +16,19 @@ class DeadlineReminderCron {
 
 	private DeadlinePolicyService $deadline_policy;
 	private ?object $wpdb;
+	private TemplateRecipientResolver $recipient_resolver;
+	private Email_Template_Registry $template_registry;
 
-	public function __construct( ?DeadlinePolicyService $deadline_policy = null, ?object $wpdb = null ) {
-		$this->deadline_policy = $deadline_policy ?: new DeadlinePolicyService();
-		$this->wpdb            = $wpdb;
+	public function __construct(
+		?DeadlinePolicyService $deadline_policy = null,
+		?object $wpdb = null,
+		?TemplateRecipientResolver $recipient_resolver = null,
+		?Email_Template_Registry $template_registry = null
+	) {
+		$this->deadline_policy    = $deadline_policy ?: new DeadlinePolicyService();
+		$this->wpdb               = $wpdb;
+		$this->recipient_resolver = $recipient_resolver ?: new TemplateRecipientResolver();
+		$this->template_registry  = $template_registry ?: new Email_Template_Registry();
 	}
 
 	private function get_wpdb(): object {
@@ -178,17 +187,35 @@ class DeadlineReminderCron {
 				continue;
 			}
 
-			$parent_email   = trim( (string) ( $row['parent_email'] ?? '' ) );
-			$explorer_email = trim( (string) ( $row['explorer_email'] ?? '' ) );
-			$to_email       = is_email( $parent_email ) ? $parent_email : ( is_email( $explorer_email ) ? $explorer_email : '' );
+			$tplDef   = $this->template_registry->get( 'place_offer_reminder' );
+			$policy   = is_array( $tplDef ) && isset( $tplDef['addressing_policy'] )
+				? TemplateRecipientResolver::normalizePolicy( $tplDef['addressing_policy'] )
+				: TemplateRecipientResolver::normalizePolicy(
+					array(
+						'primary_to' => 'parent',
+						'cc_rules'   => array( 'linked_parents' => true, 'second_parent' => true ),
+					)
+				);
+			$envelope = $this->recipient_resolver->resolveEnvelope(
+				array(
+					'explorer_email' => (string) ( $row['explorer_email'] ?? '' ),
+					'parent_email'   => (string) ( $row['parent_email'] ?? '' ),
+				),
+				$policy
+			);
+			$to_email = (string) ( $envelope['to'] ?? '' );
 			if ( $to_email === '' ) {
 				++$skipped;
 				continue;
 			}
 
-			$cc_emails = array();
-			if ( is_email( $explorer_email ) && strtolower( $explorer_email ) !== strtolower( $to_email ) ) {
-				$cc_emails[] = $explorer_email;
+			$cc_emails      = (array) ( $envelope['cc'] ?? array() );
+			$explorer_email = trim( (string) ( $row['explorer_email'] ?? '' ) );
+			if ( $explorer_email !== '' && is_email( $explorer_email ) && strtolower( $explorer_email ) !== strtolower( $to_email ) ) {
+				$normExp = strtolower( $explorer_email );
+				if ( ! in_array( $normExp, $cc_emails, true ) ) {
+					$cc_emails[] = $normExp;
+				}
 			}
 
 			$explorer_name = trim( (string) ( ( $row['explorer_first_name'] ?? '' ) . ' ' . ( $row['explorer_last_name'] ?? '' ) ) );
@@ -316,12 +343,26 @@ class DeadlineReminderCron {
 				continue;
 			}
 
-			$explorer_email = trim( (string) ( $row['explorer_email'] ?? '' ) );
-			$parent_email   = trim( (string) ( $row['parent_email'] ?? '' ) );
-			$to_email       = is_email( $explorer_email ) ? $explorer_email : ( is_email( $parent_email ) ? $parent_email : '' );
+			$routeDef = $this->template_registry->get( 'route_card_due' );
+			$routePol = is_array( $routeDef ) && isset( $routeDef['addressing_policy'] )
+				? TemplateRecipientResolver::normalizePolicy( $routeDef['addressing_policy'] )
+				: TemplateRecipientResolver::normalizePolicy( array( 'primary_to' => 'explorer' ) );
+			$envelope = $this->recipient_resolver->resolveEnvelope(
+				array(
+					'explorer_email' => (string) ( $row['explorer_email'] ?? '' ),
+					'parent_email'   => (string) ( $row['parent_email'] ?? '' ),
+				),
+				$routePol
+			);
+			$to_email = (string) ( $envelope['to'] ?? '' );
 			if ( $to_email === '' ) {
 				++$skipped;
 				continue;
+			}
+			$cc_emails = (array) ( $envelope['cc'] ?? array() );
+			$headers   = array( 'Content-Type: text/html; charset=UTF-8' );
+			if ( ! empty( $cc_emails ) ) {
+				$headers[] = 'Cc: ' . implode( ', ', $cc_emails );
 			}
 
 			$team_code = trim( (string) ( $row['team_code'] ?? '' ) ) ?: 'Your Team';
@@ -336,7 +377,7 @@ class DeadlineReminderCron {
 				esc_html( $site_name )
 			);
 
-			$mail_ok = function_exists( 'wp_mail' ) ? (bool) wp_mail( $to_email, $subject, $body, array( 'Content-Type: text/html; charset=UTF-8' ) ) : false;
+			$mail_ok = function_exists( 'wp_mail' ) ? (bool) wp_mail( $to_email, $subject, $body, $headers ) : false;
 
 			$wpdb->insert(
 				$logs_table,
@@ -344,6 +385,7 @@ class DeadlineReminderCron {
 					'template_slug'      => 'route_card_reminder',
 					'trigger_type'       => 'cron',
 					'recipient_email'    => $to_email,
+					'cc_emails'          => ! empty( $cc_emails ) ? implode( ', ', $cc_emails ) : null,
 					'subject'            => substr( $subject, 0, 255 ),
 					'target_scout_id'    => $scout_id,
 					'target_signup_id'   => $esid > 0 ? $esid : null,

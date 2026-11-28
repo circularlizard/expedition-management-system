@@ -2,6 +2,8 @@
 namespace EMS\Core;
 
 class Table_Installer {
+	public const EMS_DB_VERSION = '1.0.54';
+
 	public function install(): void {
 		global $wpdb;
 
@@ -14,6 +16,10 @@ class Table_Installer {
 		}
 
 		$this->run_migrations( $wpdb );
+
+		if ( function_exists( 'update_option' ) ) {
+			update_option( 'ems_db_schema_version', self::EMS_DB_VERSION );
+		}
 	}
 
 	/**
@@ -83,6 +89,16 @@ class Table_Installer {
 		if ( ! $this->column_exists( $wpdb, $table, 'offer_responded_by' ) ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN offer_responded_by BIGINT UNSIGNED NULL AFTER offer_responded_at" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $table, 'responded_via' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN responded_via VARCHAR(32) NULL AFTER offer_responded_by" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $table, 'responded_actor_role' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$table} ADD COLUMN responded_actor_role VARCHAR(32) NULL AFTER responded_via" );
 		}
 
 		$cohort_members_table = $wpdb->prefix . 'ems_cohort_members';
@@ -174,6 +190,28 @@ class Table_Installer {
 
 		$notif_table = $wpdb->prefix . 'ems_notification_logs';
 		if ( $this->column_exists( $wpdb, $notif_table, 'id' ) ) {
+			if ( ! $this->column_exists( $wpdb, $notif_table, 'batch_id' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN batch_id VARCHAR(36) NULL AFTER trigger_type" );
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD KEY idx_batch_id (batch_id)" );
+			}
+			if ( ! $this->column_exists( $wpdb, $notif_table, 'dispatch_mode' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN dispatch_mode VARCHAR(24) NOT NULL DEFAULT 'immediate' AFTER batch_id" );
+			}
+			if ( ! $this->column_exists( $wpdb, $notif_table, 'recipient_to' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN recipient_to VARCHAR(255) NOT NULL DEFAULT '' AFTER dispatch_mode" );
+			}
+			if ( ! $this->column_exists( $wpdb, $notif_table, 'recipient_cc' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN recipient_cc TEXT NULL AFTER recipient_to" );
+			}
+			if ( ! $this->column_exists( $wpdb, $notif_table, 'recipient_bcc' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN recipient_bcc TEXT NULL AFTER recipient_cc" );
+			}
 			if ( ! $this->column_exists( $wpdb, $notif_table, 'target_signup_id' ) ) {
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN target_signup_id BIGINT UNSIGNED NULL AFTER target_scout_id" );
@@ -185,6 +223,14 @@ class Table_Installer {
 			if ( ! $this->column_exists( $wpdb, $notif_table, 'metadata' ) ) {
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$wpdb->query( "ALTER TABLE {$notif_table} ADD COLUMN metadata LONGTEXT NULL AFTER error_message" );
+			}
+		}
+
+		$templates_table = $wpdb->prefix . 'ems_email_templates';
+		if ( $this->column_exists( $wpdb, $templates_table, 'id' ) ) {
+			if ( ! $this->column_exists( $wpdb, $templates_table, 'addressing_policy' ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( "ALTER TABLE {$templates_table} ADD COLUMN addressing_policy LONGTEXT NULL AFTER body" );
 			}
 		}
 		if ( ! $this->column_exists( $wpdb, $expedition_signups_table, 'dob' ) ) {
@@ -494,6 +540,8 @@ class Table_Installer {
             offer_query_message   TEXT                     NULL,
             offer_responded_at    DATETIME                 NULL,
             offer_responded_by    BIGINT UNSIGNED          NULL,
+            responded_via         VARCHAR(32)              NULL,
+            responded_actor_role  VARCHAR(32)              NULL,
             added_by              BIGINT UNSIGNED NOT NULL,
             added_at              DATETIME        NOT NULL,
             PRIMARY KEY  (id),
@@ -773,6 +821,11 @@ class Table_Installer {
             id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             template_slug          VARCHAR(64)     NOT NULL,
             trigger_type           VARCHAR(24)     NOT NULL,
+            batch_id               VARCHAR(36)              NULL,
+            dispatch_mode          VARCHAR(24)     NOT NULL DEFAULT 'immediate',
+            recipient_to           VARCHAR(255)    NOT NULL DEFAULT '',
+            recipient_cc           TEXT                     NULL,
+            recipient_bcc          TEXT                     NULL,
             recipient_email        VARCHAR(190)    NOT NULL,
             cc_emails              TEXT                     DEFAULT NULL,
             subject                VARCHAR(255)    NOT NULL,
@@ -782,7 +835,7 @@ class Table_Installer {
             target_team_id         BIGINT UNSIGNED          DEFAULT NULL,
             target_expedition_id   BIGINT UNSIGNED          DEFAULT NULL,
             dedupe_key             VARCHAR(128)             DEFAULT NULL,
-            status                 VARCHAR(24)     NOT NULL DEFAULT 'sent',
+            status                 VARCHAR(20)     NOT NULL DEFAULT 'sent',
             error_message          TEXT                     DEFAULT NULL,
             metadata               LONGTEXT                 DEFAULT NULL,
             triggered_by           BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -790,8 +843,26 @@ class Table_Installer {
             PRIMARY KEY (id),
             KEY idx_sent_at (sent_at),
             KEY idx_dedupe_key (dedupe_key),
+            KEY idx_batch_id (batch_id),
             KEY idx_target_scout (target_scout_id),
             KEY idx_template (template_slug)
+        ) {$charset};";
+
+		$sql[] = "CREATE TABLE IF NOT EXISTS {$prefix}ems_email_templates (
+            id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            slug              VARCHAR(64)     NOT NULL,
+            label             VARCHAR(120)    NOT NULL DEFAULT '',
+            category          VARCHAR(64)     NOT NULL DEFAULT '',
+            description       TEXT                     NULL,
+            subject           TEXT            NOT NULL,
+            reply_to          VARCHAR(255)    NOT NULL DEFAULT '',
+            body              LONGTEXT        NOT NULL,
+            addressing_policy LONGTEXT                 NULL,
+            is_system         TINYINT(1)      NOT NULL DEFAULT 0,
+            created_at        DATETIME        NOT NULL,
+            updated_at        DATETIME        NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY idx_slug (slug)
         ) {$charset};";
 
 		$sql[] = "CREATE TABLE IF NOT EXISTS {$prefix}ems_teammate_preferences (
@@ -838,6 +909,7 @@ class Table_Installer {
 			'cohorts'                => $wpdb->prefix . 'ems_cohorts',
 			'cohort_members'         => $wpdb->prefix . 'ems_cohort_members',
 			'notification_logs'      => $wpdb->prefix . 'ems_notification_logs',
+			'email_templates'        => $wpdb->prefix . 'ems_email_templates',
 			'teammate_preferences'   => $wpdb->prefix . 'ems_teammate_preferences',
 		);
 	}

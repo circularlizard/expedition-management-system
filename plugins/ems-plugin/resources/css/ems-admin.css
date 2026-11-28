@@ -4,3 +4,224 @@
 @import "./admin/expeditions.css";
 @import "./admin/signups.css";
 @import "./admin/components.css";
+
+/* ─── Emails & Notifications Broadcast + Addressing Policy ─────────────────── */
+
+.ems-emails-tabs {
+    margin-bottom: 16px;
+}
+
+.ems-emails-tabs .nav-tab {
+    cursor: pointer;
+    background: #f0f0f1;
+}
+
+.ems-emails-tabs .nav-tab-active {
+    background: #ffffff;
+}
+
+.ems-addressing-card {
+    padding: 14px 16px;
+    background: #f8fafc;
+    border: 1px solid #dcdcde;
+    border-radius: 6px;
+}
+
+.ems-addressing-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+@media (max-width: 782px) {
+    .ems-addressing-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ems-addressing-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.ems-broadcast-grid {
+    display: grid;
+    grid-template-columns: 42% 1fr;
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 1024px) {
+    .ems-broadcast-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ems-broadcast-left,
+.ems-broadcast-right {
+    padding: 18px;
+}
+
+.ems-broadcast-lock {
+    display: inline-block;
+    padding: 5px 10px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 4px;
+    color: #1e40af;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ems-pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ems-filter-pill {
+    padding: 4px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.ems-filter-pill--active {
+    background: #2271b1;
+    border-color: #2271b1;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.ems-broadcast-summary {
+    padding: 8px 12px;
+    background: #f0f6fc;
+    border: 1px solid #c3d9ed;
+    border-radius: 4px;
+    font-size: 12.5px;
+    color: #1e293b;
+}
+
+.ems-sample-preview {
+    padding: 12px 14px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+}
+
+.ems-dispatch-search-row {
+    position: relative;
+    margin-bottom: 8px;
+}
+
+.ems-dispatch-search-row input {
+    padding-left: 28px;
+}
+
+.ems-dispatch-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+.ems-batch-progress-track {
+    width: 100%;
+    height: 8px;
+    background: #dcfce7;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 8px;
+}
+
+.ems-batch-progress-fill {
+    height: 100%;
+    background: #16a34a;
+    transition: width 0.25s ease;
+}
+
+.ems-archive-subtable {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+}
+
+/* Two-stage dispatch modal step bar */
+.ems-dispatch-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.ems-dispatch-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ems-dispatch-step:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ems-dispatch-step--active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.ems-dispatch-step--done {
+  color: #15803d;
+}
+
+.ems-dispatch-step__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: currentColor;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ems-dispatch-step__num {
+  background: #64748b;
+}
+
+.ems-dispatch-step--active .ems-dispatch-step__num {
+  background: #1d4ed8;
+}
+
+.ems-dispatch-step--done .ems-dispatch-step__num {
+  background: #15803d;
+}
+
+.ems-dispatch-step__sep {
+  color: #94a3b8;
+  font-size: 12px;
+}

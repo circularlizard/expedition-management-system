@@ -236,6 +236,7 @@ export const ManualNotifyModal: React.FC<ManualNotifyModalProps> = ({
       if (onDispatched) {
         onDispatched(normalizedResult);
       }
+      onClose();
     } catch (err) {
       setDispatchError(err instanceof Error ? err.message : 'Failed to dispatch Place Offer emails.');
     } finally {

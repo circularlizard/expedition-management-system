@@ -32,31 +32,36 @@ class Table_InstallerTest extends EMSTestCase {
         $this->assertStringContainsString( 'notification_status', $team_members_sql );
         $this->assertStringContainsString( 'notified_at', $team_members_sql );
         $this->assertStringContainsString( 'notified_by', $team_members_sql );
-        $this->assertStringContainsString( 'KEY idx_expedition_signup', $team_members_sql );
-        $this->assertStringContainsString( 'KEY idx_cohort', $team_members_sql );
-    }
+		$this->assertStringContainsString( 'KEY idx_expedition_signup', $team_members_sql );
+		$this->assertStringContainsString( 'KEY idx_cohort', $team_members_sql );
+		$this->assertStringContainsString( 'responded_via', $team_members_sql );
+		$this->assertStringContainsString( 'responded_actor_role', $team_members_sql );
+	}
 
-    public function test_generate_sql_contains_all_tables(): void {
-        $installer = new Table_Installer();
-        $sql = $installer->generate_sql( 'wp_', '' );
+	public function test_generate_sql_contains_all_tables(): void {
+		$installer = new Table_Installer();
+		$sql = $installer->generate_sql( 'wp_', '' );
 
-        $this->assertCount( 16, $sql );
+		$this->assertCount( 17, $sql );
 
-        $all_sql = implode( ' ', $sql );
-        $this->assertStringContainsString( 'ems_volunteers', $all_sql );
-        $this->assertStringContainsString( 'ems_team_members', $all_sql );
-        $this->assertStringContainsString( 'ems_volunteer_availability', $all_sql );
-        $this->assertStringContainsString( 'ems_route_submissions', $all_sql );
-        $this->assertStringContainsString( 'ems_osm_explorers', $all_sql );
-        $this->assertStringContainsString( 'ems_osm_events', $all_sql );
-        $this->assertStringContainsString( 'ems_osm_event_attendance', $all_sql );
-        $this->assertStringContainsString( 'ems_units', $all_sql );
-        $this->assertStringNotContainsString( 'ems_unit_patrols', $all_sql );
-        $this->assertStringContainsString( 'ems_participant_signups', $all_sql );
-        $this->assertStringContainsString( 'ems_expedition_signups', $all_sql );
-        $this->assertStringContainsString( 'ems_audit_logs', $all_sql );
-        $this->assertStringContainsString( 'wp_dofe_route_cards', $all_sql );
-        $this->assertStringContainsString( 'ems_teammate_preferences', $all_sql );
+		$all_sql = implode( ' ', $sql );
+		$this->assertStringContainsString( 'ems_volunteers', $all_sql );
+		$this->assertStringContainsString( 'ems_team_members', $all_sql );
+		$this->assertStringContainsString( 'ems_volunteer_availability', $all_sql );
+		$this->assertStringContainsString( 'ems_route_submissions', $all_sql );
+		$this->assertStringContainsString( 'ems_osm_explorers', $all_sql );
+		$this->assertStringContainsString( 'ems_osm_events', $all_sql );
+		$this->assertStringContainsString( 'ems_osm_event_attendance', $all_sql );
+		$this->assertStringContainsString( 'ems_units', $all_sql );
+		$this->assertStringNotContainsString( 'ems_unit_patrols', $all_sql );
+		$this->assertStringContainsString( 'ems_participant_signups', $all_sql );
+		$this->assertStringContainsString( 'ems_expedition_signups', $all_sql );
+		$this->assertStringContainsString( 'ems_audit_logs', $all_sql );
+		$this->assertStringContainsString( 'wp_dofe_route_cards', $all_sql );
+		$this->assertStringContainsString( 'ems_teammate_preferences', $all_sql );
+		$this->assertStringContainsString( 'ems_email_templates', $all_sql );
+		$this->assertStringContainsString( 'addressing_policy', $all_sql );
+		$this->assertStringContainsString( 'batch_id', $all_sql );
 
         // Verify ems_units has refactored columns
         $units_sql = null;
