@@ -14,6 +14,11 @@ use Mockery;
 
 class Menu_ManagerTest extends EMSTestCase {
 
+	protected function setUp(): void {
+		parent::setUp();
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = false ) => $default );
+	}
+
 	public function test_init_registers_admin_menu_action(): void {
 		$admin_page        = Mockery::mock( Admin_Page::class );
 		$unit_leader_page  = Mockery::mock( Unit_Leader_Page::class );

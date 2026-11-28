@@ -13,6 +13,11 @@ use Mockery;
 
 class Explorer360ControllerTest extends EMSTestCase {
 
+	protected function setUp(): void {
+		parent::setUp();
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = false ) => $default );
+	}
+
 	public function test_get_explorer_360_detects_contact_discrepancies_and_orders_signups(): void {
 		global $wpdb;
 		$wpdb         = Mockery::mock( 'wpdb' );

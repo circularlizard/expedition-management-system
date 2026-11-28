@@ -549,11 +549,8 @@ class Signup_Chaser_ControllerTest extends EMSTestCase {
 		$response = $controller->send_chaser( $request );
 		$this->assertInstanceOf( \WP_REST_Response::class, $response );
 		$this->assertNotNull( $captured_mail );
-		$this->assertSame(
-			array( 'explorer@example.com', 'parent1@example.com', 'parent2@example.com' ),
-			$captured_mail['to']
-		);
-		$this->assertContains( 'Cc: leader@example.com', $captured_mail['headers'] );
+		$this->assertSame( 'explorer@example.com', $captured_mail['to'] );
+		$this->assertContains( 'Cc: parent1@example.com, parent2@example.com, leader@example.com', $captured_mail['headers'] );
 	}
 
 	public function test_send_chaser_filters_by_included_signups_when_provided(): void {

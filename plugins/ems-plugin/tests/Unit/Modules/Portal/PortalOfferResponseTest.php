@@ -69,8 +69,12 @@ class PortalOfferResponseTest extends TestCase {
 			->with( 'admin@example.org', Mockery::pattern( '/Bronze Team A/' ), Mockery::pattern( '/Need different dates/' ) )
 			->andReturn( true );
 
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
 		$controller = new Portal_Controller(
-			Mockery::mock( OSM_Explorer_Repository::class ),
+			$explorer_repo,
 			Mockery::mock( TutorLMS_Client::class ),
 			Mockery::mock( Signup_Repository::class )
 		);
@@ -120,8 +124,12 @@ class PortalOfferResponseTest extends TestCase {
 			)
 		);
 
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
 		$controller = new Portal_Controller(
-			Mockery::mock( OSM_Explorer_Repository::class ),
+			$explorer_repo,
 			Mockery::mock( TutorLMS_Client::class ),
 			Mockery::mock( Signup_Repository::class )
 		);
@@ -142,6 +150,12 @@ class PortalOfferResponseTest extends TestCase {
 	}
 
 	public function test_respond_to_offer_blocks_explorer_member_with_403(): void {
+		global $wpdb;
+		$wpdb         = Mockery::mock( 'wpdb' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'prepare' )->andReturn( 'SQL' );
+		$wpdb->shouldReceive( 'get_row' )->andReturn( null );
+
 		Functions\when( 'sanitize_key' )->returnArg();
 		Functions\when( 'sanitize_textarea_field' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 22 );
@@ -155,8 +169,12 @@ class PortalOfferResponseTest extends TestCase {
 			}
 		);
 
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
 		$controller = new Portal_Controller(
-			Mockery::mock( OSM_Explorer_Repository::class ),
+			$explorer_repo,
 			Mockery::mock( TutorLMS_Client::class ),
 			Mockery::mock( Signup_Repository::class )
 		);
@@ -220,8 +238,12 @@ class PortalOfferResponseTest extends TestCase {
 			}
 		);
 
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
 		$controller = new Portal_Controller(
-			Mockery::mock( OSM_Explorer_Repository::class ),
+			$explorer_repo,
 			Mockery::mock( TutorLMS_Client::class ),
 			Mockery::mock( Signup_Repository::class )
 		);
@@ -246,8 +268,12 @@ class PortalOfferResponseTest extends TestCase {
 		Functions\when( 'sanitize_key' )->returnArg();
 		Functions\when( 'sanitize_textarea_field' )->returnArg();
 
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
 		$controller = new Portal_Controller(
-			Mockery::mock( OSM_Explorer_Repository::class ),
+			$explorer_repo,
 			Mockery::mock( TutorLMS_Client::class ),
 			Mockery::mock( Signup_Repository::class )
 		);

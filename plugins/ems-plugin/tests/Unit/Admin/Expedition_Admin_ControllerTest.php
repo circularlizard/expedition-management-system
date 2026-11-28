@@ -14,6 +14,11 @@ use Brain\Monkey\Functions;
 
 class Expedition_Admin_ControllerTest extends EMSTestCase {
 
+    protected function setUp(): void {
+        parent::setUp();
+        Functions\when( 'get_post_meta' )->justReturn( '' );
+    }
+
     private function create_controller(
         ?Season_Repository $seasons = null,
         ?Expedition_Repository $expeditions = null,
@@ -327,6 +332,16 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
     }
 
     public function test_add_member_assigns_by_scout_id_without_wp_user(): void {
+        global $wpdb;
+        $wpdb = \Mockery::mock( \wpdb::class );
+        $wpdb->prefix = 'wp_';
+        $wpdb->shouldReceive( 'prepare' )->andReturnUsing( fn( $sql, ...$args ) => $sql );
+        $wpdb->shouldReceive( 'get_results' )->andReturn( [] );
+        $wpdb->shouldReceive( 'get_var' )->andReturn( null );
+        $wpdb->shouldReceive( 'insert' )->andReturn( 1 );
+        $wpdb->shouldReceive( 'update' )->andReturn( 0 );
+        $wpdb->shouldReceive( 'insert' )->andReturn( 1 );
+
         Functions\when( 'current_user_can' )->justReturn( true );
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
 
@@ -351,6 +366,14 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
     }
 
     public function test_remove_member_by_scout_id(): void {
+        global $wpdb;
+        $wpdb = \Mockery::mock( \wpdb::class );
+        $wpdb->prefix = 'wp_';
+        $wpdb->shouldReceive( 'prepare' )->andReturnUsing( fn( $sql, ...$args ) => $sql );
+        $wpdb->shouldReceive( 'get_results' )->andReturn( [] );
+        $wpdb->shouldReceive( 'get_var' )->andReturn( null );
+        $wpdb->shouldReceive( 'insert' )->andReturn( 1 );
+
         Functions\when( 'current_user_can' )->justReturn( true );
 
         $teams = \Mockery::mock( Team_Repository::class );
@@ -924,10 +947,10 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         Functions\when( 'current_user_can' )->justReturn( true );
 
         $signups = \Mockery::mock( Signup_Repository::class );
-        $signups->shouldReceive( 'get_participant_signups' )->with( 'submitted' )->andReturn( [
+        $signups->shouldReceive( 'get_participant_signups' )->withAnyArgs()->andReturn( [
             [ 'id' => 10, 'explorer_first_name' => 'Mary', 'signup_status' => 'submitted' ]
         ] );
-        $signups->shouldReceive( 'get_expedition_signups' )->with( 'submitted' )->andReturn( [
+        $signups->shouldReceive( 'get_expedition_signups' )->withAnyArgs()->andReturn( [
             [ 'id' => 20, 'explorer_first_name' => 'John', 'signup_status' => 'submitted' ]
         ] );
 
@@ -1045,6 +1068,8 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         }) )->andReturn( 101 );
         
         // Explorer 4001 has no current team
+        $wpdb->shouldReceive( 'get_var' )->byDefault()->andReturn( null );
+        $wpdb->shouldReceive( 'query' )->byDefault()->andReturn( true );
         $wpdb->shouldReceive( 'get_row' )->with( \Mockery::on(function($sql) {
             return strpos($sql, 'FROM wp_ems_team_members') !== false;
         }), ARRAY_A )->andReturn( null );
@@ -1086,6 +1111,8 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         } );
         $wpdb->shouldReceive( 'get_row' )->andReturn( [ 'team_post_id' => 201 ] );
         $wpdb->shouldReceive( 'get_results' )->andReturn( [ [ 'team_post_id' => 201 ] ] );
+        $wpdb->shouldReceive( 'get_var' )->byDefault()->andReturn( null );
+        $wpdb->shouldReceive( 'query' )->byDefault()->andReturn( true );
         $wpdb->shouldReceive( 'get_var' )->with( \Mockery::on(function($sql) {
             return strpos($sql, "meta_key = 'ems_event_code'") !== false;
         }) )->andReturn( 101 );

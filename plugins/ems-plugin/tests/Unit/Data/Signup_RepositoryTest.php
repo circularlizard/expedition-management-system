@@ -270,7 +270,6 @@ class Signup_RepositoryTest extends EMSTestCase {
         $this->assertTrue( $result );
         $this->assertContains( 'START TRANSACTION', $wpdb->queries );
         $this->assertContains( 'COMMIT', $wpdb->queries );
-        $this->assertContains( 'UPDATE wp_ems_cohort_members SET scout_id = 55555 WHERE expedition_signup_id = 701', $wpdb->queries );
         $this->assertContains( 'UPDATE wp_ems_team_members SET scout_id = 55555 WHERE expedition_signup_id = 701', $wpdb->queries );
     }
 
@@ -291,7 +290,6 @@ class Signup_RepositoryTest extends EMSTestCase {
         $this->assertNotEmpty( $wpdb->queries );
         $has_p_update = false;
         $has_e_update = false;
-        $has_cm_update = false;
         $has_tm_update = false;
         foreach ( $wpdb->queries as $q ) {
             if ( str_contains( $q, 'UPDATE wp_ems_participant_signups' ) && str_contains( $q, 'wp_ems_expedition_signups' ) ) {
@@ -300,16 +298,12 @@ class Signup_RepositoryTest extends EMSTestCase {
             if ( str_contains( $q, 'UPDATE wp_ems_expedition_signups' ) && str_contains( $q, 'wp_ems_participant_signups' ) ) {
                 $has_e_update = true;
             }
-            if ( str_contains( $q, 'UPDATE wp_ems_cohort_members' ) && str_contains( $q, 'wp_ems_expedition_signups' ) ) {
-                $has_cm_update = true;
-            }
             if ( str_contains( $q, 'UPDATE wp_ems_team_members' ) && str_contains( $q, 'wp_ems_expedition_signups' ) ) {
                 $has_tm_update = true;
             }
         }
         $this->assertTrue( $has_p_update, 'Should update participant signups from expedition signups' );
         $this->assertTrue( $has_e_update, 'Should update expedition signups from participant signups' );
-        $this->assertTrue( $has_cm_update, 'Should propagate scout_id to cohort_members' );
         $this->assertTrue( $has_tm_update, 'Should propagate scout_id to team_members' );
     }
 

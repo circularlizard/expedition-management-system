@@ -145,6 +145,8 @@ class Portal_ControllerTest extends EMSTestCase {
             return [$query, $args];
         });
         $wpdb->shouldReceive('get_var')->andReturn('');
+        $wpdb->shouldReceive('get_col')->andReturn([]);
+        Functions\when('get_option')->alias(fn($k, $d = false) => $d);
 
         $wpdb->shouldReceive('get_results')->andReturnUsing(function($prepared) {
             $query = $prepared[0];
@@ -341,6 +343,8 @@ class Portal_ControllerTest extends EMSTestCase {
             return [$query, $args];
         });
         $wpdb->shouldReceive('get_var')->andReturn('');
+        $wpdb->shouldReceive('get_col')->andReturn([]);
+        Functions\when('get_option')->alias(fn($k, $d = false) => $d);
 
         $wpdb->shouldReceive('get_results')->andReturnUsing(function($prepared) {
             $query = $prepared[0];
