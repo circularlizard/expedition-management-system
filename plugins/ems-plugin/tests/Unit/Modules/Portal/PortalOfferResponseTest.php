@@ -292,4 +292,60 @@ class PortalOfferResponseTest extends TestCase {
 		$this->assertInstanceOf( \WP_Error::class, $res );
 		$this->assertSame( 'ems_query_message_too_long', $res->get_error_code() );
 	}
+
+	public function test_respond_to_offer_blocks_idor_when_parent_passes_own_scout_id_with_another_signup(): void {
+		global $wpdb;
+		$wpdb         = Mockery::mock( 'wpdb' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'prepare' )->andReturn( 'SQL' );
+		// Victim's signup row belongs to scout_id 99999 and parent_user_id 77, NOT caller (user 22, scout_id 11111).
+		$wpdb->shouldReceive( 'get_row' )->once()->andReturn(
+			array(
+				'scout_id'       => 99999,
+				'parent_user_id' => 77,
+				'dob'            => '2010-05-01',
+				'unit_name'      => 'Other Unit',
+			)
+		);
+		$wpdb->shouldNotReceive( 'query' );
+
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'get_current_user_id' )->justReturn( 22 );
+		Functions\when( 'current_user_can' )->justReturn( false );
+		Functions\when( 'get_user_meta' )->alias(
+			static function ( int $user_id, string $key, bool $single = false ) {
+				if ( $key === 'ems_access_type' ) {
+					return 'parent';
+				}
+				if ( $key === 'ems_scout_ids' ) {
+					return array( 11111 );
+				}
+				return array();
+			}
+		);
+
+		$explorer_repo = Mockery::mock( OSM_Explorer_Repository::class );
+		$explorer_repo->shouldReceive( 'find_by_wp_user_id' )->andReturn( null );
+		$explorer_repo->shouldReceive( 'find_by_scout_id' )->with( 99999 )->andReturn( null );
+
+		$controller = new Portal_Controller(
+			$explorer_repo,
+			Mockery::mock( TutorLMS_Client::class ),
+			Mockery::mock( Signup_Repository::class )
+		);
+
+		$request = Mockery::mock( \WP_REST_Request::class );
+		$request->shouldReceive( 'get_json_params' )->andReturn(
+			array(
+				'scout_id'             => 11111, // Caller's own child
+				'expedition_signup_id' => 999,   // Victim's signup ID
+				'action'               => 'decline',
+			)
+		);
+
+		$res = $controller->respond_to_offer( $request );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 'ems_forbidden', $res->get_error_code() );
+	}
 }

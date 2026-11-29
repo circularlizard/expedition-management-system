@@ -843,18 +843,17 @@ class Portal_Controller {
 			$allowed_sids    = array_filter( array_merge( $member_sids, $child_sids, array( $own_sid ) ) );
 			$signup_parent   = 0;
 
-			$signup_row = $wpdb->get_row(
+			$signup_row = $has_signup_key ? $wpdb->get_row(
 				$wpdb->prepare(
 					"SELECT scout_id, parent_user_id, dob, unit_name FROM {$wpdb->prefix}ems_expedition_signups WHERE id = %d",
 					$expedition_signup_id
 				),
 				ARRAY_A
-			);
+			) : null;
 			if ( $signup_row ) {
 				$signup_parent = (int) ( $signup_row['parent_user_id'] ?? 0 );
-				if ( $scout_id <= 0 ) {
-					$scout_id = (int) ( $signup_row['scout_id'] ?? 0 );
-				}
+				// Always derive scout_id authoritatively from the signup row to prevent IDOR.
+				$scout_id = (int) ( $signup_row['scout_id'] ?? 0 );
 			}
 
 			$target_explorer = $scout_id > 0 ? $this->explorer_repo->find_by_scout_id( $scout_id ) : $own_explorer;
@@ -873,10 +872,13 @@ class Portal_Controller {
 				);
 			}
 
+			if ( $has_signup_key && ! $signup_row ) {
+				return new \WP_Error( 'ems_offer_not_found', 'Offer signup not found.', array( 'status' => 404 ) );
+			}
+
 			if (
 				$signup_parent !== $user_id
 				&& ! in_array( $scout_id, $allowed_sids, true )
-				&& ( $access_type === '' || ! in_array( $scout_id, $allowed_sids, true ) )
 			) {
 				return new \WP_Error( 'ems_forbidden', 'Unauthorized to respond to this offer.', array( 'status' => 403 ) );
 			}
@@ -887,7 +889,7 @@ class Portal_Controller {
 		if ( $has_signup_key ) {
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT id, notified_at, notification_status FROM {$tm_table} WHERE expedition_signup_id = %d",
+					"SELECT id, notified_at, notification_status FROM {$tm_table} WHERE expedition_signup_id = %d AND notification_status = 'notified'",
 					$expedition_signup_id
 				),
 				ARRAY_A
@@ -895,7 +897,7 @@ class Portal_Controller {
 		} else {
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT id, notified_at, notification_status FROM {$tm_table} WHERE team_post_id = %d AND scout_id = %d",
+					"SELECT id, notified_at, notification_status FROM {$tm_table} WHERE team_post_id = %d AND scout_id = %d AND notification_status = 'notified'",
 					$team_post_id,
 					$scout_id
 				),
@@ -924,7 +926,7 @@ class Portal_Controller {
 						offer_query_message = %s,
 						offer_responded_at = %s,
 						offer_responded_by = %d
-					WHERE expedition_signup_id = %d",
+					WHERE expedition_signup_id = %d AND notification_status = 'notified'",
 					$new_status,
 					$action === 'query' ? $message : null,
 					$responded_at,
@@ -940,7 +942,7 @@ class Portal_Controller {
 						offer_query_message = %s,
 						offer_responded_at = %s,
 						offer_responded_by = %d
-					WHERE team_post_id = %d AND scout_id = %d",
+					WHERE team_post_id = %d AND scout_id = %d AND notification_status = 'notified'",
 					$new_status,
 					$action === 'query' ? $message : null,
 					$responded_at,
