@@ -12,3 +12,5 @@ parameters:
         - wordpress
     bootstrapFiles:
         - ems-plugin.php
+    dynamicConstantNames:
+        - EMS_DEBUG

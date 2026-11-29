@@ -46,12 +46,6 @@ parameters:
 			path: src/Core/Role_Manager.php
 
 		-
-			message: "#^Right side of && is always true\\.$#"
-			count: 3
-			path: src/Integrations/Drivers/Live_Driver.php
-
-
-		-
 			message: "#^Variable \\$assigns in empty\\(\\) always exists and is not falsy\\.$#"
 			count: 1
 			path: src/Integrations/Pushback_Sync_Manager.php

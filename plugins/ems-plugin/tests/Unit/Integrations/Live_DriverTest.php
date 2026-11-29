@@ -331,4 +331,20 @@ class Live_DriverTest extends EMSTestCase {
         $this->expectExceptionMessage( 'You must be logged in to use this.' );
         $driver->get_data_payload();
     }
+
+    public function test_redact_args_for_log_strips_authorization_header(): void {
+        $args = [
+            'timeout' => 15,
+            'headers' => [
+                'Authorization' => 'Bearer super-secret-oauth-token',
+                'Accept'        => 'application/json',
+            ],
+        ];
+
+        $redacted = Live_Driver::redact_args_for_log( $args );
+
+        $this->assertSame( 'Bearer [REDACTED]', $redacted['headers']['Authorization'] );
+        $this->assertSame( 'application/json', $redacted['headers']['Accept'] );
+        $this->assertSame( 'Bearer super-secret-oauth-token', $args['headers']['Authorization'] );
+    }
 }

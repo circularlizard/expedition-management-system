@@ -27,8 +27,8 @@ class Live_Driver implements Driver_Interface {
 		$args['timeout'] = $args['timeout'] ?? 15;
 		$method          = $args['method'] ?? 'GET';
 
-		if ( ( defined( 'EMS_DEBUG' ) && EMS_DEBUG ) || ( defined( 'WP_DEBUG' ) && WP_DEBUG ) ) {
-			error_log( sprintf( '[EMS Debug] OSM Call Request: %s %s - Args: %s', $method, $url, wp_json_encode( $args ) ) );
+		if ( $this->is_debug_enabled() ) {
+			error_log( sprintf( '[EMS Debug] OSM Call Request: %s %s - Args: %s', $method, $url, wp_json_encode( self::redact_args_for_log( $args ) ) ) );
 		}
 
 		if ( $method === 'POST' ) {
@@ -38,7 +38,7 @@ class Live_Driver implements Driver_Interface {
 		}
 
 		if ( is_wp_error( $response ) ) {
-			if ( ( defined( 'EMS_DEBUG' ) && EMS_DEBUG ) || ( defined( 'WP_DEBUG' ) && WP_DEBUG ) ) {
+			if ( $this->is_debug_enabled() ) {
 				error_log( sprintf( '[EMS Debug] OSM Call WP_Error: %s %s - Error: %s', $method, $url, $response->get_error_message() ) );
 			}
 			throw new Api_Response_Exception( $response->get_error_message(), $url );
@@ -49,8 +49,8 @@ class Live_Driver implements Driver_Interface {
 		$this->last_headers = $this->parse_all_headers( $headers, $http_status, $url );
 		$body               = wp_remote_retrieve_body( $response );
 
-		if ( ( defined( 'EMS_DEBUG' ) && EMS_DEBUG ) || ( defined( 'WP_DEBUG' ) && WP_DEBUG ) ) {
-			error_log( sprintf( '[EMS Debug] OSM Call Response: %s %s - Code: %d - Body: %s', $method, $url, $http_status, $body ) );
+		if ( $this->is_debug_enabled() ) {
+			error_log( sprintf( '[EMS Debug] OSM Call Response: %s %s - Code: %d - Bytes: %d', $method, $url, $http_status, strlen( $body ) ) );
 		}
 
 		if ( ! empty( $this->last_headers['x-blocked'] ) ) {
@@ -78,6 +78,28 @@ class Live_Driver implements Driver_Interface {
 		}
 
 		return $data;
+	}
+
+	private function is_debug_enabled(): bool {
+		return ( defined( 'EMS_DEBUG' ) && (bool) constant( 'EMS_DEBUG' ) )
+			|| ( defined( 'WP_DEBUG' ) && (bool) constant( 'WP_DEBUG' ) );
+	}
+
+	/**
+	 * Redact sensitive headers (e.g., OAuth Bearer tokens) before debug logging.
+	 *
+	 * @param array<string, mixed> $args
+	 * @return array<string, mixed>
+	 */
+	public static function redact_args_for_log( array $args ): array {
+		if ( isset( $args['headers'] ) && is_array( $args['headers'] ) ) {
+			foreach ( $args['headers'] as $key => $value ) {
+				if ( is_string( $key ) && strtolower( $key ) === 'authorization' ) {
+					$args['headers'][ $key ] = 'Bearer [REDACTED]';
+				}
+			}
+		}
+		return $args;
 	}
 
 	private function parse_all_headers( $headers, int $http_status, string $url ): array {

@@ -17,7 +17,9 @@ define( 'EMS_PLUGIN_FILE', __FILE__ );
 define( 'EMS_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 define( 'EMS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'EMS_VERSION', '1.0.56' );
-define( 'EMS_DEBUG', true );
+if ( ! defined( 'EMS_DEBUG' ) ) {
+	define( 'EMS_DEBUG', false );
+}
 
 // Route Card & Terrain Engine Constants
 if ( ! defined( 'EMS_ROUTE_CARD_VERSION' ) ) {

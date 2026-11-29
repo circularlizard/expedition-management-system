@@ -103,7 +103,6 @@ class OSM_API_Client {
 		$start = microtime( true );
 		try {
 			$data = $this->driver->get_contact_details( $section_id, $scout_id, $term_id );
-			error_log( '[EMS Debug] Raw API response from driver in get_contact_details: ' . print_r( $data, true ) );
 		} finally {
 			$this->after_call( 'get_contact_details', $start );
 		}
