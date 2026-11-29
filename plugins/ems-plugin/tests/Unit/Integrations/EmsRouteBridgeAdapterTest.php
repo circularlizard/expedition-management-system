@@ -119,7 +119,8 @@ class EmsRouteBridgeAdapterTest extends EMSTestCase {
 		$this->assertSame( [ 'Alice Wonderland', 'Bob Builder' ], $context['team_members'] );
 		$this->assertSame( 'Leader In Charge', $context['supervisor_name'] );
 		$this->assertSame( '07111222333', $context['supervisor_phone'] );
-		$this->assertSame( '07999888777', $context['emergency_contact'] );
+		$this->assertSame( '07111222333', $context['emergency_contact'] );
+		$this->assertNotSame( '07999888777', $context['emergency_contact'] );
 		$this->assertFalse( $context['is_standalone'] );
 	}
 

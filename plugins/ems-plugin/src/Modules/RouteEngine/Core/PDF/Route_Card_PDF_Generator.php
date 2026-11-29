@@ -224,8 +224,8 @@ class Route_Card_PDF_Generator {
         $superPhone  = esc_html( (string) ( $header['supervisorPhone'] ?? '' ) );
         $backupName  = esc_html( (string) ( $header['backupName'] ?? '' ) );
         $backupPhone = esc_html( (string) ( $header['backupPhone'] ?? '' ) );
-        $settingOut  = (string) ( $header['settingOutTime'] ?? '09:00' );
-        if ( empty( $settingOut ) ) {
+        $settingOut  = trim( (string) ( $header['settingOutTime'] ?? '09:00' ) );
+        if ( ! preg_match( '/^(?:[01]\d|2[0-3]):[0-5]\d$/', $settingOut ) ) {
             $settingOut = '09:00';
         }
         $speedKmh    = (float) ( $header['baseWalkingSpeedKmh'] ?? 4.0 );
@@ -295,8 +295,8 @@ class Route_Card_PDF_Generator {
                     <td class=\"text-center font-mono\">" . self::format_hours_mins( $walkMins ) . "</td>
                     <td class=\"text-center font-mono\">{$stopsMins}m</td>
                     <td class=\"text-center font-mono font-bold\">" . self::format_hours_mins( $totLegMins ) . "</td>
-                    <td class=\"text-center font-mono\">{$currentDepart}</td>
-                    <td class=\"text-center font-mono font-bold\">{$etd}</td>
+                    <td class=\"text-center font-mono\">" . esc_html( $currentDepart ) . "</td>
+                    <td class=\"text-center font-mono font-bold\">" . esc_html( $etd ) . "</td>
                     <td>{$description}{$escapeHtml}</td>
                     <td>{$activityHtml}</td>
                 </tr>
@@ -369,7 +369,7 @@ class Route_Card_PDF_Generator {
                         </td>
                         <td colspan=\"2\">
                             <span class=\"meta-label\">Setting Out Time & Pacing Parameters</span>
-                            Depart: <strong>{$settingOut}</strong> &nbsp;|&nbsp;
+                            Depart: <strong>" . esc_html( $settingOut ) . "</strong> &nbsp;|&nbsp;
                             Base Speed: <strong>{$speedKmh} km/h</strong> &nbsp;|&nbsp;
                             Climb Penalty: <strong>{$penaltyMins} min / 10m</strong>
                         </td>
@@ -403,8 +403,8 @@ class Route_Card_PDF_Generator {
                             <td class=\"text-center font-mono\">{$totalWalkFormatted}</td>
                             <td class=\"text-center font-mono\">{$totalStopsFormatted}</td>
                             <td class=\"text-center font-mono font-bold\">{$totalExpedFormatted}</td>
-                            <td class=\"text-center font-mono\">{$settingOut}</td>
-                            <td class=\"text-center font-mono font-bold\">{$currentDepart}</td>
+                            <td class=\"text-center font-mono\">" . esc_html( $settingOut ) . "</td>
+                            <td class=\"text-center font-mono font-bold\">" . esc_html( $currentDepart ) . "</td>
                             <td colspan=\"2\"></td>
                         </tr>
                     </tbody>
@@ -434,7 +434,7 @@ class Route_Card_PDF_Generator {
         $html = self::generate_html( $cardOrCards );
 
         $options = new Options();
-        $options->set( 'isRemoteEnabled', true );
+        $options->set( 'isRemoteEnabled', false );
         $options->set( 'isHtml5ParserEnabled', true );
         $options->setDefaultFont( 'sans-serif' );
 

@@ -85,7 +85,7 @@ class EmsRouteBridgeAdapter {
 		$modeOfTravel     = (string) ( $exp['ems_transport'] ?? 'Foot' );
 		$supervisorName   = (string) ( $exp['ems_lic_name'] ?? '' );
 		$supervisorPhone  = (string) ( $exp['ems_lic_phone'] ?? '' );
-		$emergencyContact = (string) ( $exp['ems_lic_private_phone'] ?? $exp['ems_lic_phone'] ?? '' );
+		$emergencyContact = $supervisorPhone;
 
 		// Dates resolution
 		$startDate = (string) ( $exp['ems_start_date'] ?? '' );

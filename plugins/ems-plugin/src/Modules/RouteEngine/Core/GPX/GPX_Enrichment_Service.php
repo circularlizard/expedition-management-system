@@ -54,20 +54,15 @@ class GPX_Enrichment_Service {
      * }
      */
     public function enrichGpx( string $gpxContent ): array {
-        // If passed a valid file path, read file contents
-        if ( strlen( $gpxContent ) < 4096 && file_exists( $gpxContent ) ) {
-            $gpxContent = file_get_contents( $gpxContent ) ?: '';
-        }
-
         if ( empty( trim( $gpxContent ) ) ) {
             throw new InvalidArgumentException( 'GPX content is empty.' );
         }
 
-        // Safe XML parsing with internal error handling
+        // Safe XML parsing with internal error handling and network access disabled
         $prevErrors = libxml_use_internal_errors( true );
 
         try {
-            $xml = simplexml_load_string( $gpxContent );
+            $xml = simplexml_load_string( $gpxContent, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING );
         } finally {
             libxml_use_internal_errors( $prevErrors );
         }

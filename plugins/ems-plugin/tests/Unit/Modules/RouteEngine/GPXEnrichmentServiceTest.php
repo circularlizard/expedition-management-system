@@ -47,7 +47,7 @@ class GPXEnrichmentServiceTest extends TestCase {
         $gpxFile = dirname( __DIR__, 4 ) . '/mockdata/2024_GoldPracticeDay1.gpx';
         $this->assertFileExists( $gpxFile );
 
-        $result = $this->service->enrichGpx( $gpxFile );
+        $result = $this->service->enrichGpx( (string) file_get_contents( $gpxFile ) );
 
         // 1. Route Title
         $this->assertSame( '2024_Gold Practice Day 1', $result['route_title'] );

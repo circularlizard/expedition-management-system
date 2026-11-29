@@ -117,7 +117,7 @@ class Route_Card_Controller {
     }
 
     public function check_authenticated_permission(): bool {
-        return is_user_logged_in() || current_user_can( 'edit_posts' );
+        return is_user_logged_in();
     }
 
     public function check_leader_permission(): bool {
@@ -126,6 +126,69 @@ class Route_Card_Controller {
         }
 
         return (bool) apply_filters( 'ems_user_can_review_route_cards', current_user_can( 'edit_others_posts' ), get_current_user_id() );
+    }
+
+    /**
+     * Checks whether the current user is authorized to read or modify a team's route cards.
+     */
+    protected function user_can_access_team( int $userId, int $teamId ): bool {
+        if ( $this->check_leader_permission() ) {
+            return true;
+        }
+
+        if ( $userId <= 0 || $teamId <= 0 ) {
+            return false;
+        }
+
+        global $wpdb;
+        if ( ! isset( $wpdb ) ) {
+            return false;
+        }
+
+        $scoutIds = array_values(
+            array_unique(
+                array_filter(
+                    array_map(
+                        'intval',
+                        array_merge(
+                            \EMS\Core\ExplorerUserResolver::getScoutIdsForUser( $userId ),
+                            \EMS\Core\ExplorerUserResolver::getManagedChildScoutIds( $userId )
+                        )
+                    )
+                )
+            )
+        );
+
+        $tmTable = $wpdb->prefix . 'ems_team_members';
+
+        if ( ! empty( $scoutIds ) ) {
+            $placeholders = implode( ',', array_fill( 0, count( $scoutIds ), '%d' ) );
+            $params       = array_merge( [ $teamId, $userId ], $scoutIds );
+            $count        = (int) $wpdb->get_var(
+                $wpdb->prepare(
+                    "SELECT COUNT(*) FROM {$tmTable} WHERE team_post_id = %d AND (user_id = %d OR scout_id IN ({$placeholders}))",
+                    ...$params
+                )
+            );
+            return $count > 0;
+        }
+
+        $count = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM {$tmTable} WHERE team_post_id = %d AND user_id = %d",
+                $teamId,
+                $userId
+            )
+        );
+
+        return $count > 0;
+    }
+
+    private function forbidden_response( string $message = 'You are not authorized to access this team\'s route card.' ): WP_REST_Response {
+        return new WP_REST_Response( [
+            'success' => false,
+            'message' => $message,
+        ], 403 );
     }
 
     /**
@@ -158,6 +221,9 @@ class Route_Card_Controller {
             $day    = (int) ( $request->get_param( 'day_number' ) ?: 1 );
 
             if ( $expId > 0 && $teamId > 0 ) {
+                if ( ! $this->user_can_access_team( (int) get_current_user_id(), $teamId ) ) {
+                    return $this->forbidden_response();
+                }
                 $this->archiveGpx( $gpxContent, $expId, $teamId, $day );
             }
 
@@ -180,8 +246,13 @@ class Route_Card_Controller {
         $expId  = (int) $request->get_param( 'expedition_id' );
         $teamId = (int) $request->get_param( 'team_id' );
         $day    = (int) $request->get_param( 'day' );
+        $userId = (int) get_current_user_id();
 
-        $context   = $this->contextManager->getContext( $expId, $teamId, (int) get_current_user_id() );
+        if ( ! $this->user_can_access_team( $userId, $teamId ) ) {
+            return $this->forbidden_response();
+        }
+
+        $context   = $this->contextManager->getContext( $expId, $teamId, $userId );
         $routeCard = $this->repository->findByExpeditionTeamDay( $expId, $teamId, $day );
 
         return new WP_REST_Response( [
@@ -200,6 +271,31 @@ class Route_Card_Controller {
 
         if ( ! is_array( $params ) ) {
             $params = $request->get_params();
+        }
+
+        $userId       = (int) get_current_user_id();
+        $targetTeamId = (int) ( $params['team_id'] ?? 0 );
+
+        if ( $id > 0 ) {
+            $existing = $this->repository->get( $id );
+            if ( null === $existing ) {
+                return new WP_REST_Response( [
+                    'success' => false,
+                    'message' => 'Route card not found.',
+                ], 404 );
+            }
+            $targetTeamId = (int) ( $existing['team_id'] ?? 0 );
+            if ( ! $this->user_can_access_team( $userId, $targetTeamId ) ) {
+                return $this->forbidden_response();
+            }
+            if (
+                ( $existing['status'] ?? '' ) === Route_Card_Repository::STATUS_APPROVED
+                && ! $this->check_leader_permission()
+            ) {
+                return $this->forbidden_response( 'Approved route cards cannot be modified.' );
+            }
+        } elseif ( ! $this->user_can_access_team( $userId, $targetTeamId ) ) {
+            return $this->forbidden_response();
         }
 
         $expectedUpdatedAt = isset( $params['expected_updated_at'] ) ? (string) $params['expected_updated_at'] : null;
@@ -230,7 +326,7 @@ class Route_Card_Controller {
         $saveData = [
             'id'            => $id > 0 ? $id : null,
             'expedition_id' => (int) ( $params['expedition_id'] ?? 0 ),
-            'team_id'       => (int) ( $params['team_id'] ?? 0 ),
+            'team_id'       => $targetTeamId,
             'day_number'    => (int) ( $params['day_number'] ?? 1 ),
             'route_title'   => sanitize_text_field( (string) ( $params['route_title'] ?? '' ) ),
             'header_data'   => $params['header_data'] ?? null,
@@ -267,6 +363,10 @@ class Route_Card_Controller {
                 'success' => false,
                 'message' => 'Route card not found.',
             ], 404 );
+        }
+
+        if ( ! $this->user_can_access_team( (int) get_current_user_id(), (int) ( $card['team_id'] ?? 0 ) ) ) {
+            return $this->forbidden_response();
         }
 
         $this->repository->updateStatus( $id, Route_Card_Repository::STATUS_SUBMITTED );
@@ -352,6 +452,10 @@ class Route_Card_Controller {
             ], 404 );
         }
 
+        if ( ! $this->user_can_access_team( (int) get_current_user_id(), (int) ( $card['team_id'] ?? 0 ) ) ) {
+            return $this->forbidden_response();
+        }
+
         $allDays = ! empty( $request->get_param( 'all_days' ) );
         if ( $allDays && ! empty( $card['expedition_id'] ) && ! empty( $card['team_id'] ) ) {
             $cards = [];
@@ -379,6 +483,10 @@ class Route_Card_Controller {
         $teamId       = (int) $request->get_param( 'team_id' );
         $day          = (int) $request->get_param( 'day' );
         $allDays      = ! empty( $request->get_param( 'all_days' ) );
+
+        if ( ! $this->user_can_access_team( (int) get_current_user_id(), $teamId ) ) {
+            return $this->forbidden_response();
+        }
 
         if ( $allDays ) {
             return $this->stream_expedition_pdf( $request );
@@ -415,6 +523,10 @@ class Route_Card_Controller {
     public function stream_expedition_pdf( WP_REST_Request $request ): WP_REST_Response {
         $expeditionId = (int) $request->get_param( 'expedition_id' );
         $teamId       = (int) $request->get_param( 'team_id' );
+
+        if ( ! $this->user_can_access_team( (int) get_current_user_id(), $teamId ) ) {
+            return $this->forbidden_response();
+        }
 
         $cards = [];
         for ( $d = 1; $d <= 4; $d++ ) {
