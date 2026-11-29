@@ -11,7 +11,7 @@ All `wp-admin` pages are registered by `Menu_Manager` under the top-level **EMS*
 | 3 | **Volunteers** | `ems-volunteers` | React SPA (`volunteers.js` → `#ems-volunteers-root`). Tabs: `staffing` (**Event Staffing Console**), `registry` (**Volunteer Registry**). |
 | 4 | **Units & OSM Sync** | `ems-units-sync` | Hybrid PHP + React (`#ems-explorers-root`, `#ems-pushback-root`). 7 tabs: `units` (**Units & Districts**), `leaders` (**Leaders & Access**), `explorers` (**Explorers**), `events` (**Events**), `sections` (**Managed Sections**), `pushback` (**Pushback Sync**), `diagnostics` (**Diagnostics**). |
 | 5 | **Route Studio** | `ems-route-studio` | React SPA (`route-card-studio.js` → `#ems-route-card-studio-root`). 3 tabs: `sandbox` (**Route Card Studio & Analysis**), `dem_manager` (**Local DEM Tile Manager**), `settings` (**Map & API Settings**). |
-| 6 | **Emails & Notifications** | `ems-emails` | React SPA (`email-templates.js` → `#ems-email-templates-root`) + WP TinyMCE editor. Category-grouped template editor and test email sender. |
+| 6 | **Emails & Notifications** | `ems-emails` | React SPA (`email-templates.js` → `#ems-email-templates-root`) + WP TinyMCE editor. 4 tabs: `Templates ({{tokens}})` (with `AddressingPolicyCard`), `Send Broadcast`, `12-Month Dispatch Archive`, `Automated Cron & Chaser Rules`. |
 | 7 | **Settings** | `ems-settings` | PHP Server-Rendered. 8 tabs: `general` (**General**), `connection` (**OSM Connection**), `form_mappings` (**Form Mappings**), `backups` (**Backups**), `audit_logs` (**Audit Logs**), `access_control` (**Access Control**), `deadlines` (**Deadlines & Cutoffs**), `help` (**Help & Shortcodes**). |
 
 ### Legacy Admin URL Redirects
@@ -30,11 +30,12 @@ All `wp-admin` pages are registered by `Menu_Manager` under the top-level **EMS*
 
 ## 2. Front-End Shortcodes
 
-Five shortcodes are registered in the plugin:
+Six shortcodes are registered in the plugin:
 
 | Shortcode | Feature Flag | Mount / Renderer | Purpose & Tabs |
 | :--- | :--- | :--- | :--- |
 | **`[ems-portal]`** | `portal` | `ems-portal` → `#ems-portal-root` | Explorer & Parent portal. 4 tabs: `expeditions` (**My Expeditions**), `training` (**Training**), `route` (**Route Planner**), `signups` (**My Sign-ups**). |
+| **`[ems-offer-confirm]`** | `notifications` | `ems-offer-confirm` → `#ems-offer-confirm-root` | Branded Place Offer confirmation screen (`/expedition-offer/`) for signed HMAC email action links (`Accept` / `Query` / `Decline`). |
 | **`[ems-leader-dashboard]`** | `leader_dashboard` | `ems-leader-dashboard` → `#ems-leader-dashboard-root` | Unit Leader portal (requires `access_ems_leader_portal` or `manage_options`). 2 tabs: `explorers`, `summary`. |
 | **`[ems-volunteer-signup]`** | `volunteers` | `ems-volunteer-signup` → `#ems-volunteer-signup-root` | 4-step `VolunteerSignupWizard` for public volunteer registration. |
 | **`[ems_signup_banner]`** | — | Server-rendered HTML + `ems-portal` CSS | OSM login & OTP sign-up gate banner (underscore syntax only; restricts logged-in access to `administrator`, `ems_parent`, `ems_network_member`). |
@@ -48,14 +49,16 @@ Five shortcodes are registered in the plugin:
 
 ### Vite Entrypoints (`vite.config.ts`)
 
-All 9 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.json`:
+All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.json`:
 - `expedition-board` (`resources/js/admin/expedition-board/index.tsx` — mounts `#ems-expedition-board-root`, `#ems-explorers-root`, `#ems-pushback-root`)
 - `signups-board` (`resources/js/admin/signups-board/index.tsx`)
 - `email-templates` (`resources/js/admin/email-templates/index.tsx`)
 - `volunteers` (`resources/js/admin/volunteers/index.tsx`)
 - `volunteer-signup` (`resources/js/admin/volunteers/signup-wizard.tsx`)
 - `ems-portal` (`resources/js/portal/index.tsx`)
+- `ems-offer-confirm` (`resources/js/offer-confirm/index.tsx`)
 - `leader-dashboard` (`resources/js/leader-dashboard/index.tsx`)
+- `leader-invite` (`resources/js/admin/leader-invite/index.tsx`)
 - `fluent-forms-sync` (`resources/js/fluent-forms/index.ts`)
 - `route-card-studio` (`resources/js/route-card/standalone/index.tsx`)
 
@@ -85,9 +88,11 @@ All 9 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.j
 - `GET /audit-logs` (`Audit_Log_Controller`).
 - `GET /admin/sync-preview`, `POST /admin/sync-push`, `GET|DELETE /admin/sync-status` (`Sync_Preview_Controller`).
 
-#### Emails & Chasers (`manage_options`)
-- `GET /email-templates`, `PUT /email-templates/{slug}`, `POST /email-templates/{slug}/reset`, `POST /email-templates/{slug}/test` (`Email_Templates_Controller`).
-- `GET /signups/chaser-history`, `POST /signups/send-chaser`, `GET /signups/{type}/{id}/history` (`Signup_Chaser_Controller`).
+#### Emails, Broadcasts, Offer Tokens & Chasers
+- `GET /email-templates`, `PUT /email-templates/{slug}`, `POST /email-templates/{slug}/reset`, `POST /email-templates/{slug}/test` (`Email_Templates_Controller`, `manage_options`).
+- `POST /notifications/broadcast/preview`, `POST /notifications/broadcast/dispatch`, `GET /notifications/batches/{batchId}`, `GET /notifications/logs`, `POST /notifications/leader-invite/preview`, `POST /notifications/leader-invite/dispatch` (`Broadcast_Controller`, `manage_options`).
+- `GET /public/offer-token`, `POST /public/offer-token/respond` (`Public_Offer_Token_Controller`, signed HMAC token).
+- `GET /signups/chaser-history`, `POST /signups/send-chaser`, `GET /signups/{type}/{id}/history` (`Signup_Chaser_Controller`, `manage_options`).
 
 #### Sign-ups, Explorers & Expedition Admin (`manage_options`)
 - `GET /explorer/{scout_id}`, `GET /explorers/360`, `GET /team/{team_id}`, `GET /patrol/{patrol}`, `GET|POST /events/{id}/training-requirements` (`Admin_View_Controller`).

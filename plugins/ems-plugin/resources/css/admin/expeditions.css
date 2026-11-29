@@ -1582,6 +1582,32 @@
     cursor: pointer;
 }
 
+.ems-route-deadline-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.ems-route-deadline-date {
+    flex: 1 1 150px;
+}
+
+.ems-route-deadline-offset {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 170px;
+}
+
+.ems-route-deadline-offset-input {
+    width: 90px;
+}
+
+.ems-route-deadline-suffix {
+    white-space: nowrap;
+}
+
 
 
 

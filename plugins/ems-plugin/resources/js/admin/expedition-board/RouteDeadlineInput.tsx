@@ -115,16 +115,15 @@ export const RouteDeadlineInput: React.FC<RouteDeadlineInputProps> = ({
     return (
         <div className={`ems-form-group ${className}`.trim()}>
             <div className="ems-form-label">Route Deadline</div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="ems-route-deadline-row">
                 <input
                     type="date"
                     aria-label="Route Deadline Date"
                     value={deadline}
                     onChange={(e) => handleDateChange(e.target.value)}
-                    className="ems-form-input"
-                    style={{ flex: '1 1 150px' }}
+                    className="ems-form-input ems-route-deadline-date"
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '0 1 170px' }}>
+                <div className="ems-route-deadline-offset">
                     <input
                         type="number"
                         min={0}
@@ -133,10 +132,9 @@ export const RouteDeadlineInput: React.FC<RouteDeadlineInputProps> = ({
                         placeholder="Days prior"
                         value={derivedOffset}
                         onChange={(e) => handleOffsetChange(e.target.value)}
-                        className="ems-form-input"
-                        style={{ width: '90px' }}
+                        className="ems-form-input ems-route-deadline-offset-input"
                     />
-                    <span className="ems-meta-text" style={{ whiteSpace: 'nowrap' }}>
+                    <span className="ems-meta-text ems-route-deadline-suffix">
                         days prior
                     </span>
                 </div>

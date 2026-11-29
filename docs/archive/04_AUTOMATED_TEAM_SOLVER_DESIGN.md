@@ -1,8 +1,8 @@
 # Automated team solver — design and implementation plan
 
-**Document status:** Design baseline  
+**Document status:** Completed & Archived (implemented in `ems-plugin` v1.0.50–v1.0.52)  
 **Scope:** In-plugin teammate preference matching, hash-tracked confirmation modal, and pure PHP server-side team solver  
-**Target location:** `expedition-management-system/docs/04_AUTOMATED_TEAM_SOLVER_DESIGN.md`
+**Archived location:** `expedition-management-system/docs/archive/04_AUTOMATED_TEAM_SOLVER_DESIGN.md`
 
 ## Recommendation and architecture
 

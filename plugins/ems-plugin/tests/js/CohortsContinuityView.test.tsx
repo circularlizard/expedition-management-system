@@ -140,26 +140,20 @@ const mockScheduleCandidates = [
   },
 ];
 
-describe('CohortsContinuityView — Partial-Availability Resolution', () => {
+describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('opens the inline Partial-Availability Resolution Drawer when a < 100% date is selected and submits chosen resolutions', async () => {
-    const onRefreshAll = vi.fn();
+  it('renders existing teams and creates a new event-scoped team via POST /teams', async () => {
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
     const onFeedback = vi.fn();
 
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/cohorts/11/schedule') && (!init || !init.method || init.method === 'GET')) {
+      if (url.includes('/teams') && init?.method === 'POST') {
         return {
           ok: true,
-          json: async () => mockScheduleCandidates,
-        };
-      }
-      if (url.includes('/cohorts/11/schedule') && init?.method === 'POST') {
-        return {
-          ok: true,
-          json: async () => ({ scheduled: true }),
+          json: async () => ({ id: 99, name: 'H-SP1-2' }),
         };
       }
       return { ok: true, json: async () => ({}) };
@@ -168,6 +162,15 @@ describe('CohortsContinuityView — Partial-Availability Resolution', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const explorers: MatrixExplorer[] = [];
+    const teams = mockCohorts.map((c) => ({
+      ...c,
+      team_post_id: c.id,
+      expedition_id: 101,
+      event_code: 'H-SP1',
+      event_title: 'Silver Practice 1',
+      stage: 'practice',
+      start_date: '2027-06-05',
+    }));
 
     render(
       <CohortsContinuityView
@@ -176,7 +179,7 @@ describe('CohortsContinuityView — Partial-Availability Resolution', () => {
         rootUrl="https://example.com/wp-json/ems/v1"
         nonce="test-nonce"
         units={[]}
-        cohorts={mockCohorts}
+        cohorts={teams}
         practiceEvents={mockPracticeEvents}
         qualifierEvents={mockQualifierEvents}
         practiceExplorers={explorers}
@@ -186,39 +189,25 @@ describe('CohortsContinuityView — Partial-Availability Resolution', () => {
       />
     );
 
-    // Wait for schedule candidates to load into the Practice dropdown
-    const practiceSelect = await screen.findByLabelText(/Practice Expedition/i);
-    await waitFor(() => {
-      expect(screen.getByText(/H-SP1 \(5 Jun\) — 1\/2 Available/i)).toBeInTheDocument();
-    });
+    expect(screen.getByText('Cohort Alpha')).toBeInTheDocument();
+    expect(screen.getByText('Alice MacLeod')).toBeInTheDocument();
+    expect(screen.getByText('Ben Fraser')).toBeInTheDocument();
 
-    // Select the < 100% available Practice expedition
-    fireEvent.change(practiceSelect, { target: { value: '101' } });
+    const eventSelect = screen.getByLabelText(/Select event for new team/i);
+    fireEvent.change(eventSelect, { target: { value: '101' } });
 
-    // Inline Partial-Availability Resolution Drawer should expand automatically
-    expect(await screen.findByText(/Partial-Availability Resolution/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/Ben Fraser/).length).toBeGreaterThanOrEqual(2);
-
-    // Switch resolution radio to "Split to Alternate Date (Keep Team)"
-    const splitRadio = screen.getByRole('radio', { name: /Split to Alternate Date \(Keep Team\)/i });
-    fireEvent.click(splitRadio);
-
-    // Click Confirm & Apply Schedule
-    const applyBtn = screen.getByRole('button', { name: /Confirm & Apply Schedule/i });
-    fireEvent.click(applyBtn);
+    const createBtn = screen.getByRole('button', { name: /Create Team/i });
+    fireEvent.click(createBtn);
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
-        ([callUrl, callInit]) => callUrl.includes('/cohorts/11/schedule') && callInit?.method === 'POST'
+        ([callUrl, callInit]) => callUrl.endsWith('/teams') && callInit?.method === 'POST'
       );
       expect(postCall).toBeTruthy();
       const body = JSON.parse(String(postCall![1]?.body));
       expect(body).toEqual({
-        practice_expedition_id: 101,
-        qualifier_expedition_id: null,
-        member_resolutions: {
-          502: 'split_date',
-        },
+        expedition_id: 101,
+        team_code: '',
       });
     });
 

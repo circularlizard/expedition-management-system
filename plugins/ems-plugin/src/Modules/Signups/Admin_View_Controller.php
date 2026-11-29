@@ -330,17 +330,17 @@ class Admin_View_Controller {
 		usort(
 			$all_signups,
 			static function ( array $a, array $b ): int {
-				$a_arch = ( $a['signup_status'] ?? '' ) === 'archived' ? 1 : 0;
-				$b_arch = ( $b['signup_status'] ?? '' ) === 'archived' ? 1 : 0;
+				$a_arch = $a['signup_status'] === 'archived' ? 1 : 0;
+				$b_arch = $b['signup_status'] === 'archived' ? 1 : 0;
 				if ( $a_arch !== $b_arch ) {
 					return $a_arch <=> $b_arch;
 				}
-				$a_exp = ( $a['type'] ?? '' ) === 'expedition' ? 0 : 1;
-				$b_exp = ( $b['type'] ?? '' ) === 'expedition' ? 0 : 1;
+				$a_exp = $a['type'] === 'expedition' ? 0 : 1;
+				$b_exp = $b['type'] === 'expedition' ? 0 : 1;
 				if ( $a_exp !== $b_exp ) {
 					return $a_exp <=> $b_exp;
 				}
-				return strcmp( (string) ( $b['created_at'] ?? '' ), (string) ( $a['created_at'] ?? '' ) );
+				return strcmp( (string) $b['created_at'], (string) $a['created_at'] );
 			}
 		);
 
@@ -360,11 +360,11 @@ class Admin_View_Controller {
 
 		$discrepancies = array();
 		foreach ( $all_signups as $s ) {
-			if ( ( $s['signup_status'] ?? 'submitted' ) === 'archived' ) {
+			if ( $s['signup_status'] === 'archived' ) {
 				continue;
 			}
-			$form_exp    = trim( (string) ( $s['explorer_email'] ?? '' ) );
-			$form_parent = trim( (string) ( $s['parent_email'] ?? '' ) );
+			$form_exp    = trim( (string) $s['explorer_email'] );
+			$form_parent = trim( (string) $s['parent_email'] );
 
 			if ( $osm_row && ! empty( $all_osm_emails ) ) {
 				if ( $form_exp !== '' && ! isset( $all_osm_emails[ strtolower( $form_exp ) ] ) ) {
@@ -397,7 +397,7 @@ class Admin_View_Controller {
 		$exp_signup_ids = array_values(
 			array_filter(
 				array_map(
-					static fn( $s ) => ( $s['type'] ?? '' ) === 'expedition' ? (int) $s['id'] : 0,
+					static fn( $s ) => $s['type'] === 'expedition' ? (int) $s['id'] : 0,
 					$all_signups
 				)
 			)

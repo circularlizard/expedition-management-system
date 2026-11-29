@@ -47,7 +47,7 @@ erDiagram
 
 ---
 
-## 3. Custom SQL Tables (16 Active Tables)
+## 3. Custom SQL Tables (17 Active Tables)
 
 ### Sign-ups, Explorers & Units
 
@@ -64,7 +64,7 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | **`wp_ems_cohorts`** | `id` | `name`, `dofe_level`, `transport_mode`, `practice_expedition_id`, `qualifier_expedition_id`, `practice_team_post_id`, `qualifier_team_post_id`, `cohort_status`, `notes`, `created_by`, `created_at`, `updated_at` | `idx_level_mode`, `idx_practice_exp`, `idx_qualifier_exp` |
 | **`wp_ems_cohort_members`** | `id` | `cohort_id`, `expedition_signup_id`, `scout_id`, `availability_override`, `member_status`, `practice_team_post_id_override`, `qualifier_team_post_id_override`, `notes`, `added_by`, `created_at`, `updated_at` | `UNIQUE uniq_cohort_signup`, `idx_cohort`, `idx_signup`, `idx_scout` |
-| **`wp_ems_team_members`** | `id` | `team_post_id`, `scout_id`, `user_id`, `expedition_signup_id`, `cohort_id`, `availability_override`, `notification_status`, `notified_at`, `notified_by`, `offer_status`, `offer_query_message`, `offer_responded_at`, `offer_responded_by`, `added_by`, `added_at` | `idx_team_post_id`, `idx_scout_id`, `idx_user_id`, `idx_expedition_signup`, `idx_cohort` |
+| **`wp_ems_team_members`** | `id` | `team_post_id`, `scout_id`, `user_id`, `expedition_signup_id`, `cohort_id`, `availability_override`, `notification_status`, `notified_at`, `notified_by`, `offer_status`, `offer_query_message`, `offer_responded_at`, `offer_responded_by`, `responded_via`, `responded_actor_role`, `added_by`, `added_at` | `idx_team_post_id`, `idx_scout_id`, `idx_user_id`, `idx_expedition_signup`, `idx_cohort` |
 | **`wp_ems_teammate_preferences`** | `id` | `source_signup_id`, `target_signup_id`, `wishlist_hash`, `raw_token`, `unit_hint`, `preference_type`, `match_status`, `confidence_score`, `candidate_ids_json`, `flag_negation`, `reviewed_by`, `reviewed_at`, `created_at`, `updated_at` | `idx_source_signup`, `idx_source_hash`, `idx_target_signup`, `idx_match_status` |
 
 ### Volunteers, Routes, OSM Events & Logs
@@ -77,7 +77,8 @@ erDiagram
 | **`wp_ems_route_submissions`** | `id` | `team_post_id`, `version`, `file_type`, `wp_media_id`, `submitted_by`, `submitted_at`, `feedback`, `status` | `idx_team_post_id` |
 | **`wp_ems_osm_events`** | `id` | `event_id`, `section_id`, `name`, `start_date`, `end_date`, `location`, `yes_members`, `yes_leaders`, `no`, `synced_at` | `UNIQUE idx_event_section`, `idx_section_id` |
 | **`wp_ems_osm_event_attendance`** | `id` | `event_id`, `scout_id`, `status`, `synced_at` | `UNIQUE idx_event_scout`, `idx_event_id`, `idx_scout_id` |
-| **`wp_ems_notification_logs`** | `id` | `template_slug`, `trigger_type`, `recipient_email`, `cc_emails`, `subject`, `target_scout_id`, `target_signup_id`, `target_signup_type`, `target_team_id`, `target_expedition_id`, `dedupe_key`, `status`, `error_message`, `metadata`, `triggered_by`, `sent_at` | `idx_sent_at`, `idx_dedupe_key`, `idx_target_scout`, `idx_template` |
+| **`wp_ems_notification_logs`** | `id` | `template_slug`, `trigger_type`, `batch_id`, `dispatch_mode`, `recipient_to`, `recipient_cc`, `recipient_bcc`, `recipient_email`, `cc_emails`, `subject`, `target_scout_id`, `target_signup_id`, `target_signup_type`, `target_team_id`, `target_expedition_id`, `dedupe_key`, `status`, `error_message`, `metadata`, `triggered_by`, `sent_at` | `idx_sent_at`, `idx_dedupe_key`, `idx_batch_id`, `idx_target_scout`, `idx_template` |
+| **`wp_ems_email_templates`** | `id` | `slug`, `label`, `category`, `description`, `subject`, `reply_to`, `body`, `addressing_policy`, `is_system`, `created_at`, `updated_at` | `UNIQUE idx_slug` |
 | **`wp_ems_audit_logs`** | `id` | `user_id`, `action`, `target_scout_id`, `ip_address`, `user_agent`, `timestamp` | `idx_user_id`, `idx_target_scout_id` |
 
 ### Retired Tables & Legacy Migrations

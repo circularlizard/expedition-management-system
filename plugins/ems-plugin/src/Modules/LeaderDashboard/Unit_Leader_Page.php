@@ -621,10 +621,18 @@ class Unit_Leader_Page {
 							</td>
 							<td>
 								<?php if ( $wp_user instanceof \WP_User ) : ?>
+									<?php $has_leader_role = in_array( 'ems_leader', (array) $wp_user->roles, true ); ?>
 									<div>
 										<strong><?php echo esc_html( $wp_user->display_name ?: $wp_user->user_login ); ?></strong>
 										<span style="color: #646970; font-size: 11px;">(ID: <?php echo (int) $wp_user->ID; ?>)</span>
 									</div>
+									<?php if ( ! $has_leader_role ) : ?>
+										<div style="margin-top: 4px;">
+											<span class="ems-status-badge ems-status-badge--failed" title="<?php esc_attr_e( 'This WordPress user does not currently have the EMS Leader role.', 'ems-plugin' ); ?>">
+												&#9888; <?php esc_html_e( 'Missing EMS Leader Role', 'ems-plugin' ); ?>
+											</span>
+										</div>
+									<?php endif; ?>
 									<?php if ( function_exists( 'get_edit_user_link' ) ) : ?>
 										<div style="font-size: 11px; margin-top: 2px;">
 											<a href="<?php echo esc_url( (string) get_edit_user_link( (int) $wp_user->ID ) ); ?>" target="_blank" rel="noopener noreferrer">
@@ -692,11 +700,16 @@ class Unit_Leader_Page {
 		<div id="ems-leader-invite-root"></div>
 		<?php
 		if ( function_exists( 'wp_enqueue_script' ) && defined( 'EMS_PLUGIN_URL' ) ) {
+			$invite_js_path = defined( 'EMS_PLUGIN_FILE' ) ? plugin_dir_path( EMS_PLUGIN_FILE ) . 'assets/js/leader-invite.js' : '';
+			$invite_js_ver  = ( $invite_js_path !== '' && file_exists( $invite_js_path ) )
+				? (string) filemtime( $invite_js_path )
+				: ( defined( 'EMS_VERSION' ) ? EMS_VERSION : '1.0.0' );
+
 			wp_enqueue_script(
 				'ems-leader-invite',
 				EMS_PLUGIN_URL . 'assets/js/leader-invite.js',
 				array( 'wp-element' ),
-				defined( 'EMS_PLUGIN_VERSION' ) ? EMS_PLUGIN_VERSION : '1.0.0',
+				$invite_js_ver,
 				true
 			);
 			wp_localize_script(

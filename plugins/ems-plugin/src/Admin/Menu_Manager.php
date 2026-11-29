@@ -13,7 +13,6 @@ class Menu_Manager {
 	private Admin_Page $admin_page;
 	private Unit_Leader_Page $unit_leader_page;
 	private Settings_Page $settings_page;
-	private ?Training_Report_Page $report_page;
 
 	public function __construct(
 		Admin_Page $admin_page,
@@ -24,7 +23,6 @@ class Menu_Manager {
 		$this->admin_page       = $admin_page;
 		$this->unit_leader_page = $unit_leader_page;
 		$this->settings_page    = $settings_page;
-		$this->report_page      = $report_page;
 	}
 
 	/**

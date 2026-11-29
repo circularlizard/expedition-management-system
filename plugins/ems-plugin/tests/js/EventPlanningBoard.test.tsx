@@ -133,7 +133,7 @@ describe('EventPlanningBoard - Cohort & Stage Matrix Planning', () => {
 
     global.fetch = vi.fn().mockImplementation((url) => {
       const urlStr = String(url);
-      if (urlStr.includes('/cohorts')) {
+      if (urlStr.includes('/cohorts') || urlStr.includes('/teams-builder')) {
         return Promise.resolve({
           ok: true,
           json: async () => []

@@ -1,6 +1,6 @@
 # Outbound Communications, Template Addressing Policies, Cohort Broadcasts & Signed Offer Action Links
 
-**Document Status:** Target Design Specification  
+**Document Status:** Completed & Archived (implemented in `ems-plugin` v1.0.55–v1.0.56)  
 **Companion Baseline:** `01_TARGET_DOMAIN_AND_IA.md` & `02_TARGET_DATA_MODEL_AND_CONTRACTS.md`  
 **Scope:** Template-level CC/BCC addressing rules (`addressing_policy`), unified recipient resolution (`TemplateRecipientResolver`), zero-exposure individual dispatch, batched cohort/team broadcassts in `Emails & Notifications` (`ems-emails`), unification with `<TeamEmailDispatchModal />`, role-separated Place Offers (Parents, Networkers, shared-email deduplication), signed email action links (`OfferActionTokenService`), and the branded confirmation screen (`[ems-offer-confirm]`).
 

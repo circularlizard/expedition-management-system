@@ -134,7 +134,7 @@ class SignupAnomalyService {
 
 				$byKey[ $key ] = $flags;
 				foreach ( $flags as $flag ) {
-					if ( isset( $counts[ $flag ] ) ) {
+					if ( array_key_exists( $flag, $counts ) ) {
 						$counts[ $flag ]++;
 					}
 				}

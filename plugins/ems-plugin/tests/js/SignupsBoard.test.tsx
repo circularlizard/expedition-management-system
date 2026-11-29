@@ -1830,15 +1830,18 @@ describe('SignupsBoard', () => {
             'https://example.com/wp-admin/admin.php?page=fluent-mail#/logs'
         );
 
-        // Unit Leader modal
+        // Unit Leader modal (uses two-step TeamEmailDispatchModal)
         fireEvent.click(screen.getByRole('button', { name: /Email Unit Leader/i }));
         await waitFor(() => expect(screen.getByText(/Email Unit Leader — Kelso ESU/i)).toBeInTheDocument());
-        fireEvent.click(screen.getByRole('button', { name: /Send Email/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Next: Review & Send/i }));
+        fireEvent.click(screen.getByRole('checkbox', { name: /I confirm I have reviewed the recipients/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Dispatch Emails/i }));
         await waitFor(() => expect(screen.getByText(/Chaser email sent to leader@kelso.scouts.org.uk/i)).toBeInTheDocument());
 
         // Individual modal
         fireEvent.click(screen.getByRole('button', { name: /Email Individual/i }));
         await waitFor(() => expect(screen.getByText(/Email Individual \/ Parent — Zoe Adams/i)).toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: /Next: Review & Send/i }));
         expect(screen.getByDisplayValue('[SES] Custom Individual Chase for Zoe Adams')).toBeInTheDocument();
     });
 

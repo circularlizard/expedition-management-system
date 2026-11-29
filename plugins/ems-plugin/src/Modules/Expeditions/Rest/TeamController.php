@@ -24,7 +24,6 @@ class TeamController {
 
 	private Expedition_Repository $expeditions;
 	private Team_Repository $teams;
-	private Team_Member_Repository $team_members;
 	private ?SignupStatusTransitionService $transitions;
 	private ?WishlistPreferenceRepository $preference_repo;
 	private ?WishlistMatcherService $wishlist_matcher;
@@ -41,7 +40,6 @@ class TeamController {
 	) {
 		$this->expeditions      = $expeditions ?? new Expedition_Repository();
 		$this->teams            = $teams ?? new Team_Repository();
-		$this->team_members     = $team_members ?? new Team_Member_Repository();
 		$this->transitions      = $transitions;
 		$this->preference_repo  = $preference_repo;
 		$this->wishlist_matcher = $wishlist_matcher;
@@ -963,8 +961,7 @@ class TeamController {
 			return $json;
 		}
 		if ( method_exists( $request, 'get_params' ) ) {
-			$params = $request->get_params();
-			return is_array( $params ) ? $params : array();
+			return $request->get_params();
 		}
 		return array();
 	}

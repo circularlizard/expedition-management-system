@@ -29,7 +29,7 @@ The **Expedition Management System (EMS)** is a WordPress-based operational plat
 
 The project is organized as an npm workspaces monorepo (`seee-expedition-monorepo`):
 
-- **`plugins/ems-plugin/`** — The unified WordPress plugin (`EMS`, v1.0.49, PHP `>=8.2`, requires `oauth-login` plugin).
+- **`plugins/ems-plugin/`** — The unified WordPress plugin (`EMS`, v1.0.56, PHP `>=8.2`, requires `oauth-login` plugin).
   - PSR-4 namespaces: `EMS\` (`src/`) and `EMSRoute\` (`src/Modules/RouteEngine/`).
   - PHP dependencies: `dompdf/dompdf` for Route Card PDF generation.
   - Frontend stack: React 18, TypeScript, Vite, Vitest, Leaflet, `proj4` / `proj4leaflet`, and FontAwesome.
@@ -47,7 +47,7 @@ The project is organized as an npm workspaces monorepo (`seee-expedition-monorep
 | `VolunteersModule` | `volunteers` | `false` | Volunteer registry, availability, and event staffing console. |
 | `LeaderDashboardModule` | `leader_dashboard` | `false` | Unit/leader management and front-end leader dashboard endpoints. |
 | `PortalModule` | `portal` | `false` | Explorer/parent front-end portal and offer response handling. |
-| `NotificationsModule` | `notifications` | `false` | Email template registry, test dispatch, and log rotation hook. |
+| `NotificationsModule` | `notifications` | `false` | Email template registry, addressing policies, `TemplateRecipientResolver`, `BroadcastDispatchQueue`, `NotificationDispatcher`, `OfferActionTokenService`, `[ems-offer-confirm]`, `DeadlineReminderCron`, and `Log_Rotator`. Implements `BackupContributorInterface`. |
 | `RouteEngineModule` | `route_engine` | `false` | Route Card Studio, GPX/DEM elevation analysis, PDF export, and `EmsRouteBridgeAdapter`. |
 
 `Module_Registry::boot_all()` checks `Feature_Flags::is_enabled($slug, $isAlwaysOn)` for each module, then invokes `register()` and `boot()` inside isolated `try/catch (\Throwable)` blocks. Any module failure is recorded in `$degraded_modules` and logged via `Audit_Logger` (`module_boot_failed:<slug>`) without crashing the rest of the plugin.
@@ -66,6 +66,7 @@ The project is organized as an npm workspaces monorepo (`seee-expedition-monorep
 | :--- | :--- | :--- |
 | `ems.signup.form_submitted` | `FluentFormsAdapter::handleSubmission()` | `NotificationsModule::on_signup_form_submitted()` (hooked for post-submission notification flows). |
 | `ems.expedition.offers_dispatched` | `ExpeditionOfferDispatcher` | Signals completion of batch expedition place offer dispatches. |
+| `ems.offer.responded` | `Public_Offer_Token_Controller` | Signals a parent/networker response (`accepted`, `queried`, `declined`) via signed email action link. |
 | `ems.signup.processed` | `SignupStatusTransitionService` | Dispatched on signup status/kanban transitions. |
 | `ems.signup.status_changed` | `SignupStatusTransitionService` | Dispatched alongside `ems.signup.processed` with old/new stage metadata. |
 | `ems.signups.chaser_sent` | `Signup_Chaser_Controller` | Signals that a missing-data or unpaid chaser email was sent. |
@@ -135,7 +136,9 @@ Templates are managed in `Email_Template_Registry` (with TinyMCE editing and tes
 | `osm_share_request` | Manual / Admin | Unit Leaders | Requests OSM section sharing permissions for EMS sync. |
 | `unpaired_chase` | Manual / Chaser | Parents / Explorers | Chases sign-ups not yet matched to an OSM `scout_id`. |
 | `fluent_otp` | Real-time AJAX | Form Applicants | One-time verification code during Fluent Forms sign-up. |
-| `expedition_place_offer` | Batch Dispatch | Explorers & Parents | Dispatched from Team Readiness / Modal with `notification_status` tracking. |
+| `expedition_place_offer_parent` / `expedition_place_offer_explorer` | Batch Dispatch | Parents/Networkers & Explorers | Role-separated Place Offers via `TemplateRecipientResolver` (signed action links for Parents/Networkers only; info-only for under-18 Explorers). |
+| `offer_response_receipt` / `offer_queried_admin` | Offer Response | Family / Shared Mailbox | Confirms `Accept / Query / Decline` responses and notifies `ems_offer_query_email` on queries. |
+| `general_cohort_update` / `team_update` | Manual Broadcast | Cohort / Team Families | Zero-exposure batched broadcasts via `BroadcastDispatchQueue` (`single_digest` leader/mailbox copy). |
 | `place_offer_reminder` | `DeadlineReminderCron` / Batch | Explorers & Parents | Automated `3d` / `0d` reminders or manual compliance reminders. |
 | `missing_form7` / `missing_edofe` | Chaser Controller | Parents / Explorers | Targeted chasers for missing Expedition Sign-up (Form 7) or eDofE registration. |
 
@@ -145,7 +148,7 @@ Templates are managed in `Email_Template_Registry` (with TinyMCE editing and tes
 
 ### Backup & Portability
 
-- **`Backup_Manager`:** Exports and imports `ems_*` options, core `DEFAULT_TABLES`, `DEFAULT_CPTS` (`expedition`, `team`), and module-contributed tables/CPTs/options via `BackupContributorInterface` (e.g., `ExpeditionsModule` contributes `ems_cohorts`, `ems_cohort_members`, `ems_teammate_preferences`). Accessible via REST (`/ems/v1/backups/export`, `/ems/v1/backups/import`, `/ems/v1/system/parity-manifest`) and WP-CLI (`wp ems backup export|import|parity`).
+- **`Backup_Manager`:** Exports and imports `ems_*` options, core `DEFAULT_TABLES`, `DEFAULT_CPTS` (`expedition`, `team`), and module-contributed tables/CPTs/options via `BackupContributorInterface` (`ExpeditionsModule` contributes `ems_cohorts`, `ems_cohort_members`, `ems_teammate_preferences`; `NotificationsModule` contributes `ems_notification_logs`; `RouteEngineModule` contributes `dofe_route_cards`). Accessible via REST (`/ems/v1/backups/export`, `/ems/v1/backups/import`, `/ems/v1/system/parity-manifest`) and WP-CLI (`wp ems backup export|import|parity`).
 - **`Portability_Engine`:** Provides whitelisted JSON export/import (`export_data`, `import_data`, `export_units`, `import_units`) for configuration and unit records, stripping deprecated `patrol_id` fields from legacy unit exports during import.
 
 ### Local Verification & Deployment

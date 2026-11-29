@@ -413,6 +413,7 @@ class Unit_Leader_PageTest extends EMSTestCase {
 		$mock_user->ID = 99;
 		$mock_user->display_name = 'Jane Leader';
 		$mock_user->user_login = 'jleader';
+		$mock_user->roles = [ 'ems_leader' ];
 
 		$leaders_data = [
 			'jane@example.com' => [
@@ -450,6 +451,55 @@ class Unit_Leader_PageTest extends EMSTestCase {
 		$this->assertStringContainsString( 'Kelso ESU', (string) $output );
 		$this->assertStringContainsString( 'Logged In', (string) $output );
 		$this->assertStringContainsString( 'Resend Invite', (string) $output );
+		$this->assertStringNotContainsString( 'Missing EMS Leader Role', (string) $output );
+	}
+
+	public function test_render_leaders_tab_flags_user_without_ems_leader_role(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'wp_nonce_field' )->justReturn( '' );
+		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'http://example.com/wp-admin/' . $path );
+		Functions\when( 'get_edit_user_link' )->alias( fn( $id ) => "http://example.com/wp-admin/user-edit.php?user_id={$id}" );
+
+		$_GET['tab'] = 'leaders';
+
+		$mock_user = Mockery::mock( \WP_User::class );
+		$mock_user->ID = 100;
+		$mock_user->display_name = 'Bob Parent';
+		$mock_user->user_login = 'bparent';
+		$mock_user->roles = [ 'ems_parent' ];
+
+		$leaders_data = [
+			'bob@example.com' => [
+				'email'         => 'bob@example.com',
+				'units'         => [
+					[ 'id' => 2, 'unit_id' => 102, 'name' => 'Peebles ESU', 'short_code' => 'PEEBLES', 'district' => 'Borders' ],
+				],
+				'unit_names'    => [ 'Peebles ESU' ],
+				'districts'     => [ 'Borders' ],
+				'access_status' => [
+					'invited'       => false,
+					'invited_at'    => '',
+					'logged_in'     => false,
+					'last_login_at' => '',
+					'user_id'       => 100,
+				],
+				'user'          => $mock_user,
+			],
+		];
+
+		$repo = Mockery::mock( Unit_Repository::class );
+		$repo->shouldReceive( 'list_leaders_with_units' )->once()->andReturn( $leaders_data );
+
+		$page = Mockery::mock( Unit_Leader_Page::class . '[get_unit_repository]' );
+		$page->shouldAllowMockingProtectedMethods();
+		$page->shouldReceive( 'get_unit_repository' )->andReturn( $repo );
+
+		ob_start();
+		$page->render();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Bob Parent', (string) $output );
+		$this->assertStringContainsString( 'Missing EMS Leader Role', (string) $output );
 	}
 
 	public function test_render_leaders_tab_empty_state_when_no_leaders_configured(): void {

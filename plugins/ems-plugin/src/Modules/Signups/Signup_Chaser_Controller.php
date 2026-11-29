@@ -110,7 +110,7 @@ class Signup_Chaser_Controller {
 
 		$history = array();
 		global $wpdb;
-		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_results' ) && method_exists( $wpdb, 'prepare' ) ) {
+		if ( $wpdb instanceof \wpdb ) {
 			$logs_table = $wpdb->prefix . 'ems_notification_logs';
 			if ( $scout_id > 0 ) {
 				$rows = $wpdb->get_results(
@@ -168,7 +168,7 @@ class Signup_Chaser_Controller {
 
 		// Prefer ems_notification_logs when available.
 		global $wpdb;
-		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_results' ) && method_exists( $wpdb, 'prepare' ) ) {
+		if ( $wpdb instanceof \wpdb ) {
 			$logs_table = $wpdb->prefix . 'ems_notification_logs';
 			$rows       = $wpdb->get_results(
 				$wpdb->prepare(
@@ -284,7 +284,7 @@ class Signup_Chaser_Controller {
 					array_filter(
 						$buckets,
 						static function ( array $b ) use ( $allowed_keys, $allowed_scouts ): bool {
-							$b_scout = (int) ( $b['scout_id'] ?? 0 );
+							$b_scout = (int) $b['scout_id'];
 							if ( $b_scout > 0 && isset( $allowed_scouts[ $b_scout ] ) ) {
 								return true;
 							}
@@ -698,7 +698,7 @@ class Signup_Chaser_Controller {
 			}
 			if ( $scout_id > 0 ) {
 				global $wpdb;
-				if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_row' ) ) {
+				if ( $wpdb instanceof \wpdb ) {
 					$osm_row = $wpdb->get_row(
 						$wpdb->prepare(
 							"SELECT email1, email2, p1_email1, p1_email2, p2_email1, p2_email2 FROM {$wpdb->prefix}ems_osm_explorers WHERE scout_id = %d LIMIT 1",

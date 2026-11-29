@@ -1,6 +1,6 @@
-# Archived Completed Implementation Slices (1A, 1B, 2 & Pre-Slice 3)
+# Archived Completed Implementation Slices (1A, 1B, 2, Pre-Slice 3, 3, 4, 7 & Feature Tracks)
 
-This document archives the detailed task checklists for completed slices moved out of [03_IMPLEMENTATION_PLAN.md](../03_IMPLEMENTATION_PLAN.md).
+This document archives the detailed task checklists and references for completed slices moved out of [03_IMPLEMENTATION_PLAN.md](../03_IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -64,3 +64,40 @@ This document archives the detailed task checklists for completed slices moved o
    - Converted the portal child/profile selector from a dropdown to highlighted buttons (`ems-portal-switcher__btn`).
    - Made portal status/error notices dismissable.
    - Added configurable `Place Offer Query Email` (`ems_offer_query_email`) in `Settings_Page.php` and enforced a 1000-character limit + live counter on query messages.
+
+
+---
+
+## Slice 3 — Final CSS Split & Daily Deadline Crons (Completed)
+1. **[DONE]** **Modular CSS Split:** Split monolithic `ems-admin.css` and `ems-route-card.css` into `resources/css/tokens.css`, `resources/css/admin/{base,expeditions,signups,components}.css`, and `resources/css/route-card/{studio,table}.css` imported via Vite entrypoints.
+2. **[DONE]** **Daily Deadline Crons:** Implemented `DeadlineReminderCron` (`ems_daily_deadline_check`) for deduplicated 3-day and due-date reminders logged to `ems_notification_logs`, plus the `place_offer_reminder` template in `Email_Template_Registry`.
+
+---
+
+## Slice 4 — Retire OSM Patrols & Standardise on Sign-up Unit Mapping (Completed — `55ef474`)
+1. **[DONE]** **Hide Patrol UI & Redirects:** Removed `patrols` / `osm_patrols` tabs from `Admin_Page.php` (`ems-units-sync`), removed the OSM Patrols column from `Unit_Leader_Page.php`, and redirected legacy `?tab=patrols` / `?tab=osm_patrols` URLs in `Menu_Manager.php` to `ems-units-sync&tab=units`.
+2. **[DONE]** **Sync & Repository Cleanup:** Removed patrol syncing from `OSM_Reference_Sync` and patrol methods from `Unit_Repository`.
+3. **[DONE]** **Direct Unit Lookups & Fallbacks:** Updated `Expedition_Admin_Controller.php` (`leader_email` lookup) and `Admin_View_Controller.php` (`unit_name` resolution) to resolve `ems_units` directly via `unit_id` / `short_code`, replaced `patrol` fallbacks in `AdminPreviewBar.tsx` and `portal/index.tsx`, and retired `ems_unit_patrols` from `Backup_Manager` / `Portability_Engine` / `Table_Installer` (keeping legacy import tolerance).
+
+---
+
+## Slice 7 — Retire OSM Flexi-Records & Column Mapper (Completed — `51d798d`)
+1. **[DONE]** **Remove Column Mapper UI & Build Entry:** Removed the `mapper` tab from `Admin_Page.php`, redirected `ems-column-mapper` / `?tab=mapper` to `ems-units-sync&tab=units`, deleted `resources/js/admin/column-mapper/` and its Vite entrypoint, and removed `ColumnMapper.test.tsx` / `ImportReview.test.tsx`.
+2. **[DONE]** **Remove Flexi-Record Import & Mapping Backend:** Deleted `Flexi_Mapper_Controller.php`, `Flexi_Structure_Parser.php`, `Flexi_Column_Map.php`, `Flexi_Record_Importer.php`, their PHPUnit tests, and `Plugin.php` wiring; removed `ems_flexirecord_column_map` from `Portability_Engine.php`.
+3. **[DONE]** **Strip Flexi-Record Pushback:** Removed flexi-record preview/commit logic from `Pushback_Sync_Manager.php`, `Sync_Preview_Controller.php`, and `PushbackDashboard.tsx` (retaining OSM Event attendance pushback), removed unused flexi-record methods from `Driver_Interface.php`, `Live_Driver.php`, `Mock_Driver.php`, and `OSM_API_Client.php`, and dropped `section:flexirecord:write` from `OSM_Sync_Auth_Handler.php` and `Settings_Page.php`.
+
+---
+
+## Automated Team Solver & Wishlist Matcher (Completed — `04_AUTOMATED_TEAM_SOLVER_DESIGN.md`)
+*(Full design specification archived in [04_AUTOMATED_TEAM_SOLVER_DESIGN.md](04_AUTOMATED_TEAM_SOLVER_DESIGN.md).)*
+1. **[DONE]** **Schema & Backup:** Added `ems_teammate_preferences` (with `wishlist_hash`) in `Table_Installer.php` and registered it via `ExpeditionsModule` (`BackupContributorInterface`).
+2. **[DONE]** **Matcher & PHP Solver:** Implemented `WishlistPreferenceRepository`, `WishlistMatcherService` (hash drift check, unit disambiguation, cross-bucket & negation flags), and `TeamSolverService` (partitioned greedy + Simulated Annealing solver writing strictly `draft` teams named `<practice_code>-<n>`).
+3. **[DONE]** **Two-Step Modal & REST API:** Implemented `AutoProposeTeamsModal.tsx` (scope switcher, gender persistence, collapsible unit groups, auto-save, target expedition filtering) and REST endpoints in `TeamController.php` with PHPUnit and Vitest coverage.
+
+---
+
+## Outbound Communications, Addressing Policies, Broadcasts & Signed Offer Links (Completed — `05_EMAIL_BROADCAST_AND_ADDRESSING_DESIGN.md`)
+*(Full design specification archived in [05_EMAIL_BROADCAST_AND_ADDRESSING_DESIGN.md](05_EMAIL_BROADCAST_AND_ADDRESSING_DESIGN.md).)*
+1. **[DONE]** **Schema & Services:** Added `addressing_policy` to `ems_email_templates`, batch/queue columns to `ems_notification_logs`, and `responded_via` / `responded_actor_role` to `ems_team_members`. Implemented `TemplateRecipientResolver`, `BroadcastDispatchQueue`, `OfferActionTokenService`, and `NotificationDispatcher`.
+2. **[DONE]** **Zero-Exposure Broadcasts & Place Offers:** Added `Broadcast_Controller`, `Public_Offer_Token_Controller`, role-separated Place Offer dispatch (`expedition_place_offer_parent` / `expedition_place_offer_explorer`), `ems.offer.responded` event, and encapsulated `NotificationsModule` (`337c9cf`).
+3. **[DONE]** **Admin UI & Branded Confirmation Shortcode:** Added `AddressingPolicyCard.tsx`, `BroadcastComposer.tsx`, `DispatchArchiveTab.tsx`, `CronRulesTab.tsx` to `ems-emails`, unified `TeamEmailDispatchModal.tsx`, built `[ems-offer-confirm]` (`OfferConfirmApp.tsx`), and enforced under-18 read-only offer parity in `[ems-portal]`.

@@ -23,8 +23,6 @@ use EMS\Modules\Expeditions\Repositories\CohortRepository;
  */
 class TeamReadinessService {
 	private ?object $wpdb;
-	private CohortRepository $cohorts;
-	private CohortMemberRepository $cohort_members;
 	private Expedition_Repository $expeditions;
 	private Route_Submission_Repository $route_submissions;
 	private TrainingComplianceInterface $training_compliance;
@@ -41,8 +39,6 @@ class TeamReadinessService {
 		?TrainingComplianceInterface $training_compliance = null
 	) {
 		$this->wpdb                = $wpdb;
-		$this->cohorts             = $cohorts ?: new CohortRepository( $wpdb );
-		$this->cohort_members      = $cohort_members ?: new CohortMemberRepository( $wpdb );
 		$this->expeditions         = $expeditions ?: new Expedition_Repository();
 		$this->route_submissions   = $route_submissions ?: new Route_Submission_Repository( $wpdb );
 		$this->training_compliance = $training_compliance ?: new TutorLmsAdapter();
@@ -450,22 +446,6 @@ class TeamReadinessService {
 
 		$rows = $wpdb->get_results( $sql, ARRAY_A );
 		return is_array( $rows ) ? $rows : array();
-	}
-
-	/**
-	 * @return array<int, array<string, mixed>>
-	 */
-	private function getActiveCohortMembers( int $cohort_id ): array {
-		$all = $this->cohort_members->listByCohort( $cohort_id );
-		return array_values(
-			array_filter(
-				$all,
-				static function ( array $member ): bool {
-					$status = strtolower( (string) ( $member['member_status'] ?? 'active' ) );
-					return ! in_array( $status, array( 'removed', 'inactive', 'declined' ), true );
-				}
-			)
-		);
 	}
 
 	private function isTutorAvailable(): bool {
