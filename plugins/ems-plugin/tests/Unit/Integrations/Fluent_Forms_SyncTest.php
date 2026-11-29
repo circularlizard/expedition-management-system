@@ -36,6 +36,13 @@ class Fluent_Forms_SyncTest extends EMSTestCase {
 
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'is_user_logged_in' )->justReturn( false );
+        Functions\when( 'current_user_can' )->justReturn( false );
+        Functions\when( 'get_user_meta' )->alias( function( $uid, $key, $single = false ) {
+            if ( $uid === 1 && $key === 'ems_children' ) {
+                return [ [ 'scout_id' => 30001, 'first_name' => 'Mary', 'last_name' => 'Smith' ] ];
+            }
+            return [];
+        } );
         Functions\when( 'sanitize_key' )->alias( fn( $k ) => $k );
         Functions\when( 'get_option' )->alias( function( $key, $default = null ) {
             if ( $key === 'ems_fluent_participant_form_id' ) return 6;
@@ -1027,6 +1034,128 @@ class Fluent_Forms_SyncTest extends EMSTestCase {
 
 		$this->assertNotNull( $captured );
 		$this->assertSame( 30001, $captured['scout_id'] );
+	}
+
+	public function test_validate_submission_rejects_unauthenticated_forged_signup_scoutid_via_3_arg_hook(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 0 );
+
+		$sync   = new Fluent_Forms_Sync( $this->signup_repo, $this->wpdb );
+		$errors = $sync->validate_submission(
+			[],
+			[ 'signup_scoutid' => '30002' ],
+			(object) [ 'id' => 6 ]
+		);
+
+		$this->assertArrayHasKey( 'signup_child', $errors );
+	}
+
+	public function test_handle_submission_ignores_forged_signup_scoutid_for_other_child(): void {
+		$captured = null;
+		$this->signup_repo->shouldReceive( 'create_participant_signup' )
+			->once()
+			->with( Mockery::on( function( $data ) use ( &$captured ) {
+				$captured = $data;
+				return true;
+			} ) )
+			->andReturn( 123 );
+
+		$sync = new Fluent_Forms_Sync( $this->signup_repo, $this->wpdb );
+		$sync->handle_submission( 999, [
+			'signup_child'   => '30002', // Not owned by user 1 (owns 30001 only)
+			'signup_scoutid' => '30002', // Hidden field forgery attempt
+			'signup_level'   => 'Bronze',
+		], (object) [ 'id' => 6 ] );
+
+		$this->assertNotNull( $captured );
+		$this->assertSame( 0, $captured['scout_id'] );
+	}
+
+	public function test_handle_submission_prefers_unit_leader_email_over_spoofed_form_value(): void {
+		$this->wpdb->rows["SELECT name, short_code, unit_id, leader_email FROM wp_ems_units WHERE unit_id = 10 LIMIT 1"] = [
+			'unit_id'      => 10,
+			'short_code'   => 'BO-Kelso',
+			'name'         => 'Kelso ESU',
+			'leader_email' => 'real-leader@scouts.org.uk',
+		];
+
+		$captured = null;
+		$this->signup_repo->shouldReceive( 'create_participant_signup' )
+			->once()
+			->with( Mockery::on( function( $data ) use ( &$captured ) {
+				$captured = $data;
+				return true;
+			} ) )
+			->andReturn( 123 );
+
+		$sync = new Fluent_Forms_Sync( $this->signup_repo, $this->wpdb );
+		$sync->handle_submission( 999, [
+			'signup_child'        => '30001',
+			'signup_unitid'       => '10',
+			'signup_leader_email' => 'attacker@evil.example',
+			'signup_level'        => 'Bronze',
+		], (object) [ 'id' => 6 ] );
+
+		$this->assertNotNull( $captured );
+		$this->assertSame( 'real-leader@scouts.org.uk', $captured['leader_email'] );
+	}
+
+	public function test_validate_email_otp_does_not_bypass_logged_in_parent_when_email_differs(): void {
+		$user             = Mockery::mock( \WP_User::class );
+		$user->ID         = 1;
+		$user->user_email = 'real-parent@example.com';
+		$user->roles      = [ 'ems_parent' ];
+
+		Functions\when( 'is_user_logged_in' )->justReturn( true );
+		Functions\when( 'wp_get_current_user' )->justReturn( $user );
+
+		$sync   = new Fluent_Forms_Sync( $this->signup_repo, $this->wpdb );
+		$result = $sync->validate_email_otp(
+			'',
+			[ 'name' => 'signup_parent_email' ],
+			[ 'signup_parent_email' => 'spoofed-parent@example.com' ],
+			[],
+			(object) [ 'id' => 6 ]
+		);
+
+		$this->assertNotSame( '', $result );
+	}
+
+	public function test_validate_email_otp_enforces_attempt_lockout_on_repeated_invalid_codes(): void {
+		$email     = 'parent@example.com';
+		$field     = 'signup_parent_email';
+		$otp_key   = 'fluent_otp_' . md5( $email . '_' . $field );
+		$att_key   = 'fluent_otp_att_' . md5( $email . '_' . $field );
+		$deleted   = [];
+
+		Functions\when( 'get_transient' )->alias( static function ( string $key ) use ( $otp_key, $att_key ) {
+			if ( $key === $otp_key ) {
+				return hash( 'sha256', '123456' );
+			}
+			if ( $key === $att_key ) {
+				return 5;
+			}
+			return false;
+		} );
+		Functions\when( 'delete_transient' )->alias( static function ( string $key ) use ( &$deleted ): bool {
+			$deleted[] = $key;
+			return true;
+		} );
+
+		$sync   = new Fluent_Forms_Sync( $this->signup_repo, $this->wpdb );
+		$result = $sync->validate_email_otp(
+			'',
+			[ 'name' => $field ],
+			[
+				$field                   => $email,
+				'signup_parent_otp_code' => '123456',
+			],
+			[],
+			(object) [ 'id' => 6 ]
+		);
+
+		$this->assertStringContainsString( 'Too many incorrect attempts', (string) $result );
+		$this->assertContains( $otp_key, $deleted );
+		$this->assertContains( $att_key, $deleted );
 	}
 }
 

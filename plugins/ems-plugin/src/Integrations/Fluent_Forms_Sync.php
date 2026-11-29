@@ -24,8 +24,8 @@ class Fluent_Forms_Sync {
 		// Validation bypass for dynamically generated dropdown choices
 		add_filter( 'fluentform/validate_input_item_select', array( $this, 'bypass_dropdown_validation' ), 10, 2 );
 
-		// Form validation hook
-		add_filter( 'fluentform/validation_errors', array( $this, 'validate_submission' ), 10, 2 );
+		// Form validation hook (Fluent Forms passes $errors, $formData, $form, $fields)
+		add_filter( 'fluentform/validation_errors', array( $this, 'validate_submission' ), 10, 3 );
 
 		// Form submission callback
 		add_action( 'fluentform/submission_inserted', array( $this, 'handle_submission' ), 10, 3 );
@@ -178,7 +178,12 @@ class Fluent_Forms_Sync {
 	/**
 	 * Validate submission constraints
 	 */
-	public function validate_submission( array $errors, $form ): array {
+	public function validate_submission( array $errors, $formData, $form = null ): array {
+		if ( $form === null ) {
+			$form     = $formData;
+			$formData = $_POST;
+		}
+		$formData            = is_array( $formData ) ? $formData : array();
 		$form_id             = (int) ( is_array( $form ) ? ( $form['id'] ?? 0 ) : ( $form->id ?? 0 ) );
 		$participant_form_id = (int) get_option( 'ems_fluent_participant_form_id', 6 );
 		$expedition_form_id  = (int) get_option( 'ems_fluent_expedition_form_id', 7 );
@@ -208,18 +213,20 @@ class Fluent_Forms_Sync {
 		$scout_field = $config['scout_id_field'] ?? 'signup_child';
 		$level_field = $config['dofe_level_field'] ?? 'signup_level';
 
-		$submitted_child = isset( $_POST[ $scout_field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $scout_field ] ) ) : '';
-		$submitted_level = isset( $_POST[ $level_field ] ) ? strtolower( sanitize_text_field( wp_unslash( $_POST[ $level_field ] ) ) ) : '';
+		$submitted_child = isset( $formData[ $scout_field ] ) ? sanitize_text_field( wp_unslash( (string) $formData[ $scout_field ] ) ) : '';
+		$submitted_level = isset( $formData[ $level_field ] ) ? strtolower( sanitize_text_field( wp_unslash( (string) $formData[ $level_field ] ) ) ) : '';
+		$forged_scoutid  = isset( $formData['signup_scoutid'] ) ? (int) $formData['signup_scoutid'] : 0;
 
-		if ( ! empty( $submitted_child ) ) {
-			$scout_id = (int) $submitted_child;
-
+		$candidate_scout_id = ! empty( $submitted_child ) ? (int) $submitted_child : $forged_scoutid;
+		if ( $candidate_scout_id > 0 ) {
 			$user_id = get_current_user_id();
-			if ( $user_id !== 0 ) {
+			if ( $user_id === 0 ) {
+				$errors[ $scout_field ] = array( __( 'You do not have permission to register this child.', 'ems-plugin' ) );
+			} else {
 				$children_meta = $this->get_allowed_children_for_user( $user_id );
 				$allowed_ids   = array_map( 'intval', array_column( $children_meta, 'scout_id' ) );
 
-				if ( ! in_array( $scout_id, $allowed_ids, true ) ) {
+				if ( ! in_array( $candidate_scout_id, $allowed_ids, true ) ) {
 					$errors[ $scout_field ] = array( __( 'You do not have permission to register this child.', 'ems-plugin' ) );
 				}
 			}
@@ -303,15 +310,29 @@ class Fluent_Forms_Sync {
 		);
 	}
 
-	private function parse_name_and_scout_id( array $formData, array $config ): array {
+	private function parse_name_and_scout_id( array $formData, array $config, bool $skip_ownership_check = false ): array {
 		$submitted_child = $formData[ $config['scout_id_field'] ] ?? '';
 		$scout_id        = 0;
 		$first_name      = '';
 		$last_name       = '';
 
 		if ( ! empty( $submitted_child ) ) {
-			$scout_id = (int) $submitted_child;
-			if ( $scout_id > 0 ) {
+			$candidate_id = (int) $submitted_child;
+			$user_id      = get_current_user_id();
+			$authorized   = $skip_ownership_check;
+
+			if ( ! $authorized && $candidate_id > 0 && $user_id > 0 ) {
+				if ( function_exists( 'current_user_can' ) && current_user_can( 'manage_options' ) ) {
+					$authorized = true;
+				} else {
+					$children_meta = $this->get_allowed_children_for_user( $user_id );
+					$allowed_ids   = array_map( 'intval', array_column( $children_meta, 'scout_id' ) );
+					$authorized    = in_array( $candidate_id, $allowed_ids, true );
+				}
+			}
+
+			if ( $authorized ) {
+				$scout_id = $candidate_id;
 				$explorer = $this->wpdb->get_row(
 					$this->wpdb->prepare(
 						"SELECT first_name, last_name FROM {$this->wpdb->prefix}ems_osm_explorers WHERE scout_id = %d",
@@ -324,10 +345,6 @@ class Fluent_Forms_Sync {
 					$last_name  = $explorer['last_name'] ?? '';
 				}
 			}
-		}
-
-		if ( ! empty( $formData['signup_scoutid'] ) ) {
-			$scout_id = (int) $formData['signup_scoutid'];
 		}
 
 		$child_name_input = $formData[ $config['first_name_field'] ] ?? null;
@@ -346,8 +363,8 @@ class Fluent_Forms_Sync {
 		return array( $scout_id, $first_name, $last_name );
 	}
 
-	private function build_participant_submission_data( int $entryId, array $formData, array $config ): array {
-		list( $scout_id, $first_name, $last_name ) = $this->parse_name_and_scout_id( $formData, $config );
+	private function build_participant_submission_data( int $entryId, array $formData, array $config, bool $skip_ownership_check = false ): array {
+		list( $scout_id, $first_name, $last_name ) = $this->parse_name_and_scout_id( $formData, $config, $skip_ownership_check );
 
 		$explorer_email = sanitize_email( $formData[ $config['explorer_email_field'] ] ?? '' );
 		$parent_email   = sanitize_email( $formData[ $config['parent_email_field'] ] ?? '' );
@@ -396,7 +413,7 @@ class Fluent_Forms_Sync {
 		);
 
 		$leader_email = sanitize_email( $formData[ $config['leader_email_field'] ] ?? '' );
-		$insert_data['leader_email'] = ! empty( $leader_email ) ? $leader_email : $unit_details['leader_email'];
+		$insert_data['leader_email'] = ! empty( $unit_details['leader_email'] ) ? $unit_details['leader_email'] : $leader_email;
 
 		return $insert_data;
 	}
@@ -417,8 +434,8 @@ class Fluent_Forms_Sync {
 		}
 	}
 
-	private function build_expedition_submission_data( int $entryId, array $formData, array $config ): array {
-		list( $scout_id, $first_name, $last_name ) = $this->parse_name_and_scout_id( $formData, $config );
+	private function build_expedition_submission_data( int $entryId, array $formData, array $config, bool $skip_ownership_check = false ): array {
+		list( $scout_id, $first_name, $last_name ) = $this->parse_name_and_scout_id( $formData, $config, $skip_ownership_check );
 
 		$level = strtolower( sanitize_text_field( $formData[ $config['dofe_level_field'] ?? 'signup_level' ] ?? '' ) );
 
@@ -541,7 +558,7 @@ class Fluent_Forms_Sync {
 		);
 
 		$leader_email = sanitize_email( $formData[ $config['leader_email_field'] ] ?? '' );
-		$insert_data['leader_email'] = ! empty( $leader_email ) ? $leader_email : $unit_details['leader_email'];
+		$insert_data['leader_email'] = ! empty( $unit_details['leader_email'] ) ? $unit_details['leader_email'] : $leader_email;
 
 		return $insert_data;
 	}
@@ -695,7 +712,7 @@ class Fluent_Forms_Sync {
 				continue;
 			}
 
-			$parsed = $this->build_participant_submission_data( $submission_id, $form_data, $part_config );
+			$parsed = $this->build_participant_submission_data( $submission_id, $form_data, $part_config, true );
 			if ( ! empty( $row['scout_id'] ) ) {
 				$parsed['scout_id'] = (int) $row['scout_id'];
 			}
@@ -731,7 +748,7 @@ class Fluent_Forms_Sync {
 				continue;
 			}
 
-			$parsed = $this->build_expedition_submission_data( $submission_id, $form_data, $exp_config );
+			$parsed = $this->build_expedition_submission_data( $submission_id, $form_data, $exp_config, true );
 			if ( ! empty( $row['scout_id'] ) ) {
 				$parsed['scout_id'] = (int) $row['scout_id'];
 			}
@@ -1036,6 +1053,46 @@ class Fluent_Forms_Sync {
 		return array();
 	}
 
+	/**
+	 * Returns the allowlist of email field names permitted for OTP dispatch.
+	 *
+	 * @return string[]
+	 */
+	private function get_allowed_otp_field_names(): array {
+		$participant_cfg = get_option( 'ems_participant_form_mappings', array() );
+		$expedition_cfg  = get_option( 'ems_expedition_form_mappings', array() );
+
+		$fields = array(
+			'signup_parent_email',
+			'signup_explorer_email',
+			'signup_email',
+		);
+
+		foreach ( array( $participant_cfg, $expedition_cfg ) as $cfg ) {
+			if ( ! is_array( $cfg ) ) {
+				continue;
+			}
+			foreach ( array( 'parent_email_field', 'explorer_email_field' ) as $key ) {
+				if ( ! empty( $cfg[ $key ] ) && is_string( $cfg[ $key ] ) ) {
+					$fields[] = sanitize_key( $cfg[ $key ] );
+				}
+			}
+		}
+
+		return array_values( array_unique( array_filter( $fields ) ) );
+	}
+
+	private function current_user_email_matches( string $email ): bool {
+		if ( $email === '' || ! function_exists( 'wp_get_current_user' ) ) {
+			return false;
+		}
+		$user = wp_get_current_user();
+		if ( ! $user instanceof \WP_User || empty( $user->user_email ) ) {
+			return false;
+		}
+		return strcasecmp( trim( $email ), trim( (string) $user->user_email ) ) === 0;
+	}
+
 	public function handle_send_fluent_otp(): void {
 		check_ajax_referer( 'fluent_otp_nonce', 'security' );
 
@@ -1046,7 +1103,12 @@ class Fluent_Forms_Sync {
 			wp_send_json_error( array( 'message' => __( 'Please provide a valid email address.', 'ems-plugin' ) ) );
 		}
 
-		$rate_limit_key = 'fluent_otp_limit_' . md5( $email . '_' . $field_name );
+		if ( ! in_array( $field_name, $this->get_allowed_otp_field_names(), true ) ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid email field.', 'ems-plugin' ) ) );
+		}
+
+		// Rate-limit strictly by normalized email (independent of field_name) to prevent flooding.
+		$rate_limit_key = 'fluent_otp_limit_' . md5( strtolower( $email ) );
 		if ( get_transient( $rate_limit_key ) ) {
 			wp_send_json_error( array( 'message' => __( 'Please wait 60 seconds before requesting another code.', 'ems-plugin' ) ) );
 		}
@@ -1153,19 +1215,19 @@ class Fluent_Forms_Sync {
 			return $errorMessage;
 		}
 
-		if ( $current_field === $parent_email_field && $this->is_logged_in_parent_or_network() ) {
+		$email = isset( $formData[ $current_field ] ) ? sanitize_email( $formData[ $current_field ] ) : '';
+		if ( empty( $email ) ) {
 			return $errorMessage;
 		}
 
-		$email = isset( $formData[ $current_field ] ) ? sanitize_email( $formData[ $current_field ] ) : '';
-		if ( empty( $email ) ) {
+		if ( $current_field === $parent_email_field && $this->is_logged_in_parent_or_network() && $this->current_user_email_matches( $email ) ) {
 			return $errorMessage;
 		}
 
 		if ( $current_field === $explorer_email_field ) {
 			$parent_email = isset( $formData[ $parent_email_field ] ) ? sanitize_email( $formData[ $parent_email_field ] ) : '';
 			if ( $email === $parent_email ) {
-				if ( $this->is_logged_in_parent_or_network() ) {
+				if ( $this->is_logged_in_parent_or_network() && $this->current_user_email_matches( $parent_email ) ) {
 					return $errorMessage;
 				}
 				if ( $this->parent_email_verified ) {
@@ -1205,14 +1267,24 @@ class Fluent_Forms_Sync {
 		}
 
 		$transient_key = 'fluent_otp_' . md5( $email . '_' . $current_field );
+		$attempts_key  = 'fluent_otp_att_' . md5( $email . '_' . $current_field );
 		$stored_hash   = get_transient( $transient_key );
 
 		if ( ! $stored_hash ) {
 			return __( 'The verification code has expired or was not requested.', 'ems-plugin' );
 		}
 
+		$attempts = (int) get_transient( $attempts_key );
+		if ( $attempts >= 5 ) {
+			delete_transient( $transient_key );
+			delete_transient( $attempts_key );
+			return __( 'Too many incorrect attempts. Please request a new verification code.', 'ems-plugin' );
+		}
+
 		$expected_hash = hash( 'sha256', $user_otp );
 		if ( ! hash_equals( $stored_hash, $expected_hash ) && ! hash_equals( $stored_hash, 'VERIFIED_' . $expected_hash ) ) {
+			$ttl = defined( 'MINUTE_IN_SECONDS' ) ? 15 * MINUTE_IN_SECONDS : 900;
+			set_transient( $attempts_key, $attempts + 1, $ttl );
 			return __( 'The verification code is incorrect.', 'ems-plugin' );
 		}
 
