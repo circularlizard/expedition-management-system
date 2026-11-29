@@ -173,4 +173,71 @@ class Backup_ManagerTest extends EMSTestCase {
 		$this->assertSame( array(), $module->exportData() );
 		$this->assertTrue( $module->importData( array() ) );
 	}
+
+	public function test_import_backup_ignores_arbitrary_core_wordpress_options_and_secrets(): void {
+		$updated = array();
+		$deleted = array();
+		Functions\when( 'update_option' )->alias( function ( $key, $val ) use ( &$updated ) {
+			$updated[ $key ] = $val;
+			return true;
+		} );
+		Functions\when( 'delete_option' )->alias( function ( $key ) use ( &$deleted ) {
+			$deleted[] = $key;
+			return true;
+		} );
+
+		$manager = new Backup_Manager();
+		$result  = $manager->import_backup(
+			array(
+				'version' => '1.0.0',
+				'options' => array(
+					'ems_allowed_opt'       => 'ok',
+					'users_can_register'    => 1,
+					'default_role'          => 'administrator',
+					'active_plugins'        => null,
+					'ems_osm_client_secret' => 'tampered-secret',
+				),
+			)
+		);
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( 'ems_allowed_opt' => 'ok' ), $updated );
+		$this->assertSame( array(), $deleted );
+	}
+
+	public function test_import_backup_blocks_serialized_php_objects_in_cpt_meta(): void {
+		$added_meta = array();
+		Functions\when( 'wp_insert_post' )->justReturn( 501 );
+		Functions\when( 'is_serialized' )->alias( static fn( $v ) => is_string( $v ) && ( str_starts_with( $v, 'O:' ) || str_starts_with( $v, 'a:' ) ) );
+		Functions\when( 'add_post_meta' )->alias( static function ( $post_id, $key, $val ) use ( &$added_meta ) {
+			$added_meta[] = array( 'post_id' => $post_id, 'key' => $key, 'val' => $val );
+			return 1;
+		} );
+
+		$manager = new Backup_Manager();
+		$result  = $manager->import_backup(
+			array(
+				'version' => '1.0.0',
+				'cpts'    => array(
+					'expedition' => array(
+						array(
+							'post' => array( 'post_title' => 'Safe Expedition' ),
+							'meta' => array(
+								'malicious_obj' => array( 'O:8:"stdClass":1:{s:1:"a";s:1:"b";}' ),
+								'safe_array'    => array( 'a:1:{s:3:"foo";s:3:"bar";}' ),
+								'plain_str'     => array( 'hello' ),
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertTrue( $result );
+		$this->assertCount( 2, $added_meta );
+		$this->assertSame( 'safe_array', $added_meta[0]['key'] );
+		$this->assertSame( array( 'foo' => 'bar' ), $added_meta[0]['val'] );
+		$this->assertSame( 'plain_str', $added_meta[1]['key'] );
+		$this->assertSame( 'hello', $added_meta[1]['val'] );
+	}
 }

@@ -119,8 +119,13 @@ deploy_plugin() {
   mkdir -p "${DEST_DIR}/${slug}"
   rsync -a --delete \
     --exclude='.git*' \
+    --exclude='.env*' \
+    --exclude='.phpunit.result.cache' \
     --exclude='node_modules/' \
     --exclude='tests/' \
+    --exclude='tools/' \
+    --exclude='fluent/' \
+    --exclude='resources/' \
     --exclude='scratch/' \
     --exclude='mockdata/' \
     --exclude='docs/' \

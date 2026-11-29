@@ -206,10 +206,21 @@ class Backup_Manager {
 			$installer->install();
 		}
 
-		// 2. Restore Options
+		// 2. Restore Options (strictly limited to ems_* and contributor-registered options; never core WP options or secrets)
 		if ( ! empty( $data['options'] ) && is_array( $data['options'] ) ) {
+			$contributor_options = $this->get_contributor_option_names();
+			$blocked_secrets     = array(
+				'ems_osm_client_secret',
+				'ems_os_maps_api_key',
+				'ems_os_maps_api_secret',
+			);
 			foreach ( $data['options'] as $name => $value ) {
 				$opt_name = (string) $name;
+				$allowed  = ( str_starts_with( $opt_name, 'ems_' ) || in_array( $opt_name, $contributor_options, true ) )
+					&& ! in_array( $opt_name, $blocked_secrets, true );
+				if ( ! $allowed ) {
+					continue;
+				}
 				if ( $value === null ) {
 					delete_option( $opt_name );
 				} else {
@@ -259,7 +270,15 @@ class Backup_Manager {
 						foreach ( $item['meta'] as $meta_key => $meta_values ) {
 							if ( is_array( $meta_values ) ) {
 								foreach ( $meta_values as $val ) {
-									add_post_meta( (int) $new_id, (string) $meta_key, maybe_unserialize( $val ) );
+									$decoded_val = $val;
+									if ( is_string( $val ) && is_serialized( $val ) ) {
+										// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+										$decoded_val = @unserialize( $val, array( 'allowed_classes' => false ) );
+										if ( self::contains_incomplete_class( $decoded_val ) ) {
+											continue;
+										}
+									}
+									add_post_meta( (int) $new_id, (string) $meta_key, $decoded_val );
 								}
 							}
 						}
@@ -279,6 +298,23 @@ class Backup_Manager {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Recursively checks whether a deserialized value contains a PHP object (__PHP_Incomplete_Class).
+	 */
+	private static function contains_incomplete_class( mixed $value ): bool {
+		if ( $value instanceof \__PHP_Incomplete_Class ) {
+			return true;
+		}
+		if ( is_array( $value ) ) {
+			foreach ( $value as $item ) {
+				if ( self::contains_incomplete_class( $item ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

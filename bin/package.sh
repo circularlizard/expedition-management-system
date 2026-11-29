@@ -126,29 +126,28 @@ package_plugin() {
   echo "  --> Building production frontend assets..."
   npm run build --workspace="plugins/${folder}"
 
-  # 4. Stage clean copy in /tmp so working tree dev dependencies remain intact
+  # 4. Stage clean copy in /tmp using an explicit runtime allowlist (no tools/, fluent/, resources/, .env*, *.map, caches)
   rm -rf "${stage_dir}"
   mkdir -p "${stage_dir}"
   echo "  --> Staging clean files into ${stage_dir}..."
   rsync -a \
-    --exclude='.git*' \
-    --exclude='node_modules/' \
-    --exclude='tests/' \
-    --exclude='docs/' \
-    --exclude='scratch/' \
-    --exclude='user-guide/' \
-    --exclude='mockdata/' \
-    --exclude='phpunit.xml*' \
-    --exclude='phpstan*.neon' \
-    --exclude='tsconfig*.json' \
-    --exclude='vite.config.ts' \
-    --exclude='vitest.config.ts' \
+    --exclude='*.map' \
+    --exclude='.env*' \
+    --include='/ems-plugin.php' \
+    --include='/composer.json' \
+    --include='/composer.lock' \
+    --include='/src/' \
+    --include='/src/***' \
+    --include='/assets/' \
+    --include='/assets/***' \
+    --exclude='*' \
     "${plugin_dir}/" "${stage_dir}/"
 
-  # 5. Install production-only PHP autoloader inside staging folder
+  # 5. Install production-only PHP autoloader inside staging folder, then remove composer manifests
   if [ -f "${stage_dir}/composer.json" ]; then
     echo "  --> Installing production Composer dependencies..."
     composer install --working-dir="${stage_dir}" --no-dev --optimize-autoloader --no-interaction --quiet
+    rm -f "${stage_dir}/composer.json" "${stage_dir}/composer.lock"
   fi
 
   # 6. Create standard WordPress plugin zip with top-level <slug>/ folder

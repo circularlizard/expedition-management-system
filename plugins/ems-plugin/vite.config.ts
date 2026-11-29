@@ -21,6 +21,7 @@ export default defineConfig({
     build: {
         outDir: resolve( __dirname, 'assets/js' ),
         emptyOutDir: true,
+        sourcemap: false,
         chunkSizeWarningLimit: 1000,
         rollupOptions: {
             input: {
