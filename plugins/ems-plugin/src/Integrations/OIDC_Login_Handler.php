@@ -69,8 +69,10 @@ class OIDC_Login_Handler {
 
 		update_user_meta( $user->ID, 'ems_unit', $data['patrol'] ?? '' );
 
-		$access_type = 'local';
-		$section_ids = array();
+		$access_type      = 'local';
+		$section_ids      = array();
+		$children         = array();
+		$payload_verified = false;
 
 		$token = $data['access_token'] ?? '';
 		if ( empty( $token ) ) {
@@ -114,13 +116,17 @@ class OIDC_Login_Handler {
 				if ( ! empty( $children ) ) {
 					update_user_meta( $user->ID, 'ems_children', $children );
 				}
+
+				$payload_verified = true;
 			}
 			// Access token intentionally NOT stored — ADR 009.
 		} else {
 			update_user_meta( $user->ID, 'ems_access_type', 'local' );
 		}
 
-		$this->assign_user_role( $user, $access_type, $section_ids, ! empty( $children ) );
+		if ( $payload_verified ) {
+			$this->assign_user_role( $user, $access_type, $section_ids, ! empty( $children ) );
+		}
 		$this->maybe_link_explorer( $user );
 		update_user_meta( $user->ID, 'ems_last_login_at', current_time( 'mysql' ) );
 	}
@@ -129,6 +135,11 @@ class OIDC_Login_Handler {
 	 * Assigns the appropriate custom WordPress role to the user based on access type and section IDs.
 	 */
 	private function assign_user_role( \WP_User $user, string $access_type, array $section_ids, bool $has_children = false ): void {
+		// Never overwrite or downgrade WordPress administrators via OIDC login.
+		if ( in_array( 'administrator', (array) $user->roles, true ) ) {
+			return;
+		}
+
 		$had_leader_role = in_array( 'ems_leader', (array) $user->roles, true );
 		$target_role     = '';
 
@@ -138,7 +149,7 @@ class OIDC_Login_Handler {
 			$target_role = 'ems_network_member';
 		} elseif ( $access_type === 'parent' ) {
 			$target_role = 'ems_parent';
-		} elseif ( $access_type === 'leader' || $access_type === 'local' || ! empty( $section_ids ) ) {
+		} elseif ( $access_type === 'leader' || ! empty( $section_ids ) ) {
 			$target_role = 'ems_leader';
 		}
 

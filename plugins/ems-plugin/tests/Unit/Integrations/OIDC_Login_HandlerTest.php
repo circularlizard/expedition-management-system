@@ -285,7 +285,7 @@ class OIDC_Login_HandlerTest extends EMSTestCase {
         $this->assertNull( $integration->handle_osm_login( $this->user, [ 'access_token' => 'some-token' ] ) );
     }
 
-    public function test_handle_osm_login_assigns_ems_leader_role_for_local_payload(): void {
+    public function test_handle_osm_login_assigns_ems_leader_role_for_leader_payload(): void {
         Functions\stubs( [ 'update_user_meta' ] );
         $raw_payload = [
             'data' => [
@@ -298,12 +298,52 @@ class OIDC_Login_HandlerTest extends EMSTestCase {
         $this->api_client->shouldReceive( 'set_access_token' )->once();
         $this->api_client->shouldReceive( 'get_data_payload' )->once()->andReturn( $raw_payload );
 
-        $this->parser->shouldReceive( 'parse_access_type' )->once()->andReturn( 'local' );
+        $this->parser->shouldReceive( 'parse_access_type' )->once()->andReturn( 'leader' );
         $this->parser->shouldReceive( 'parse_scout_ids' )->once()->andReturn( [] );
         $this->parser->shouldReceive( 'parse_section_ids' )->once()->andReturn( [] );
         $this->parser->shouldReceive( 'parse_children' )->once()->andReturn( [] );
 
         $this->user->shouldReceive( 'set_role' )->once()->with( 'ems_leader' );
+
+        $integration = new OIDC_Login_Handler( $this->api_client, $this->parser );
+        $this->assertNull( $integration->handle_osm_login( $this->user, [ 'access_token' => 'some-token' ] ) );
+    }
+
+    public function test_handle_osm_login_does_not_escalate_to_ems_leader_when_token_or_payload_missing(): void {
+        Functions\stubs( [ 'update_user_meta' ] );
+
+        $this->api_client->shouldReceive( 'set_access_token' )->once();
+        $this->api_client->shouldReceive( 'get_data_payload' )->once()->andReturn( [] );
+
+        $this->user->shouldReceive( 'set_role' )->never();
+        $this->user->shouldReceive( 'add_role' )->never();
+
+        $integration = new OIDC_Login_Handler( $this->api_client, $this->parser );
+        $this->assertNull( $integration->handle_osm_login( $this->user, [ 'access_token' => 'some-token' ] ) );
+    }
+
+    public function test_handle_osm_login_never_overwrites_administrator_role(): void {
+        Functions\stubs( [ 'update_user_meta' ] );
+        $this->user->roles = [ 'administrator' ];
+
+        $raw_payload = [
+            'data' => [
+                'globals' => [
+                    'member_access' => [],
+                ],
+            ],
+        ];
+
+        $this->api_client->shouldReceive( 'set_access_token' )->once();
+        $this->api_client->shouldReceive( 'get_data_payload' )->once()->andReturn( $raw_payload );
+
+        $this->parser->shouldReceive( 'parse_access_type' )->once()->andReturn( 'parent' );
+        $this->parser->shouldReceive( 'parse_scout_ids' )->once()->andReturn( [] );
+        $this->parser->shouldReceive( 'parse_section_ids' )->once()->andReturn( [] );
+        $this->parser->shouldReceive( 'parse_children' )->once()->andReturn( [] );
+
+        $this->user->shouldReceive( 'set_role' )->never();
+        $this->user->shouldReceive( 'add_role' )->never();
 
         $integration = new OIDC_Login_Handler( $this->api_client, $this->parser );
         $this->assertNull( $integration->handle_osm_login( $this->user, [ 'access_token' => 'some-token' ] ) );
