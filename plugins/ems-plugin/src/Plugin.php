@@ -730,9 +730,28 @@ class Plugin {
 			$current_url = home_url( add_query_arg( array(), $GLOBALS['wp']->request ?? '' ) );
 
 			global $wpdb;
-			$units = ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_results' ) )
-				? ( new \EMS\Data\Unit_Repository( $wpdb ) )->list_active_units()
-				: array();
+			$units = array();
+			if ( $can_access && isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_results' ) ) {
+				$all_units    = ( new \EMS\Data\Unit_Repository( $wpdb ) )->list_active_units();
+				$is_admin     = current_user_can( 'manage_options' );
+				$leader_email = strtolower( trim( (string) ( $current_user->user_email ?? '' ) ) );
+				$section_ids  = array_map( 'intval', (array) ( get_user_meta( (int) $current_user->ID, 'ems_section_ids', true ) ?: array() ) );
+
+				foreach ( $all_units as $unit ) {
+					$unit_id         = (int) ( $unit['unit_id'] ?? 0 );
+					$unit_email      = strtolower( trim( (string) ( $unit['leader_email'] ?? '' ) ) );
+					$leader_matches  = ( $leader_email !== '' && $unit_email === $leader_email )
+						|| ( $unit_id > 0 && in_array( $unit_id, $section_ids, true ) );
+
+					if ( ! $is_admin && ! $leader_matches ) {
+						continue;
+					}
+
+					// Never expose adult leader emails in client-localized HTML payloads.
+					unset( $unit['leader_email'] );
+					$units[] = $unit;
+				}
+			}
 
 			wp_localize_script(
 				'ems-leader-dashboard',

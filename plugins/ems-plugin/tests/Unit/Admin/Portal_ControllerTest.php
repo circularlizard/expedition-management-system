@@ -449,6 +449,8 @@ class Portal_ControllerTest extends EMSTestCase {
             ],
         ] );
 
+        Functions\when( 'current_user_can' )->justReturn( true );
+
         $controller = new Portal_Controller( $this->explorer_repo, $this->tutor_client, $signup_repo );
         $request    = new \WP_REST_Request( 'GET', '/ems/v1/leader-dashboard/signups' );
         $response   = $controller->get_leader_dashboard_signups( $request );
@@ -682,5 +684,64 @@ class Portal_ControllerTest extends EMSTestCase {
         $this->assertFalse( $data['is_preview'] );
         $this->assertSame( 'Regular Explorer', $data['display_name'] );
         $this->assertSame( 99991, $data['profiles'][0]['scout_id'] );
+    }
+
+    public function test_leader_dashboard_signups_filters_out_of_unit_explorers_for_non_admin_leader(): void {
+        global $wpdb;
+        $wpdb         = \Mockery::mock( 'wpdb' );
+        $wpdb->prefix = 'wp_';
+        $wpdb->shouldReceive( 'prepare' )->andReturn( 'SQL' );
+        $wpdb->shouldReceive( 'get_col' )->once()->andReturn( [ 10 ] );
+
+        $leader = \Mockery::mock( 'WP_User' );
+        $leader->ID = 88;
+        $leader->user_email = 'leader-unit-a@example.org';
+
+        Functions\when( 'current_user_can' )->justReturn( false );
+        Functions\when( 'get_current_user_id' )->justReturn( 88 );
+        Functions\when( 'wp_get_current_user' )->justReturn( $leader );
+        Functions\when( 'get_user_meta' )->justReturn( [] );
+
+        $signup_repo = \Mockery::mock( \EMS\Data\Signup_Repository::class );
+        $signup_repo->shouldReceive( 'get_participant_signups' )->with( 'all' )->once()->andReturn( [
+            [
+                'id'                  => 1,
+                'scout_id'            => 1001,
+                'unit_id'             => 10,
+                'unit_name'           => 'Unit A',
+                'explorer_first_name' => 'Alice',
+                'explorer_last_name'  => 'InUnit',
+                'signup_status'       => 'submitted',
+            ],
+            [
+                'id'                  => 2,
+                'scout_id'            => 2002,
+                'unit_id'             => 20,
+                'unit_name'           => 'Unit B',
+                'explorer_first_name' => 'Bob',
+                'explorer_last_name'  => 'OutOfUnit',
+                'signup_status'       => 'submitted',
+            ],
+        ] );
+        $signup_repo->shouldReceive( 'get_expedition_signups' )->with( 'all' )->once()->andReturn( [
+            [
+                'id'                  => 3,
+                'scout_id'            => 2002,
+                'unit_id'             => 20,
+                'unit_name'           => 'Unit B',
+                'explorer_first_name' => 'Bob',
+                'explorer_last_name'  => 'OutOfUnit',
+                'signup_status'       => 'submitted',
+            ],
+        ] );
+
+        $controller = new Portal_Controller( $this->explorer_repo, $this->tutor_client, $signup_repo );
+        $response   = $controller->get_leader_dashboard_signups( new \WP_REST_Request( 'GET', '/ems/v1/leader-dashboard/signups' ) );
+
+        $this->assertSame( 200, $response->get_status() );
+        $rows = $response->get_data();
+        $this->assertCount( 1, $rows );
+        $this->assertSame( 1001, $rows[0]['scout_id'] );
+        $this->assertSame( 10, $rows[0]['unit_id'] );
     }
 }

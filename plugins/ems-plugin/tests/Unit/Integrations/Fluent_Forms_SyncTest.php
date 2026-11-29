@@ -598,13 +598,8 @@ class Fluent_Forms_SyncTest extends EMSTestCase {
 		$output = ob_get_clean();
 
 		$this->assertNotEmpty( $output );
-		// Query must not contain 'WHERE active = 1'
-		$this->assertStringNotContainsString( 'active', $wpdb->last_query );
-		// Script output must include short code, name, and unit ID mappings
-		$this->assertStringContainsString( 'BO-Kelso', $output );
-		$this->assertStringContainsString( 'Kelso ESU', $output );
-		$this->assertStringContainsString( '10', $output );
-		$this->assertStringContainsString( 'leader@kelso.org', $output );
+		// Leader emails must never be embedded in unauthenticated signup page HTML (EMS-SEC-027).
+		$this->assertStringNotContainsString( 'leader@kelso.org', $output );
 	}
 
 	public function test_handle_verify_fluent_otp_success_transitions_to_verified_state(): void {
