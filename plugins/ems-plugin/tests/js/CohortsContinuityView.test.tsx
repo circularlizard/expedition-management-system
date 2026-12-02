@@ -189,7 +189,7 @@ describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
       />
     );
 
-    expect(screen.getByText('Cohort Alpha')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cohort Alpha' })).toBeInTheDocument();
     expect(screen.getByText('Alice MacLeod')).toBeInTheDocument();
     expect(screen.getByText('Ben Fraser')).toBeInTheDocument();
 

@@ -105,12 +105,13 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
   beforeEach(() => {
     try {
       localStorage.removeItem('ems_team_builder_view_density');
+      localStorage.removeItem('ems_team_builder_pair_linked_stages');
     } catch {
       // Ignore if localStorage unavailable
     }
   });
 
-  it('renders the multi-column compact card grid by default without a density toggle', () => {
+  it('renders paired stages by default without a density toggle and switches to compact grid when unchecked', () => {
     const sixTeams = [1, 2, 3, 4, 5, 6].map((n) =>
       makeTeam(10 + n, `H-SP1-${n}`, 'practice', [makeMember(n, `Exp${n}`, 'Test')])
     );
@@ -132,13 +133,17 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       />
     );
 
-    expect(container.querySelector('.ems-teams-compact-grid')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).toBeChecked();
+    expect(container.querySelector('.ems-teams-paired-list')).toBeInTheDocument();
     expect(container.querySelector('.ems-compact-member-row')).toBeInTheDocument();
     expect(container.querySelector('table.ems-table')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'View Density' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Pair linked stages/i }));
+    expect(container.querySelector('.ems-teams-compact-grid')).toBeInTheDocument();
   });
 
-  it('pairs Practice & Qualifier teams side-by-side when Pair linked stages is checked', () => {
+  it('pairs Practice & Qualifier teams side-by-side by default', () => {
     const pTeam = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith'), makeMember(2, 'Ben', 'Jones')]);
     const qTeam = makeTeam(20, 'H-SQ3-1', 'qualifier', [makeMember(1, 'Alice', 'Smith')]);
 
@@ -159,7 +164,6 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       />
     );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pair linked stages/i }));
     expect(container.querySelector('.ems-paired-card')).toBeInTheDocument();
     expect(screen.getByText(/1 split-date member/i)).toBeInTheDocument();
     expect(screen.getByText('Split date')).toBeInTheDocument();
@@ -213,5 +217,141 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
     );
     expect(c2.querySelector('.ems-team-builder-layout--collapsed')).toBeInTheDocument();
     expect(screen.getByText('Pool (0)')).toBeInTheDocument();
+  });
+
+  it('displays member availability on team cards and in the pool even when allocated', () => {
+    const pTeam = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
+    const alicePool: MatrixExplorer[] = [
+      {
+        ...poolExplorers[0],
+        available_events: ['H-SP1', 'H-SP2'],
+      },
+      poolExplorers[1],
+    ];
+
+    const { container } = render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[pTeam]}
+        practiceEvents={practiceEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={alicePool}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    // Team card member row shows Alice's practice availability codes without removing her
+    const memberRow = container.querySelector('.ems-compact-member-row');
+    expect(memberRow).toBeInTheDocument();
+    expect(memberRow?.textContent).toContain('Alice Smith');
+    expect(memberRow?.textContent).toContain('H-SP1');
+    expect(memberRow?.textContent).toContain('H-SP2');
+
+    // Uncheck "Hide already allocated" -> pool still shows Alice's availability alongside her team
+    fireEvent.click(screen.getByRole('checkbox', { name: /Hide already allocated/i }));
+    expect(screen.getByText(/Prac: H-SP1-1.*avail: H-SP1, H-SP2/i)).toBeInTheDocument();
+  });
+
+  it('moves a member directly to another same-stage team via inline Move picker', async () => {
+    const pTeam1 = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
+    const pTeam2 = {
+      ...makeTeam(11, 'H-SP2-1', 'practice', [makeMember(2, 'Ben', 'Jones')]),
+      expedition_id: 102,
+      expedition_code: 'H-SP2',
+      start_date: '2027-06-12',
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ moved: true, from_team_id: 10, to_team_id: 11, notification_status: 'draft' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[pTeam1, pTeam2]}
+        practiceEvents={practiceEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={[{ ...poolExplorers[0], available_events: ['H-SP1', 'H-SP2'] }, poolExplorers[1]]}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={onRefreshAll}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    const moveBtn = container.querySelector('button[aria-label="Move Alice Smith"]') as HTMLButtonElement;
+    expect(moveBtn).toBeInTheDocument();
+    fireEvent.click(moveBtn);
+    expect(screen.getByText(/Practice avail:/i)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /H-SP2-1.*Available/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Move$/i }));
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/wp-json/ems/v1/teams/10/members/move',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ target_team_id: 11, expedition_signup_id: 1, scout_id: 1001 }),
+        })
+      );
+      expect(onRefreshAll).toHaveBeenCalled();
+    });
+  });
+
+  it('persists Pair linked stages in localStorage across remounts', () => {
+    const pTeam = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
+    const qTeam = makeTeam(20, 'H-SQ3-1', 'qualifier', [makeMember(1, 'Alice', 'Smith')]);
+
+    const { unmount } = render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[pTeam, qTeam]}
+        practiceEvents={practiceEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={poolExplorers}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Pair linked stages/i }));
+    expect(localStorage.getItem('ems_team_builder_pair_linked_stages')).toBe('0');
+    unmount();
+
+    render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[pTeam, qTeam]}
+        practiceEvents={practiceEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={poolExplorers}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).not.toBeChecked();
   });
 });

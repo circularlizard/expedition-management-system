@@ -270,7 +270,48 @@ class Admin_View_Controller {
 		$anomaly_result  = $anomaly_service->computeAnomalies( $participant_rows, $expedition_rows );
 		$by_key          = $anomaly_result['by_key'];
 
-		$gender_map  = ( new \EMS\Modules\Expeditions\Services\WishlistPreferenceRepository() )->getGenderMap();
+		$pref_repo    = new \EMS\Modules\Expeditions\Services\WishlistPreferenceRepository();
+		$gender_map   = $pref_repo->getGenderMap();
+		$exp_ids      = array_values( array_filter( array_map( static fn( array $r ): int => (int) ( $r['id'] ?? 0 ), $expedition_rows ) ) );
+		$pref_rows    = ! empty( $exp_ids ) ? $pref_repo->findBySourceSignupIds( $exp_ids ) : array();
+		$target_names = array();
+		$target_ids   = array();
+		foreach ( $pref_rows as $pr_row ) {
+			$tid = (int) ( $pr_row['target_signup_id'] ?? 0 );
+			if ( $tid > 0 ) {
+				$target_ids[ $tid ] = $tid;
+			}
+		}
+		if ( ! empty( $target_ids ) ) {
+			$t_placeholders = implode( ',', array_fill( 0, count( $target_ids ), '%d' ) );
+			$t_rows         = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id, explorer_first_name, explorer_last_name FROM {$e_table} WHERE id IN ({$t_placeholders})",
+					...array_values( $target_ids )
+				),
+				ARRAY_A
+			) ?: array();
+			foreach ( $t_rows as $tr ) {
+				$target_names[ (int) $tr['id'] ] = trim( (string) ( $tr['explorer_first_name'] ?? '' ) . ' ' . (string) ( $tr['explorer_last_name'] ?? '' ) );
+			}
+		}
+		$prefs_by_signup = array();
+		foreach ( $pref_rows as $pr_row ) {
+			$status = (string) ( $pr_row['match_status'] ?? '' );
+			if ( ! in_array( $status, array( 'confirmed', 'auto_matched', 'unit_preference' ), true ) ) {
+				continue;
+			}
+			$src_id = (int) ( $pr_row['source_signup_id'] ?? 0 );
+			$tid    = ! empty( $pr_row['target_signup_id'] ) ? (int) $pr_row['target_signup_id'] : null;
+			$prefs_by_signup[ $src_id ][] = array(
+				'target_signup_id' => $tid,
+				'target_name'      => $tid !== null ? ( $target_names[ $tid ] ?? (string) ( $pr_row['raw_token'] ?? '' ) ) : (string) ( $pr_row['unit_hint'] ?? $pr_row['raw_token'] ?? '' ),
+				'preference_type'  => (string) ( $pr_row['preference_type'] ?? 'prefer' ),
+				'match_status'     => $status,
+				'unit_hint'        => $pr_row['unit_hint'] ?? null,
+			);
+		}
+
 		$all_signups = array();
 		foreach ( $expedition_rows as $er ) {
 			$prefs = ! empty( $er['expedition_preferences'] ) ? json_decode( (string) $er['expedition_preferences'], true ) : null;
@@ -289,6 +330,7 @@ class Admin_View_Controller {
 				'dofe_level'                  => $er['dofe_level'] ?? '',
 				'dofe_number'                 => $er['dofe_number'] ?? null,
 				'expedition_preferences'      => is_array( $prefs ) ? $prefs : null,
+				'teammate_preferences'        => $prefs_by_signup[ (int) $er['id'] ] ?? array(),
 				'additional_support_needs'    => $er['additional_support_needs'] ?? '',
 				'asn_validated'               => isset( $er['asn_validated'] ) && $er['asn_validated'] !== null ? (int) $er['asn_validated'] : null,
 				'first_aid_status'            => $er['first_aid_status'] ?? 'none',

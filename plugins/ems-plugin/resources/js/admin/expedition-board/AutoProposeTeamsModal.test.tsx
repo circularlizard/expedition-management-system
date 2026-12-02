@@ -352,7 +352,7 @@ describe('AutoProposeTeamsModal', () => {
       );
     });
 
-    expect(await screen.findByText(/Step 2 of 2: Propose & Load Draft Teams/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Step 2 of 3: Settings & Weights/i)).toBeInTheDocument();
   });
 
   it('supports jumping straight to Step 2 when zero flagged items remain, generating proposal, and loading draft teams', async () => {
@@ -416,13 +416,20 @@ describe('AutoProposeTeamsModal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Generate Proposal/i }));
 
-    // Preview renders team name, capacity, friend matches, and compromises
-    expect(await screen.findByText('H-SP1-1')).toBeInTheDocument();
+    // Automatically advances to Step 3: Preview renders team name, capacity, friend matches, and compromises
+    expect(await screen.findByText(/Step 3 of 3: Review & Save Draft Teams/i)).toBeInTheDocument();
+    expect(screen.getByText('H-SP1-1')).toBeInTheDocument();
     expect(screen.getByText('3/4 teams on H-SP1')).toBeInTheDocument();
     expect(screen.getByText(/2 friend matches/i)).toBeInTheDocument();
     expect(screen.getByText(/Ben Fraser \(H-SP1-2 · qualifier H-SQ1\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Cara Watt \(H-SP1-2 \/ H-SQ2-1\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Alice MacLeod ↔ Lucy Hann/i)).toBeInTheDocument();
+
+    // Can navigate back to Step 2 settings and forward to Step 3 again
+    fireEvent.click(screen.getByRole('button', { name: /Back to Settings & Weights/i }));
+    expect(screen.getByText(/Step 2 of 3: Settings & Weights/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /View Last Proposal/i }));
+    expect(screen.getByText(/Step 3 of 3: Review & Save Draft Teams/i)).toBeInTheDocument();
 
     // Check replace existing drafts & load
     fireEvent.click(screen.getByRole('checkbox', { name: /Replace existing draft teams in scope/i }));
@@ -650,7 +657,7 @@ describe('AutoProposeTeamsModal', () => {
 
     // Switch mode to Biking via in-modal toolbar
     fireEvent.click(screen.getByRole('button', { name: 'Biking' }));
-    expect(await screen.findByText(/Silver · Biking · Step 1 of 2/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Silver · Biking · Step 1 of 3/i)).toBeInTheDocument();
 
     // Switch back to Hillwalking and proceed to Step 2
     fireEvent.click(screen.getByRole('button', { name: 'Hillwalking' }));

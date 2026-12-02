@@ -5,6 +5,7 @@ import {
   faCopy,
   faLink,
   faPlus,
+  faRightLeft,
   faTrash,
   faTriangleExclamation,
   faXmark,
@@ -83,6 +84,18 @@ function extractAvailCodesFromPrefs(prefsJson: string | null, stage: 'practice' 
   }
 }
 
+const PAIR_LINKED_STAGES_STORAGE_KEY = 'ems_team_builder_pair_linked_stages';
+
+function readStoredPairLinkedStages(): boolean {
+  try {
+    const stored = localStorage.getItem(PAIR_LINKED_STAGES_STORAGE_KEY);
+    if (stored === null) return true;
+    return stored === '1';
+  } catch {
+    return true;
+  }
+}
+
 export default function CohortsContinuityView({
   level,
   transport,
@@ -111,7 +124,15 @@ export default function CohortsContinuityView({
   const [stageFilter, setStageFilter] = useState<'all' | 'practice' | 'qualifier'>('all');
   const [groupByUnit, setGroupByUnit] = useState(false);
   const [hideAllocated, setHideAllocated] = useState(true);
-  const [pairLinkedStages, setPairLinkedStages] = useState<boolean>(false);
+  const [pairLinkedStages, setPairLinkedStagesState] = useState<boolean>(readStoredPairLinkedStages);
+  const setPairLinkedStages = (next: boolean) => {
+    setPairLinkedStagesState(next);
+    try {
+      localStorage.setItem(PAIR_LINKED_STAGES_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore if localStorage is unavailable
+    }
+  };
   const [poolCollapsed, setPoolCollapsed] = useState<boolean>(false);
   const [poolManualToggle, setPoolManualToggle] = useState<boolean>(false);
 
@@ -122,6 +143,22 @@ export default function CohortsContinuityView({
   const [newTeamCode, setNewTeamCode] = useState<string>('');
   const [copyingTeamId, setCopyingTeamId] = useState<number | null>(null);
   const [copyTargetExpId, setCopyTargetExpId] = useState<string>('');
+  const [movingMember, setMovingMember] = useState<{
+    teamId: number;
+    signupId: number;
+    scoutId: number;
+    name: string;
+    stage: 'practice' | 'qualifier';
+  } | null>(null);
+  const [moveTargetTeamId, setMoveTargetTeamId] = useState<string>('');
+  const [draggedMember, setDraggedMember] = useState<{
+    fromTeamId: number;
+    signupId: number;
+    scoutId: number;
+    name: string;
+    stage: 'practice' | 'qualifier';
+  } | null>(null);
+  const [dropTargetTeamId, setDropTargetTeamId] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
 
   const allEvents = useMemo(
@@ -493,6 +530,42 @@ export default function CohortsContinuityView({
     }
   };
 
+  const handleMoveMember = async (
+    fromTeamId: number,
+    toTeamId: number,
+    member: { signupId: number; scoutId: number; name: string },
+    toTeamName?: string
+  ) => {
+    if (!toTeamId || fromTeamId === toTeamId) return;
+    setBusy(true);
+    onFeedback(null);
+    try {
+      const res = await fetch(`${rootUrl}/teams/${fromTeamId}/members/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
+        body: JSON.stringify({
+          target_team_id: toTeamId,
+          expedition_signup_id: member.signupId,
+          scout_id: member.scoutId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || 'Failed to move member.');
+      setMovingMember(null);
+      setMoveTargetTeamId('');
+      setDraggedMember(null);
+      setDropTargetTeamId(null);
+      const targetLabel = toTeamName || teams.find((t) => Number(t.team_post_id || t.id) === toTeamId)?.name || `Team #${toTeamId}`;
+      const reNotifyNote = data?.notification_status === 're_notify_needed' ? ' (marked for re-notification)' : '';
+      onFeedback({ ok: true, msg: `Moved ${member.name} to ${targetLabel}${reNotifyNote}.` });
+      await onRefreshAll();
+    } catch (err: any) {
+      onFeedback({ ok: false, msg: err?.message || 'Failed to move member.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteTeam = async (teamPostId: number, name: string) => {
     if (!window.confirm(`Delete team "${name}"? Members will return to the unassigned pool.`)) return;
     setBusy(true);
@@ -754,8 +827,14 @@ export default function CohortsContinuityView({
                           )}
                         </div>
                         <div className="ems-meta-text" style={{ fontSize: '11px' }}>
-                          {ex.unit_name} &middot; {pracTeam ? `Prac: ${pracTeam}` : `Prac avail: ${ex.practiceAvail.join(', ') || 'None'}`} &middot;{' '}
-                          {qualTeam ? `Qual: ${qualTeam}` : `Qual avail: ${ex.qualifierAvail.join(', ') || 'None'}`}
+                          {ex.unit_name} &middot;{' '}
+                          {pracTeam
+                            ? `Prac: ${pracTeam} (avail: ${ex.practiceAvail.join(', ') || 'None'})`
+                            : `Prac avail: ${ex.practiceAvail.join(', ') || 'None'}`}{' '}
+                          &middot;{' '}
+                          {qualTeam
+                            ? `Qual: ${qualTeam} (avail: ${ex.qualifierAvail.join(', ') || 'None'})`
+                            : `Qual avail: ${ex.qualifierAvail.join(', ') || 'None'}`}
                         </div>
                         {ex.team_preferences && (
                           <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
@@ -875,29 +954,47 @@ export default function CohortsContinuityView({
         )}
 
         {(() => {
+          const getMemberAvailability = (m: any, poolMatch: any) => {
+            const pracAvail =
+              poolMatch?.practiceAvail && poolMatch.practiceAvail.length > 0
+                ? poolMatch.practiceAvail.map((c: string) => String(c || '').trim().toUpperCase()).filter(Boolean)
+                : extractAvailCodesFromPrefs(m.expedition_preferences, 'practice');
+            const qualAvail =
+              poolMatch?.qualifierAvail && poolMatch.qualifierAvail.length > 0
+                ? poolMatch.qualifierAvail.map((c: string) => String(c || '').trim().toUpperCase()).filter(Boolean)
+                : extractAvailCodesFromPrefs(m.expedition_preferences, 'qualifier');
+            return { pracAvail, qualAvail };
+          };
+
           const renderMemberMetaBadges = (team: any, m: any, isPractice: boolean, poolMatch: any, partnerMemberIds?: Set<number>) => {
             const isFA = hasValidFirstAid(m.first_aid_level, m.first_aid_status, m.first_aid_expiry);
-            const stageName = isPractice ? 'practice' : 'qualifier';
             const expCode = String(team.expedition_code || '').trim().toUpperCase();
-            const availCodes =
-              (isPractice ? poolMatch?.practiceAvail : poolMatch?.qualifierAvail)?.map((c: string) =>
-                String(c || '').trim().toUpperCase()
-              ) || extractAvailCodesFromPrefs(m.expedition_preferences, stageName);
+            const { pracAvail, qualAvail } = getMemberAvailability(m, poolMatch);
+            const availCodes = isPractice ? pracAvail : qualAvail;
             const isUnavailable = Boolean(expCode && availCodes.length > 0 && !availCodes.includes(expCode));
             const isSplitFromPair = Boolean(
               partnerMemberIds && m.expedition_signup_id && !partnerMemberIds.has(Number(m.expedition_signup_id))
             );
-            const key = m.expedition_signup_id ? `s:${m.expedition_signup_id}` : m.scout_id ? `sc:${m.scout_id}` : '';
-            const others = (otherTeamsByMemberKey.get(key) || []).filter(
-              (ot) => ot.team_post_id !== Number(team.team_post_id || team.id)
-            );
+            const availTooltip = `Practice avail: ${pracAvail.join(', ') || 'None'} | Qualifier avail: ${qualAvail.join(', ') || 'None'}`;
 
             return (
               <>
                 {isFA && <span className="ems-matrix-tag ems-matrix-tag--fa">FA</span>}
+                {availCodes.length > 0 && (
+                  <span className="ems-member-avail-chips" title={availTooltip}>
+                    {availCodes.map((code: string) => (
+                      <span
+                        key={code}
+                        className={`ems-member-avail-chip ${code === expCode ? 'ems-member-avail-chip--current' : ''}`}
+                      >
+                        {code}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 {isUnavailable && (
                   <span
-                    title={`This explorer did not list ${expCode} as available on their sign-up.`}
+                    title={`This explorer did not list ${expCode} as available on their sign-up. ${availTooltip}`}
                     style={{
                       display: 'inline-block',
                       marginLeft: '4px',
@@ -936,6 +1033,7 @@ export default function CohortsContinuityView({
           };
 
           const renderTeamCard = (team: any, partnerMemberIds?: Set<number>) => {
+            const teamId = Number(team.team_post_id || team.id);
             const members: any[] = team.members || [];
             const sizeOk = members.length >= 4 && members.length <= 7;
             const faCount = members.filter((m) =>
@@ -943,12 +1041,42 @@ export default function CohortsContinuityView({
             ).length;
             const faOk = faCount >= 2;
             const isPractice = team.stage === 'practice';
+            const teamStage: 'practice' | 'qualifier' = isPractice ? 'practice' : 'qualifier';
+            const canAcceptDrop =
+              draggedMember !== null &&
+              draggedMember.fromTeamId !== teamId &&
+              draggedMember.stage === teamStage;
 
             return (
               <div
-                key={team.team_post_id || team.id}
-                className="ems-panel"
+                key={teamId}
+                className={`ems-panel ${canAcceptDrop && dropTargetTeamId === teamId ? 'ems-team-card--drop-target' : ''}`}
                 style={{ padding: '12px' }}
+                onDragOver={(e) => {
+                  if (!canAcceptDrop) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropTargetTeamId !== teamId) setDropTargetTeamId(teamId);
+                }}
+                onDragLeave={(e) => {
+                  if (dropTargetTeamId === teamId && !e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDropTargetTeamId(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  if (!canAcceptDrop || !draggedMember) return;
+                  e.preventDefault();
+                  void handleMoveMember(
+                    draggedMember.fromTeamId,
+                    teamId,
+                    {
+                      signupId: draggedMember.signupId,
+                      scoutId: draggedMember.scoutId,
+                      name: draggedMember.name,
+                    },
+                    team.name
+                  );
+                }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '8px' }}>
                   <div className="ems-flex-center ems-wrap ems-gap-6">
@@ -1141,94 +1269,217 @@ export default function CohortsContinuityView({
                       const badge = getOfferStatusBadge(m);
                       const wishlist = extractWishlistFromPrefs(m.expedition_preferences);
                       const poolMatch = mergedExplorers.find((ex) => ex.expedition_signup_id === m.expedition_signup_id);
+                      const { pracAvail, qualAvail } = getMemberAvailability(m, poolMatch);
+                      const stageAvail = isPractice ? pracAvail : qualAvail;
                       const compat = checkCompatibility(
                         m.first_name,
                         m.last_name,
                         wishlist,
-                        poolMatch?.practiceAvail || [],
-                        poolMatch?.qualifierAvail || [],
+                        pracAvail,
+                        qualAvail,
                         m.expedition_signup_id
                       );
+                      const memberSignupId = Number(m.expedition_signup_id || 0);
+                      const memberScoutId = Number(m.scout_id || 0);
+                      const fullName = `${m.first_name} ${m.last_name}`.trim();
+                      const isMovingThis =
+                        movingMember !== null &&
+                        movingMember.teamId === teamId &&
+                        ((memberSignupId > 0 && movingMember.signupId === memberSignupId) ||
+                          (memberSignupId === 0 && movingMember.scoutId === memberScoutId));
+                      const sameStageTargetTeams = teams
+                        .filter((t) => Number(t.team_post_id || t.id) !== teamId && t.stage === teamStage)
+                        .map((t) => {
+                          const tCode = String(t.expedition_code || '').trim().toUpperCase();
+                          const isAvail = stageAvail.length === 0 || (tCode !== '' && stageAvail.includes(tCode));
+                          return { team: t, isAvail };
+                        })
+                        .sort((a, b) => {
+                          if (a.isAvail !== b.isAvail) return a.isAvail ? -1 : 1;
+                          return String(a.team.name || '').localeCompare(String(b.team.name || ''));
+                        });
+
                       return (
-                        <div
-                          key={`${team.team_post_id}_${m.expedition_signup_id || m.scout_id}`}
-                          className="ems-compact-member-row"
-                          onMouseEnter={() =>
-                            setHoveredExplorer({
-                              expedition_signup_id: m.expedition_signup_id,
-                              first_name: m.first_name,
-                              last_name: m.last_name,
-                              wishlist,
-                              practiceAvail: poolMatch?.practiceAvail || [],
-                              qualifierAvail: poolMatch?.qualifierAvail || [],
-                            })
-                          }
-                          onMouseLeave={() => setHoveredExplorer(null)}
-                          style={
-                            compat.isMatch
-                              ? {
-                                  background: '#eff6ff',
-                                  boxShadow: `inset 3px 0 0 ${compat.compatibleDates ? '#2563eb' : '#f59e0b'}`,
-                                }
-                              : undefined
-                          }
-                        >
-                          <div className="ems-compact-member-row__left">
-                            {onInspectExplorer ? (
+                        <React.Fragment key={`${teamId}_${memberSignupId || memberScoutId}`}>
+                          <div
+                            className="ems-compact-member-row"
+                            draggable={!busy}
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(memberSignupId || memberScoutId));
+                              setDraggedMember({
+                                fromTeamId: teamId,
+                                signupId: memberSignupId,
+                                scoutId: memberScoutId,
+                                name: fullName,
+                                stage: teamStage,
+                              });
+                            }}
+                            onDragEnd={() => {
+                              setDraggedMember(null);
+                              setDropTargetTeamId(null);
+                            }}
+                            onMouseEnter={() =>
+                              setHoveredExplorer({
+                                expedition_signup_id: m.expedition_signup_id,
+                                first_name: m.first_name,
+                                last_name: m.last_name,
+                                wishlist,
+                                practiceAvail: pracAvail,
+                                qualifierAvail: qualAvail,
+                              })
+                            }
+                            onMouseLeave={() => setHoveredExplorer(null)}
+                            style={
+                              compat.isMatch
+                                ? {
+                                    background: '#eff6ff',
+                                    boxShadow: `inset 3px 0 0 ${compat.compatibleDates ? '#2563eb' : '#f59e0b'}`,
+                                  }
+                                : undefined
+                            }
+                          >
+                            <div className="ems-compact-member-row__left">
+                              {onInspectExplorer ? (
+                                <button
+                                  type="button"
+                                  className="button-link"
+                                  style={{ fontWeight: 600, padding: 0, textAlign: 'left', fontSize: '12px' }}
+                                  title="Open Explorer 360° drawer"
+                                  onClick={() =>
+                                    onInspectExplorer({
+                                      scoutId: memberScoutId > 0 ? memberScoutId : undefined,
+                                      signupId: memberSignupId > 0 ? memberSignupId : undefined,
+                                    })
+                                  }
+                                >
+                                  {m.first_name} {m.last_name}
+                                </button>
+                              ) : (
+                                <strong>{m.first_name} {m.last_name}</strong>
+                              )}
+                              <span style={{ color: '#64748b', fontSize: '11px' }}>
+                                ({m.unit_name || 'Unassigned'})
+                              </span>
+                              {renderMemberMetaBadges(team, m, isPractice, poolMatch, partnerMemberIds)}
+                            </div>
+                            <div className="ems-compact-member-row__right">
+                              <span
+                                className="ems-matrix-tag"
+                                style={{
+                                  background: badge.bg,
+                                  color: badge.color,
+                                  border: `1px solid ${badge.border}`,
+                                  fontSize: '10px',
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                {badge.label}
+                              </span>
+                              {sameStageTargetTeams.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="button button-link"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (isMovingThis) {
+                                      setMovingMember(null);
+                                      setMoveTargetTeamId('');
+                                    } else {
+                                      setMovingMember({
+                                        teamId,
+                                        signupId: memberSignupId,
+                                        scoutId: memberScoutId,
+                                        name: fullName,
+                                        stage: teamStage,
+                                      });
+                                      const defaultTarget = sameStageTargetTeams[0]?.team;
+                                      setMoveTargetTeamId(defaultTarget ? String(defaultTarget.team_post_id || defaultTarget.id) : '');
+                                    }
+                                  }}
+                                  aria-label={`Move ${fullName}`}
+                                  title={`Move ${fullName} to another ${isPractice ? 'Practice' : 'Qualifier'} team`}
+                                  style={{
+                                    color: isMovingThis ? '#2563eb' : '#64748b',
+                                    padding: '0 4px',
+                                    minHeight: 'auto',
+                                    textDecoration: 'none',
+                                  }}
+                                >
+                                  <FontAwesomeIcon icon={faRightLeft} />
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                className="button-link"
-                                style={{ fontWeight: 600, padding: 0, textAlign: 'left', fontSize: '12px' }}
-                                title="Open Explorer 360° drawer"
+                                className="button button-link"
+                                disabled={busy}
                                 onClick={() =>
-                                  onInspectExplorer({
-                                    scoutId: m.scout_id > 0 ? m.scout_id : undefined,
-                                    signupId: m.expedition_signup_id > 0 ? m.expedition_signup_id : undefined,
-                                  })
+                                  handleRemoveMember(
+                                    teamId,
+                                    memberSignupId || memberScoutId,
+                                    fullName
+                                  )
                                 }
+                                aria-label={`Remove ${m.first_name} ${m.last_name}`}
+                                title={`Remove ${m.first_name} ${m.last_name}`}
+                                style={{ color: '#64748b', padding: '0 4px', minHeight: 'auto', textDecoration: 'none' }}
                               >
-                                {m.first_name} {m.last_name}
+                                <FontAwesomeIcon icon={faXmark} />
                               </button>
-                            ) : (
-                              <strong>{m.first_name} {m.last_name}</strong>
-                            )}
-                            <span style={{ color: '#64748b', fontSize: '11px' }}>
-                              ({m.unit_name || 'Unassigned'})
-                            </span>
-                            {renderMemberMetaBadges(team, m, isPractice, poolMatch, partnerMemberIds)}
+                            </div>
                           </div>
-                          <div className="ems-compact-member-row__right">
-                            <span
-                              className="ems-matrix-tag"
-                              style={{
-                                background: badge.bg,
-                                color: badge.color,
-                                border: `1px solid ${badge.border}`,
-                                fontSize: '10px',
-                                textTransform: 'uppercase',
-                              }}
-                            >
-                              {badge.label}
-                            </span>
-                            <button
-                              type="button"
-                              className="button button-link"
-                              disabled={busy}
-                              onClick={() =>
-                                handleRemoveMember(
-                                  team.team_post_id || team.id,
-                                  m.expedition_signup_id || m.scout_id,
-                                  `${m.first_name} ${m.last_name}`
-                                )
-                              }
-                              aria-label={`Remove ${m.first_name} ${m.last_name}`}
-                              title={`Remove ${m.first_name} ${m.last_name}`}
-                              style={{ color: '#64748b', padding: '0 4px', minHeight: 'auto', textDecoration: 'none' }}
-                            >
-                              <FontAwesomeIcon icon={faXmark} />
-                            </button>
-                          </div>
-                        </div>
+                          {isMovingThis && (
+                            <div className="ems-inline-move-bar">
+                              <div className="ems-meta-text" style={{ fontSize: '11px', marginBottom: '6px' }}>
+                                <strong>{fullName}</strong> &middot; Practice avail:{' '}
+                                <strong>{pracAvail.join(', ') || 'None'}</strong> &middot; Qualifier avail:{' '}
+                                <strong>{qualAvail.join(', ') || 'None'}</strong>
+                              </div>
+                              <div className="ems-flex-center ems-gap-6 ems-wrap">
+                                <select
+                                  aria-label={`Target team for ${fullName}`}
+                                  className="ems-select ems-select-sm"
+                                  value={moveTargetTeamId}
+                                  onChange={(e) => setMoveTargetTeamId(e.target.value)}
+                                >
+                                  {sameStageTargetTeams.map(({ team: targetT, isAvail }) => {
+                                    const tid = Number(targetT.team_post_id || targetT.id);
+                                    const memberLen = (targetT.members || []).length;
+                                    return (
+                                      <option key={tid} value={String(tid)}>
+                                        {targetT.name} ({targetT.expedition_code} · {formatDateShort(targetT.start_date)} · {memberLen}/7) — {isAvail ? '✓ Available' : '⚠ Unavailable'}
+                                      </option>
+                                    );
+                                  })}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="button button-small button-primary"
+                                  disabled={busy || !moveTargetTeamId}
+                                  onClick={() =>
+                                    handleMoveMember(teamId, Number(moveTargetTeamId), {
+                                      signupId: memberSignupId,
+                                      scoutId: memberScoutId,
+                                      name: fullName,
+                                    })
+                                  }
+                                >
+                                  Move
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button button-small"
+                                  onClick={() => {
+                                    setMovingMember(null);
+                                    setMoveTargetTeamId('');
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </div>

@@ -760,4 +760,163 @@ class TeamSolverServiceTest extends EMSTestCase {
 		$this->assertSame( 'practice', $conflicts[0]['stage'] );
 		$this->assertSame( 'H-SP2', $conflicts[0]['event_code'] );
 	}
+
+	public function test_small_team_penalty_prefers_5_plus_5_and_avoids_forced_4_on_14_explorers(): void {
+		$this->assertArrayHasKey( 'small_team_penalty', TeamSolverService::DEFAULT_WEIGHTS );
+		$this->assertLessThan( 0, TeamSolverService::DEFAULT_WEIGHTS['small_team_penalty'] );
+
+		$expPosts = array(
+			$this->mockPost( 101, 'expedition', 'Silver Practice 1' ),
+			$this->mockPost( 201, 'expedition', 'Silver Qualifier 1' ),
+		);
+		$meta     = array(
+			101 => array( 'ems_event_code' => 'H-SP1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'practice', 'ems_status' => 'active' ),
+			201 => array( 'ems_event_code' => 'H-SQ1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'qualifying', 'ems_status' => 'active' ),
+		);
+
+		Functions\when( 'get_posts' )->alias(
+			static fn( array $args ): array => ( $args['post_type'] ?? '' ) === 'expedition' ? $expPosts : array()
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static fn( int $postId, string $key ): string => (string) ( $meta[ $postId ][ $key ] ?? '' )
+		);
+
+		// Case A: 10 explorers from the same unit (without small_team_penalty, quadratic same_unit bonus favors 6+4 or 7+3).
+		// With small_team_penalty, solver must prefer 5+5 over 6+4.
+		$tenSignups = array();
+		for ( $i = 1; $i <= 10; $i++ ) {
+			$tenSignups[] = $this->makeSignup( $i, 'Exp', (string) $i, 'silver', 'Hillwalking', 'Same Unit ESU' );
+		}
+
+		$wpdb1         = \Mockery::mock( \wpdb::class );
+		$wpdb1->prefix = 'wp_';
+		$wpdb1->shouldReceive( 'get_results' )->andReturnUsing(
+			static fn( string $query ): array => str_contains( $query, 'ems_expedition_signups' ) ? $tenSignups : array()
+		);
+
+		$solver1 = new TeamSolverService( $wpdb1 );
+		$res10   = $solver1->propose( array( 'scope' => 'bucket', 'dofe_level' => 'silver', 'transport_mode' => 'foot' ) );
+		$sizes10 = array_map( static fn( array $t ): int => count( $t['members'] ), $res10['proposed_teams'] );
+		sort( $sizes10 );
+		$this->assertSame( array( 5, 5 ), $sizes10, '10 uniform explorers should partition as 5+5 rather than 6+4' );
+
+		// Case B: 14 explorers should partition as 7+7 (k=2) rather than forcing a brittle 5+5+4 (k=3).
+		$fourteenSignups = array();
+		for ( $i = 1; $i <= 14; $i++ ) {
+			$fourteenSignups[] = $this->makeSignup( $i, 'Exp', (string) $i, 'silver', 'Hillwalking', 'Unit ' . ( $i % 2 ) );
+		}
+
+		$wpdb2         = \Mockery::mock( \wpdb::class );
+		$wpdb2->prefix = 'wp_';
+		$wpdb2->shouldReceive( 'get_results' )->andReturnUsing(
+			static fn( string $query ): array => str_contains( $query, 'ems_expedition_signups' ) ? $fourteenSignups : array()
+		);
+
+		$solver2 = new TeamSolverService( $wpdb2 );
+		$res14   = $solver2->propose( array( 'scope' => 'bucket', 'dofe_level' => 'silver', 'transport_mode' => 'foot' ) );
+		$sizes14 = array_map( static fn( array $t ): int => count( $t['members'] ), $res14['proposed_teams'] );
+		sort( $sizes14 );
+		$this->assertSame( array( 7, 7 ), $sizes14, '14 explorers should partition as 7+7 instead of forcing a 4-person team' );
+	}
+
+	public function test_small_team_penalty_still_allows_teams_of_4_when_unavoidable_or_dates_require(): void {
+		$expPosts = array(
+			$this->mockPost( 101, 'expedition', 'Silver Practice 1' ),
+			$this->mockPost( 102, 'expedition', 'Silver Practice 2' ),
+			$this->mockPost( 201, 'expedition', 'Silver Qualifier 1' ),
+		);
+		$meta     = array(
+			101 => array( 'ems_event_code' => 'H-SP1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'practice', 'ems_status' => 'active' ),
+			102 => array( 'ems_event_code' => 'H-SP2', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'practice', 'ems_status' => 'active' ),
+			201 => array( 'ems_event_code' => 'H-SQ1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'qualifying', 'ems_status' => 'active' ),
+		);
+
+		Functions\when( 'get_posts' )->alias(
+			static fn( array $args ): array => ( $args['post_type'] ?? '' ) === 'expedition' ? $expPosts : array()
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static fn( int $postId, string $key ): string => (string) ( $meta[ $postId ][ $key ] ?? '' )
+		);
+
+		// Case A: 8 explorers -> must still produce 4+4.
+		$eightSignups = array();
+		for ( $i = 1; $i <= 8; $i++ ) {
+			$eightSignups[] = $this->makeSignup( $i, 'Exp', (string) $i );
+		}
+		$wpdb1         = \Mockery::mock( \wpdb::class );
+		$wpdb1->prefix = 'wp_';
+		$wpdb1->shouldReceive( 'get_results' )->andReturnUsing(
+			static fn( string $query ): array => str_contains( $query, 'ems_expedition_signups' ) ? $eightSignups : array()
+		);
+		$res8   = ( new TeamSolverService( $wpdb1 ) )->propose( array( 'scope' => 'bucket', 'dofe_level' => 'silver', 'transport_mode' => 'foot' ) );
+		$sizes8 = array_map( static fn( array $t ): int => count( $t['members'] ), $res8['proposed_teams'] );
+		sort( $sizes8 );
+		$this->assertSame( array( 4, 4 ), $sizes8 );
+
+		// Case B: 10 explorers where 6 can ONLY do H-SP1 and 4 can ONLY do H-SP2 -> code_availability (+80) outweighs small_team_penalty (-35), so 6+4 is chosen with 0 date conflicts.
+		$splitSignups = array();
+		for ( $i = 1; $i <= 10; $i++ ) {
+			$s                           = $this->makeSignup( $i, 'Exp', (string) $i );
+			$pCodes                      = $i <= 6 ? array( 'H-SP1' ) : array( 'H-SP2' );
+			$s['expedition_preferences'] = json_encode(
+				array(
+					'exped_type'            => 'Hillwalking',
+					'exped_practice_dates'  => $pCodes,
+					'exped_qualifier_dates' => array( 'H-SQ1' ),
+					'exped_team_names'      => '',
+				)
+			);
+			$splitSignups[]              = $s;
+		}
+		$wpdb2         = \Mockery::mock( \wpdb::class );
+		$wpdb2->prefix = 'wp_';
+		$wpdb2->shouldReceive( 'get_results' )->andReturnUsing(
+			static fn( string $query ): array => str_contains( $query, 'ems_expedition_signups' ) ? $splitSignups : array()
+		);
+		$resSplit   = ( new TeamSolverService( $wpdb2 ) )->propose( array( 'scope' => 'bucket', 'dofe_level' => 'silver', 'transport_mode' => 'foot' ) );
+		$sizesSplit = array_map( static fn( array $t ): int => count( $t['members'] ), $resSplit['proposed_teams'] );
+		sort( $sizesSplit );
+		$this->assertSame( array( 4, 6 ), $sizesSplit, 'Date availability must outweigh small_team_penalty' );
+		$this->assertCount( 0, $resSplit['compromises']['date_conflict_pending'] );
+	}
+
+	public function test_propose_emits_warning_when_duplicate_active_signups_exist_in_bucket(): void {
+		$expPosts = array(
+			$this->mockPost( 101, 'expedition', 'Silver Practice 1' ),
+			$this->mockPost( 201, 'expedition', 'Silver Qualifier 1' ),
+		);
+		$meta     = array(
+			101 => array( 'ems_event_code' => 'H-SP1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'practice', 'ems_status' => 'active' ),
+			201 => array( 'ems_event_code' => 'H-SQ1', 'ems_level' => 'silver', 'ems_transport' => 'hillwalking', 'ems_type' => 'qualifying', 'ems_status' => 'active' ),
+		);
+		Functions\when( 'get_posts' )->alias(
+			static fn( array $args ): array => ( $args['post_type'] ?? '' ) === 'expedition' ? $expPosts : array()
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static fn( int $postId, string $key ): string => (string) ( $meta[ $postId ][ $key ] ?? '' )
+		);
+
+		$dupA = $this->makeSignup( 11, 'Alice', 'Smith' );
+		$dupB = $this->makeSignup( 14, 'Alice', 'Smith' );
+		$dupB['scout_id'] = $dupA['scout_id']; // Same scout_id!
+		$signups = array(
+			$dupA,
+			$dupB,
+			$this->makeSignup( 12, 'Ben', 'Jones' ),
+			$this->makeSignup( 13, 'Cara', 'Lee' ),
+		);
+
+		$wpdb         = \Mockery::mock( \wpdb::class );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'get_results' )->andReturnUsing(
+			static fn( string $query ): array => str_contains( $query, 'ems_expedition_signups' ) ? $signups : array()
+		);
+
+		$result = ( new TeamSolverService( $wpdb ) )->propose(
+			array( 'scope' => 'bucket', 'dofe_level' => 'silver', 'transport_mode' => 'foot' )
+		);
+
+		$warningJoined = implode( "\n", $result['warnings'] );
+		$this->assertStringContainsString( 'Duplicate active expedition sign-ups detected for Alice Smith (#11, #14)', $warningJoined );
+	}
 }

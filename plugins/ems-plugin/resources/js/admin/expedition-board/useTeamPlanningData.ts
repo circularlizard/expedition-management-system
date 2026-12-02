@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Cohort,
   MatrixEvent,
@@ -15,6 +15,7 @@ export interface UseTeamPlanningDataResult {
   qualifierExplorers: MatrixExplorer[];
   pendingNotifyCount: number;
   loading: boolean;
+  refreshing: boolean;
   error: string | null;
   feedback: { ok: boolean; msg: string } | null;
   setFeedback: (fb: { ok: boolean; msg: string } | null) => void;
@@ -61,15 +62,23 @@ export function useTeamPlanningData(
   const [practiceExplorers, setPracticeExplorers] = useState<MatrixExplorer[]>([]);
   const [qualifierExplorers, setQualifierExplorers] = useState<MatrixExplorer[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const levelsKey = levels.join(',');
+  const loadedScopeRef = useRef<string | null>(null);
+  const scopeKey = `${levelsKey}|${transport}`;
 
   const fetchAllData = useCallback(async () => {
     if (!enabled) return;
     const activeLevels: PlanningLevel[] = levels.length > 0 ? levels : ['silver'];
-    setLoading(true);
+    const isInitialForScope = loadedScopeRef.current !== scopeKey;
+    if (isInitialForScope) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
     setError(null);
 
     const transportMode = toCohortTransportMode(transport);
@@ -135,10 +144,12 @@ export function useTeamPlanningData(
       setPracticeExplorers(dedupeByKey(levelResults.flatMap((r) => r.practiceExplorers), getExplorerKey));
       setQualifierEvents(dedupeByKey(levelResults.flatMap((r) => r.qualifierEvents), getEventKey));
       setQualifierExplorers(dedupeByKey(levelResults.flatMap((r) => r.qualifierExplorers), getExplorerKey));
+      loadedScopeRef.current = scopeKey;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load planning data');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, levelsKey, transport, rootUrl, nonce]);
@@ -170,6 +181,7 @@ export function useTeamPlanningData(
     qualifierExplorers,
     pendingNotifyCount,
     loading,
+    refreshing,
     error,
     feedback,
     setFeedback,

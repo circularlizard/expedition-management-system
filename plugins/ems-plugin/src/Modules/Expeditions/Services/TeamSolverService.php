@@ -27,6 +27,7 @@ class TeamSolverService {
 		'first_aid_presence'         => 5,
 		'solo_gender_penalty'        => -40,
 		'solo_unit_district_penalty' => -30,
+		'small_team_penalty'         => -35,
 	);
 
 	private const WEIGHTS_OPTION = 'ems_solver_weights';
@@ -209,6 +210,31 @@ class TeamSolverService {
 			);
 
 			$bucketsSolved[] = $bucketKey;
+
+			// Flag duplicate active sign-ups for the same explorer in this bucket.
+			$bucketIdentityMap = array();
+			foreach ( $bucket['signups'] as $s ) {
+				$sid     = (int) ( $s['scout_id'] ?? 0 );
+				$nameKey = strtolower( trim( (string) ( $s['explorer_name'] ?? '' ) ) );
+				$idKey   = $sid > 0 ? ( 'scout:' . $sid ) : ( $nameKey !== '' ? ( 'name:' . $nameKey ) : '' );
+				if ( $idKey !== '' ) {
+					$bucketIdentityMap[ $idKey ]['name']  = (string) ( $s['explorer_name'] ?? '' );
+					$bucketIdentityMap[ $idKey ]['ids'][] = (int) $s['id'];
+				}
+			}
+			foreach ( $bucketIdentityMap as $dup ) {
+				if ( count( $dup['ids'] ) > 1 ) {
+					$idList     = implode( ', ', array_map( static fn( int $id ): string => '#' . $id, $dup['ids'] ) );
+					$warnings[] = sprintf(
+						'Duplicate active expedition sign-ups detected for %s (%s) in %s %s — archive the duplicate before loading teams.',
+						$dup['name'],
+						$idList,
+						ucfirst( $level ),
+						ucfirst( $mode )
+					);
+				}
+			}
+
 			foreach ( $bucket['signups'] as $s ) {
 				foreach ( array_merge( $s['practice_codes'], $s['qualifier_codes'] ) as $code ) {
 					$upper = strtoupper( (string) $code );
@@ -472,6 +498,9 @@ class TeamSolverService {
 
 		$k = (int) round( $n / 5.5 );
 		$k = max( $minK, min( $maxK, $capK, $k ) );
+		if ( ( $weights['small_team_penalty'] ?? 0 ) < 0 && ( $k * 5 ) > $n && ( $k - 1 ) >= $minK ) {
+			--$k;
+		}
 
 		// Index signups and edges for fast scoring.
 		$signupByIdx = array_values( $signups );
@@ -629,7 +658,7 @@ class TeamSolverService {
 			}
 		}
 
-		// Deterministic 2-opt swap polish so no improving pairwise swap is left behind.
+		// Deterministic 2-opt swap + 1-move polish so no improving pairwise swap or size rebalance is left behind.
 		if ( $k >= 2 ) {
 			for ( $pass = 0; $pass < 10; $pass++ ) {
 				$improved = false;
@@ -638,11 +667,11 @@ class TeamSolverService {
 						if ( $bestState['assign'][ $u ] === $bestState['assign'][ $v ] ) {
 							continue;
 						}
-						$cand               = $bestState;
-						$tmp                = $cand['assign'][ $u ];
+						$cand                 = $bestState;
+						$tmp                  = $cand['assign'][ $u ];
 						$cand['assign'][ $u ] = $cand['assign'][ $v ];
 						$cand['assign'][ $v ] = $tmp;
-						$candScore          = $this->scoreSolution(
+						$candScore            = $this->scoreSolution(
 							$cand['assign'],
 							$cand['pExp'],
 							$cand['qExp'],
@@ -657,6 +686,42 @@ class TeamSolverService {
 							$bestState = $cand;
 							$bestScore = $candScore;
 							$improved  = true;
+						}
+					}
+				}
+				$sizes = array_fill( 0, $k, 0 );
+				foreach ( $bestState['assign'] as $assignedT ) {
+					++$sizes[ $assignedT ];
+				}
+				for ( $u = 0; $u < $n; $u++ ) {
+					$fromT = $bestState['assign'][ $u ];
+					if ( $sizes[ $fromT ] <= 4 ) {
+						continue;
+					}
+					for ( $toT = 0; $toT < $k; $toT++ ) {
+						if ( $toT === $fromT || $sizes[ $toT ] >= 7 ) {
+							continue;
+						}
+						$cand                 = $bestState;
+						$cand['assign'][ $u ] = $toT;
+						$candScore            = $this->scoreSolution(
+							$cand['assign'],
+							$cand['pExp'],
+							$cand['qExp'],
+							$signupByIdx,
+							$preferAdj,
+							$avoidAdj,
+							$mutualPairs,
+							$weights,
+							$unitPreferPrefs
+						);
+						if ( $candScore > $bestScore ) {
+							$bestState = $cand;
+							$bestScore = $candScore;
+							--$sizes[ $fromT ];
+							++$sizes[ $toT ];
+							$fromT    = $toT;
+							$improved = true;
 						}
 					}
 				}
@@ -1111,6 +1176,11 @@ class TeamSolverService {
 					$score += $weights['solo_unit_district_penalty'];
 				}
 			}
+		}
+
+		// Penalise brittle 4-person teams (vulnerable to drop-outs) without making them impossible.
+		if ( count( $members ) === 4 ) {
+			$score += $weights['small_team_penalty'] ?? 0;
 		}
 
 		return $score;

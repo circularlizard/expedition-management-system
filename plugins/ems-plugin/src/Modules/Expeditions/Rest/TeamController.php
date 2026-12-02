@@ -139,6 +139,17 @@ class TeamController {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/teams/(?P<id>\d+)/members/move',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'move_team_member' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+				'args'                => array( 'id' => $this->id_arg() ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/teams/(?P<id>\d+)/copy-to-event',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
@@ -612,6 +623,105 @@ class TeamController {
 		}
 
 		return new \WP_REST_Response( array( 'removed' => (int) $deleted > 0 ), 200 );
+	}
+
+	public function move_team_member( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$source_team_id       = absint( $request->get_param( 'id' ) );
+		$body                 = $this->get_request_body( $request );
+		$target_team_id       = absint( $body['target_team_id'] ?? 0 );
+		$expedition_signup_id = absint( $body['expedition_signup_id'] ?? 0 );
+		$scout_id             = absint( $body['scout_id'] ?? 0 );
+
+		if ( $source_team_id <= 0 || $target_team_id <= 0 ) {
+			return $this->error( 'ems_invalid_team', 'Valid source and target team IDs are required.', 400 );
+		}
+		if ( $source_team_id === $target_team_id ) {
+			return $this->error( 'ems_same_team', 'Source and target teams must be different.', 400 );
+		}
+		if ( $expedition_signup_id <= 0 && $scout_id <= 0 ) {
+			return $this->error( 'ems_missing_member', 'expedition_signup_id or scout_id is required.', 400 );
+		}
+
+		$source_post = get_post( $source_team_id );
+		$target_post = get_post( $target_team_id );
+		if ( ! $source_post || $source_post->post_type !== 'team' ) {
+			return $this->error( 'ems_team_not_found', 'Source team not found.', 404 );
+		}
+		if ( ! $target_post || $target_post->post_type !== 'team' ) {
+			return $this->error( 'ems_team_not_found', 'Target team not found.', 404 );
+		}
+
+		global $wpdb;
+		$tm_table = $wpdb->prefix . 'ems_team_members';
+		$lookup   = $expedition_signup_id > 0 ? $expedition_signup_id : $scout_id;
+		$row      = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, team_post_id, scout_id, user_id, expedition_signup_id, notification_status
+				FROM {$tm_table}
+				WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))
+				LIMIT 1",
+				$source_team_id,
+				$lookup,
+				$lookup,
+				$lookup
+			),
+			ARRAY_A
+		);
+
+		if ( ! is_array( $row ) ) {
+			return $this->error( 'ems_member_not_found', 'Member not found on source team.', 404 );
+		}
+
+		$resolved_signup_id = (int) ( $row['expedition_signup_id'] ?? $expedition_signup_id );
+		$resolved_scout_id  = (int) ( $row['scout_id'] ?? $scout_id );
+		$resolved_user_id   = (int) ( $row['user_id'] ?? 0 );
+		$existing_notif     = strtolower( (string) ( $row['notification_status'] ?? 'draft' ) );
+		$new_notif          = in_array( $existing_notif, array( 'notified', 're_notify_needed' ), true )
+			? 're_notify_needed'
+			: 'draft';
+
+		$already_on_target = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$tm_table}
+				WHERE team_post_id = %d AND ((%d > 0 AND expedition_signup_id = %d) OR (%d > 0 AND scout_id = %d))
+				LIMIT 1",
+				$target_team_id,
+				$resolved_signup_id,
+				$resolved_signup_id,
+				$resolved_scout_id,
+				$resolved_scout_id
+			)
+		);
+
+		$wpdb->delete( $tm_table, array( 'id' => (int) $row['id'] ), array( '%d' ) );
+
+		if ( ! $already_on_target ) {
+			$wpdb->insert(
+				$tm_table,
+				array(
+					'team_post_id'         => $target_team_id,
+					'scout_id'             => $resolved_scout_id,
+					'user_id'              => $resolved_user_id,
+					'expedition_signup_id' => $resolved_signup_id > 0 ? $resolved_signup_id : null,
+					'notification_status'  => $new_notif,
+					'added_by'             => (int) get_current_user_id(),
+					'added_at'             => current_time( 'mysql', true ),
+				),
+				array( '%d', '%d', '%d', '%d', '%s', '%d', '%s' )
+			);
+		}
+
+		$this->get_transitions()->on_team_member_added( $target_team_id, $resolved_signup_id, $resolved_scout_id );
+
+		return new \WP_REST_Response(
+			array(
+				'moved'               => true,
+				'from_team_id'        => $source_team_id,
+				'to_team_id'          => $target_team_id,
+				'notification_status' => $new_notif,
+			),
+			200
+		);
 	}
 
 	public function copy_team_to_event( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {

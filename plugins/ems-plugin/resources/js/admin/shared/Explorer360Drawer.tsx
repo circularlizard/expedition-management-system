@@ -53,6 +53,75 @@ const ANOMALY_LABELS: Record<string, string> = {
     unvalidated_asn: 'Unvalidated ASN',
 };
 
+function normalizePrefDates(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean);
+}
+
+function renderAvailabilityPills(codes: string[], emptyLabel = 'Not recorded') {
+    if (codes.length === 0) {
+        return <span className="ems-drawer-kv__empty">{emptyLabel}</span>;
+    }
+    return (
+        <div className="ems-drawer-avail-pills">
+            {codes.map((code) => (
+                <span key={code} className="ems-matrix-tag">
+                    {code}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+function renderTeammatePreferences(signup: any, emptyLabel = 'Not recorded') {
+    const rawWishlist = typeof signup?.expedition_preferences?.exped_team_names === 'string'
+        ? signup.expedition_preferences.exped_team_names.trim()
+        : '';
+    const resolved: any[] = Array.isArray(signup?.teammate_preferences) ? signup.teammate_preferences : [];
+
+    if (resolved.length === 0 && !rawWishlist) {
+        return <span className="ems-drawer-kv__empty">{emptyLabel}</span>;
+    }
+
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {resolved.length > 0 && (
+                <div className="ems-drawer-avail-pills">
+                    {resolved.map((pref: any, idx: number) => {
+                        const isAvoid = pref.preference_type === 'avoid';
+                        const isUnit = pref.match_status === 'unit_preference';
+                        const label = isAvoid
+                            ? `Avoid: ${pref.target_name || pref.unit_hint || 'Unknown'}`
+                            : isUnit
+                            ? `Unit: ${pref.unit_hint || pref.target_name || ''}`
+                            : pref.target_name || 'Unknown';
+                        return (
+                            <span
+                                key={`${pref.target_signup_id ?? idx}_${pref.preference_type}`}
+                                className="ems-matrix-tag"
+                                style={
+                                    isAvoid
+                                        ? { background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' }
+                                        : isUnit
+                                        ? { background: '#f3e8ff', color: '#6b21a8', border: '1px solid #d8b4fe' }
+                                        : { background: '#dbeafe', color: '#1e40af', border: '1px solid #93c5fd' }
+                                }
+                            >
+                                {label}
+                            </span>
+                        );
+                    })}
+                </div>
+            )}
+            {rawWishlist && (
+                <span className="ems-meta-text" style={{ fontSize: '12px' }}>
+                    {resolved.length > 0 ? `Form text: ${rawWishlist}` : rawWishlist}
+                </span>
+            )}
+        </div>
+    );
+}
+
 export const Explorer360Drawer: React.FC<Explorer360DrawerProps> = ({
     isOpen,
     scoutId,
@@ -147,12 +216,16 @@ export const Explorer360Drawer: React.FC<Explorer360DrawerProps> = ({
         () => resolvedSignups.filter((s) => s.signup_status !== 'archived'),
         [resolvedSignups]
     );
+    const activeExpSignups = useMemo(
+        () => activeSignups.filter((s: any) => s.type === 'expedition'),
+        [activeSignups]
+    );
     const primaryExpSignup = useMemo(
         () =>
-            activeSignups.find((s: any) => s.type === 'expedition') ??
+            activeExpSignups[0] ??
             resolvedSignups.find((s: any) => s.type === 'expedition') ??
             null,
-        [activeSignups, resolvedSignups]
+        [activeExpSignups, resolvedSignups]
     );
     const archivedSignups = useMemo(
         () => resolvedSignups.filter((s) => s.signup_status === 'archived'),
@@ -957,6 +1030,29 @@ export const Explorer360Drawer: React.FC<Explorer360DrawerProps> = ({
                                                             </div>
 
                                                             <div>
+                                                                <span className="ems-drawer-kv__label">Practice Availability</span>
+                                                                <div>
+                                                                    {renderAvailabilityPills(
+                                                                        normalizePrefDates(s.expedition_preferences?.exped_practice_dates)
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <div>
+                                                                <span className="ems-drawer-kv__label">Qualifier Availability</span>
+                                                                <div>
+                                                                    {renderAvailabilityPills(
+                                                                        normalizePrefDates(s.expedition_preferences?.exped_qualifier_dates)
+                                                                    )}
+                                                                </div>
+                                                            </div>
+
+                                                            <div style={{ gridColumn: '1 / -1' }}>
+                                                                <span className="ems-drawer-kv__label">Preferred Teammates</span>
+                                                                <div>{renderTeammatePreferences(s)}</div>
+                                                            </div>
+
+                                                            <div>
                                                                 <span className="ems-drawer-kv__label">ASN</span>
                                                                 <div>
                                                                     {s.additional_support_needs ? (
@@ -1035,6 +1131,57 @@ export const Explorer360Drawer: React.FC<Explorer360DrawerProps> = ({
 
                     {activeTab === 'teams' && (
                         <div>
+                            {primaryExpSignup && (
+                                <div className="ems-panel ems-p-16 ems-mb-16">
+                                    <strong style={{ display: 'block', marginBottom: '10px' }}>
+                                        Expedition Availability &amp; Preferred Teammates
+                                    </strong>
+                                    {activeExpSignups.length > 1 && (
+                                        <div
+                                            className="notice notice-warning inline ems-mb-12"
+                                            style={{ padding: '6px 10px', fontSize: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
+                                        >
+                                            <span>
+                                                <FontAwesomeIcon icon={faExclamationTriangle} />{' '}
+                                                <strong>{activeExpSignups.length} active expedition sign-ups</strong> (
+                                                {activeExpSignups.map((s: any) => `#${s.id}`).join(', ')}). Showing most recent (#{primaryExpSignup.id}).
+                                            </span>
+                                            <button
+                                                type="button"
+                                                className="button button-small"
+                                                onClick={() => setActiveTab('signups')}
+                                            >
+                                                Review &amp; Archive Duplicate
+                                            </button>
+                                        </div>
+                                    )}
+                                    <div className="ems-drawer-kv-grid">
+                                        <div>
+                                            <span className="ems-drawer-kv__label">Practice Dates</span>
+                                            <div>
+                                                {renderAvailabilityPills(
+                                                    normalizePrefDates(primaryExpSignup.expedition_preferences?.exped_practice_dates),
+                                                    'None recorded'
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <span className="ems-drawer-kv__label">Qualifier Dates</span>
+                                            <div>
+                                                {renderAvailabilityPills(
+                                                    normalizePrefDates(primaryExpSignup.expedition_preferences?.exped_qualifier_dates),
+                                                    'None recorded'
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div style={{ gridColumn: '1 / -1' }}>
+                                            <span className="ems-drawer-kv__label">Preferred Teammates</span>
+                                            <div>{renderTeammatePreferences(primaryExpSignup, 'None recorded')}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="ems-panel ems-p-16 ems-mb-16">
                                 <strong style={{ display: 'block', marginBottom: '8px' }}>Team Allocations</strong>
                                 {Array.isArray(data?.teams) && data.teams.length > 0 ? (

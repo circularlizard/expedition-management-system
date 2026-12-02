@@ -167,6 +167,7 @@ class WishlistMatcherService {
 		}
 
 		$bucketSignupsCount = 0;
+		$bucketByIdentity   = array();
 		foreach ( $signups as $s ) {
 			if ( $filterLevel !== '' && $s['dofe_level'] !== $filterLevel ) {
 				continue;
@@ -175,6 +176,26 @@ class WishlistMatcherService {
 				continue;
 			}
 			++$bucketSignupsCount;
+			$sid     = (int) ( $s['scout_id'] ?? 0 );
+			$nameKey = strtolower( trim( (string) ( $s['explorer_name'] ?? '' ) ) );
+			$idKey   = $sid > 0 ? ( 'scout:' . $sid ) : ( $nameKey !== '' ? ( 'name:' . $nameKey ) : '' );
+			if ( $idKey !== '' ) {
+				if ( ! isset( $bucketByIdentity[ $idKey ] ) ) {
+					$bucketByIdentity[ $idKey ] = array(
+						'explorer_name' => (string) ( $s['explorer_name'] ?? '' ),
+						'scout_id'      => $sid,
+						'signup_ids'    => array(),
+					);
+				}
+				$bucketByIdentity[ $idKey ]['signup_ids'][] = (int) $s['id'];
+			}
+		}
+
+		$duplicateSignups = array();
+		foreach ( $bucketByIdentity as $entry ) {
+			if ( count( $entry['signup_ids'] ) > 1 ) {
+				$duplicateSignups[] = $entry;
+			}
 		}
 
 		$summary = array(
@@ -185,6 +206,7 @@ class WishlistMatcherService {
 			'ignored'                   => 0,
 			'bucket_signups_count'      => $bucketSignupsCount,
 			'full_season_signups_count' => count( $signups ),
+			'duplicate_signups'         => $duplicateSignups,
 		);
 
 		$items = array();

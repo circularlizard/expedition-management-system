@@ -47,6 +47,7 @@ const DEFAULT_WEIGHTS: SolverWeightsDTO = {
   one_way_wishlist: 10,
   solo_gender_penalty: -40,
   solo_unit_district_penalty: -30,
+  small_team_penalty: -35,
   same_unit: 5,
   same_district: 3,
   first_aid_presence: 5,
@@ -88,6 +89,11 @@ const WEIGHT_TIERS: Array<{
         key: 'solo_unit_district_penalty',
         label: "Don't leave 1 explorer from a unit/district alone",
         description: 'Presumption against placing 1 explorer from a unit/district into a team with others from another district.',
+      },
+      {
+        key: 'small_team_penalty',
+        label: 'Avoid brittle teams of 4',
+        description: 'Penalizes 4-person teams (vulnerable to drop-outs) without making them impossible when dates or exclusions require them.',
       },
     ],
   },
@@ -233,7 +239,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
   const activeLevelsKey = activeLevels.join(',');
   const isMultiLevel = activeLevels.length > 1 || activeTransport === 'all';
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
 
   // Step 1 state
   const [filterMode, setFilterMode] = useState<'needs_review' | 'all'>('needs_review');
@@ -330,6 +336,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
       );
 
       const seenItems = new Map<number, PreferenceQueueItemDTO>();
+      const seenDuplicates = new Map<string, { explorer_name: string; scout_id: number; signup_ids: number[] }>();
       const mergedSummary = {
         total: 0,
         needs_review: 0,
@@ -338,11 +345,20 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
         ignored: 0,
         bucket_signups_count: 0,
         full_season_signups_count: 0,
+        duplicate_signups: [] as Array<{ explorer_name: string; scout_id: number; signup_ids: number[] }>,
       };
       for (const r of results) {
         for (const item of r.items) {
           if (!seenItems.has(item.source_signup_id)) {
             seenItems.set(item.source_signup_id, item);
+          }
+        }
+        if (Array.isArray(r.summary.duplicate_signups)) {
+          for (const dup of r.summary.duplicate_signups) {
+            const key = dup.scout_id > 0 ? `s:${dup.scout_id}` : `n:${dup.explorer_name.toLowerCase()}`;
+            if (!seenDuplicates.has(key)) {
+              seenDuplicates.set(key, dup);
+            }
           }
         }
         mergedSummary.total += Number(r.summary.total ?? 0);
@@ -356,6 +372,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
           Number(r.summary.full_season_signups_count ?? 0)
         );
       }
+      mergedSummary.duplicate_signups = Array.from(seenDuplicates.values());
 
       const normalized: PreferenceQueueResponseDTO = {
         items: Array.from(seenItems.values()),
@@ -810,6 +827,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
         throw new Error(data.message || `Solver proposal failed (HTTP ${res.status})`);
       }
       setProposal(data as SolverProposalDTO);
+      setStep(3);
     } catch (err) {
       setProposalError(err instanceof Error ? err.message : 'Failed to generate team proposal.');
       setProposal(null);
@@ -953,7 +971,11 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
             </h2>
             <div className="ems-dispatch-modal__subtitle">
               {subtitleLevelText} · {subtitleModeText} ·{' '}
-              {step === 1 ? 'Step 1 of 2: Confirm Teammate Links' : 'Step 2 of 2: Propose & Load Draft Teams'}
+              {step === 1
+                ? 'Step 1 of 3: Confirm Teammate Links'
+                : step === 2
+                ? 'Step 2 of 3: Settings & Weights'
+                : 'Step 3 of 3: Review & Save Draft Teams'}
             </div>
           </div>
           <button
@@ -975,6 +997,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
             padding: '8px 16px',
             background: '#f8fafc',
             borderBottom: '1px solid #e2e8f0',
+            flexWrap: 'wrap',
           }}
         >
           <button
@@ -992,7 +1015,15 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
             onClick={() => setStep(2)}
             disabled={loadingQueue || savingStep1 || proposing || applying}
           >
-            2. Propose &amp; Load Draft Teams
+            2. Settings &amp; Weights
+          </button>
+          <button
+            type="button"
+            className={`button ${step === 3 ? 'button-primary' : 'button-secondary'}`}
+            onClick={() => setStep(3)}
+            disabled={!proposal || loadingQueue || savingStep1 || proposing || applying}
+          >
+            3. Review &amp; Save
           </button>
         </div>
 
@@ -1003,6 +1034,17 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
               {queueError && (
                 <div className="ems-error-notice ems-mb-12" role="alert">
                   <FontAwesomeIcon icon={faCircleExclamation} /> {queueError}
+                </div>
+              )}
+
+              {summary?.duplicate_signups && summary.duplicate_signups.length > 0 && (
+                <div className="ems-dispatch-alert ems-dispatch-alert--warn ems-mb-12" role="alert">
+                  <FontAwesomeIcon icon={faTriangleExclamation} style={{ marginRight: '6px' }} />
+                  <strong>Duplicate active expedition sign-ups detected:</strong>{' '}
+                  {summary.duplicate_signups
+                    .map((d) => `${d.explorer_name} (${d.signup_ids.map((id) => `#${id}`).join(', ')})`)
+                    .join('; ')}
+                  . Archive duplicates on the Sign-ups board or in Explorer 360° so the solver does not place the same explorer twice.
                 </div>
               )}
 
@@ -1868,27 +1910,25 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
                     </div>
                   </div>
                 ))}
-
-                <button
-                  type="button"
-                  className="button button-primary"
-                  onClick={handleGenerateProposal}
-                  disabled={proposing || applying || expeditionValidationError !== null}
-                >
-                  {proposing ? (
-                    <>
-                      <FontAwesomeIcon icon={faSpinner} spin /> Generating Proposal…
-                    </>
-                  ) : (
-                    <>
-                      <FontAwesomeIcon icon={faWandMagicSparkles} /> Generate Proposal
-                    </>
-                  )}
-                </button>
               </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div>
+              {proposalError && (
+                <div className="ems-error-notice ems-mb-12" role="alert">
+                  <FontAwesomeIcon icon={faCircleExclamation} /> {proposalError}
+                </div>
+              )}
+              {applyError && (
+                <div className="ems-error-notice ems-mb-12" role="alert">
+                  <FontAwesomeIcon icon={faCircleExclamation} /> {applyError}
+                </div>
+              )}
 
               {/* Proposal Preview */}
-              {proposal && (
+              {proposal ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {/* Stats */}
                   <div
@@ -2119,6 +2159,10 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
                     </div>
                   )}
                 </div>
+              ) : (
+                <div className="ems-meta-text">
+                  No proposal generated yet. Return to Step 2 to configure settings and generate a proposal.
+                </div>
               )}
             </div>
           )}
@@ -2159,7 +2203,7 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
                 </button>
               </div>
             </>
-          ) : (
+          ) : step === 2 ? (
             <>
               <button
                 type="button"
@@ -2168,6 +2212,45 @@ export const AutoProposeTeamsModal: React.FC<AutoProposeTeamsModalProps> = ({
                 disabled={proposing || applying}
               >
                 ← Back to Step 1
+              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {proposal && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => setStep(3)}
+                    disabled={proposing || applying}
+                  >
+                    View Last Proposal →
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={handleGenerateProposal}
+                  disabled={proposing || applying || expeditionValidationError !== null}
+                >
+                  {proposing ? (
+                    <>
+                      <FontAwesomeIcon icon={faSpinner} spin /> Generating Proposal…
+                    </>
+                  ) : (
+                    <>
+                      <FontAwesomeIcon icon={faWandMagicSparkles} /> Generate Proposal →
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setStep(2)}
+                disabled={proposing || applying}
+              >
+                ← Back to Settings &amp; Weights
               </button>
               <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', cursor: 'pointer' }}>

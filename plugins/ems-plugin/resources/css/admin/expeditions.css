@@ -1438,6 +1438,54 @@
     flex-shrink: 0;
 }
 
+.ems-member-avail-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    margin-left: 4px;
+}
+
+.ems-member-avail-chip {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 10px;
+    line-height: 1.5;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.ems-member-avail-chip--current {
+    background: #dcfce7;
+    color: #166534;
+    border-color: #86efac;
+    font-weight: 600;
+}
+
+.ems-inline-move-bar {
+    padding: 8px 10px;
+    margin: 2px 0 6px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 12px;
+}
+
+.ems-team-card--drop-target {
+    outline: 2px dashed #2563eb;
+    outline-offset: -2px;
+    background: #eff6ff;
+}
+
+.ems-drawer-avail-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
 /* Auto-Propose Teams Modal Enhancements */
 .ems-propose-scope-bar {
     display: flex;

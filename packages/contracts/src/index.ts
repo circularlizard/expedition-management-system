@@ -188,6 +188,12 @@ export interface SelectableExpeditionDTO {
   available_count: number;
 }
 
+export interface DuplicateSignupWarningDTO {
+  explorer_name: string;
+  scout_id: number;
+  signup_ids: number[];
+}
+
 export interface PreferenceQueueResponseDTO {
   items: PreferenceQueueItemDTO[];
   summary: {
@@ -198,6 +204,7 @@ export interface PreferenceQueueResponseDTO {
     ignored: number;
     bucket_signups_count?: number;
     full_season_signups_count?: number;
+    duplicate_signups?: DuplicateSignupWarningDTO[];
   };
 }
 
@@ -217,6 +224,7 @@ export interface SolverWeightsDTO {
   one_way_wishlist: number;
   solo_gender_penalty: number;
   solo_unit_district_penalty: number;
+  small_team_penalty: number;
   same_unit: number;
   same_district: number;
   first_aid_presence: number;
