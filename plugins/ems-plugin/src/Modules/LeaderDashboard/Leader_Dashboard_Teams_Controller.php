@@ -312,16 +312,18 @@ class Leader_Dashboard_Teams_Controller {
 	 */
 	private function summarize_team_header( array $team ): array {
 		return array(
-			'team_post_id'    => (int) ( $team['team_post_id'] ?? 0 ),
-			'name'            => (string) ( $team['name'] ?? '' ),
-			'expedition_code' => (string) ( $team['expedition_code'] ?? '' ),
-			'date_label'      => (string) ( $team['date_label'] ?? '' ),
-			'stage'           => (string) ( $team['stage'] ?? 'practice' ),
-			'dofe_level'      => (string) ( $team['dofe_level'] ?? '' ),
-			'member_count'    => (int) ( $team['member_count'] ?? 0 ),
-			'size_ok'         => ! empty( $team['size_ok'] ),
-			'fa_count'        => (int) ( $team['fa_count'] ?? 0 ),
-			'fa_ok'           => ! empty( $team['fa_ok'] ),
+			'team_post_id'     => (int) ( $team['team_post_id'] ?? 0 ),
+			'name'             => (string) ( $team['name'] ?? '' ),
+			'expedition_code'  => (string) ( $team['expedition_code'] ?? '' ),
+			'expedition_title' => (string) ( $team['expedition_title'] ?? '' ),
+			'start_date'       => (string) ( $team['start_date'] ?? '' ),
+			'date_label'       => (string) ( $team['date_label'] ?? '' ),
+			'stage'            => (string) ( $team['stage'] ?? 'practice' ),
+			'dofe_level'       => (string) ( $team['dofe_level'] ?? '' ),
+			'member_count'     => (int) ( $team['member_count'] ?? 0 ),
+			'size_ok'          => ! empty( $team['size_ok'] ),
+			'fa_count'         => (int) ( $team['fa_count'] ?? 0 ),
+			'fa_ok'            => ! empty( $team['fa_ok'] ),
 		);
 	}
 

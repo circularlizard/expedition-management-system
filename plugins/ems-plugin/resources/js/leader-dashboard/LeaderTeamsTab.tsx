@@ -1,34 +1,33 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPersonHiking, faBicycle, faWater } from '@fortawesome/free-solid-svg-icons';
+import {
+  faPersonHiking,
+  faBicycle,
+  faWater,
+  faCalendarDays,
+  faLink,
+} from '@fortawesome/free-solid-svg-icons';
 
 export interface LeaderTeamMember {
   explorer_name: string;
   unit_name: string;
   membership: 'both' | 'practice_only' | 'qualifier_only' | string;
   is_own_scope: boolean;
-  has_valid_first_aid?: boolean;
-  has_asn?: boolean;
-  asn_status?: string | null;
   practice_unavailable?: boolean;
   qualifier_unavailable?: boolean;
-  practice_alt_codes?: string[];
-  qualifier_alt_codes?: string[];
-  other_stage_team_code?: string | null;
-  offer_badge?: string;
 }
 
 export interface LeaderTeamHeader {
   team_post_id: number;
   name: string;
   expedition_code: string;
+  expedition_title?: string;
+  start_date?: string;
   date_label: string;
   stage: 'practice' | 'qualifier' | string;
   dofe_level: string;
   member_count: number;
   size_ok: boolean;
-  fa_count: number;
-  fa_ok: boolean;
 }
 
 export interface LeaderTeamPair {
@@ -60,6 +59,16 @@ export interface LeaderTeamsTabProps {
   nonce: string;
 }
 
+interface TeamCardData {
+  header: LeaderTeamHeader;
+  members: Array<{
+    explorer_name: string;
+    unit_name: string;
+    is_own_scope: boolean;
+    is_unavailable: boolean;
+  }>;
+}
+
 const LEVELS = [
   { key: 'all', label: 'All Levels' },
   { key: 'bronze', label: 'Bronze' },
@@ -76,10 +85,10 @@ const TRANSPORTS = [
 export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }) => {
   const [level, setLevel] = useState<string>('all');
   const [transport, setTransport] = useState<string>('hillwalking');
+  const [viewMode, setViewMode] = useState<'by_event' | 'matched'>('by_event');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<LeaderTeamsResponse | null>(null);
-
   const [availableScopes, setAvailableScopes] = useState<AvailableScopes | null>(null);
 
   const fetchTeams = useCallback(async () => {
@@ -148,10 +157,173 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
     }
   }, [scheduledTransportsForLevel, transport]);
 
-  const allCards: LeaderTeamPair[] = [
-    ...(data?.paired_rows || []),
-    ...(data?.unpaired_qualifiers || []),
-  ];
+  const allPairs: LeaderTeamPair[] = useMemo(
+    () => [...(data?.paired_rows || []), ...(data?.unpaired_qualifiers || [])],
+    [data]
+  );
+
+  // Extract individual Practice & Qualifier team cards grouped by event for the default view.
+  const eventGroups = useMemo(() => {
+    const groupsMap = new Map<
+      string,
+      {
+        event_code: string;
+        event_title: string;
+        date_label: string;
+        start_date: string;
+        stage: 'practice' | 'qualifier';
+        teams: TeamCardData[];
+      }
+    >();
+
+    const addTeamCard = (header: LeaderTeamHeader, stage: 'practice' | 'qualifier', members: LeaderTeamMember[]) => {
+      const stageMembers = members
+        .filter((m) => (stage === 'practice' ? m.membership !== 'qualifier_only' : m.membership !== 'practice_only'))
+        .map((m) => ({
+          explorer_name: m.explorer_name,
+          unit_name: m.unit_name,
+          is_own_scope: m.is_own_scope,
+          is_unavailable: Boolean(
+            m.is_own_scope && (stage === 'practice' ? m.practice_unavailable : m.qualifier_unavailable)
+          ),
+        }));
+
+      const groupKey = `${stage}_${header.expedition_code || header.team_post_id}`;
+      let group = groupsMap.get(groupKey);
+      if (!group) {
+        group = {
+          event_code: header.expedition_code,
+          event_title: header.expedition_title || header.expedition_code,
+          date_label: header.date_label,
+          start_date: header.start_date || '',
+          stage,
+          teams: [],
+        };
+        groupsMap.set(groupKey, group);
+      }
+      group.teams.push({ header, members: stageMembers });
+    };
+
+    for (const pair of allPairs) {
+      if (pair.practice) {
+        addTeamCard(pair.practice, 'practice', pair.unified_members);
+      }
+      if (pair.qualifier) {
+        addTeamCard(pair.qualifier, 'qualifier', pair.unified_members);
+      }
+    }
+
+    const list = Array.from(groupsMap.values());
+    list.sort((a, b) => {
+      if (a.stage !== b.stage) return a.stage === 'practice' ? -1 : 1;
+      const dateCmp = a.start_date.localeCompare(b.start_date);
+      if (dateCmp !== 0) return dateCmp;
+      return a.event_code.localeCompare(b.event_code);
+    });
+    for (const g of list) {
+      g.teams.sort((a, b) => a.header.name.localeCompare(b.header.name));
+    }
+    return list;
+  }, [allPairs]);
+
+  const renderTeamCard = (card: TeamCardData) => {
+    const isPractice = card.header.stage === 'practice';
+    return (
+      <div
+        key={`${card.header.stage}_${card.header.team_post_id}_${card.header.name}`}
+        style={{
+          border: '1px solid #cbd5e1',
+          borderRadius: '8px',
+          background: '#ffffff',
+          overflow: 'hidden',
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+        }}
+      >
+        <div
+          style={{
+            background: isPractice ? '#eff6ff' : '#f5f3ff',
+            borderBottom: '1px solid #cbd5e1',
+            padding: '10px 14px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span
+              style={{
+                background: isPractice ? '#dbeafe' : '#ede9fe',
+                color: isPractice ? '#1e40af' : '#5b21b6',
+                padding: '2px 7px',
+                borderRadius: '4px',
+                fontSize: '11px',
+                fontWeight: 700,
+              }}
+            >
+              {isPractice ? 'Practice' : 'Qualifier'}
+            </span>
+            <strong style={{ fontSize: '15px', color: '#0f172a' }}>{card.header.name}</strong>
+            {card.header.date_label && (
+              <span style={{ fontSize: '12px', color: '#475569' }}>({card.header.date_label})</span>
+            )}
+          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              color: '#475569',
+            }}
+          >
+            {card.members.length} explorer{card.members.length === 1 ? '' : 's'}
+          </span>
+        </div>
+
+        <ul style={{ listStyle: 'none', margin: 0, padding: '6px 0' }}>
+          {card.members.map((m, idx) => (
+            <li
+              key={`${card.header.team_post_id}_m_${idx}`}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '8px 14px',
+                borderBottom: idx < card.members.length - 1 ? '1px solid #f1f5f9' : 'none',
+                background: m.is_unavailable ? '#fffbeb' : undefined,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '14.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.25 }}>
+                  {m.explorer_name}
+                </div>
+                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '1px' }}>
+                  {m.unit_name}
+                </div>
+              </div>
+              {m.is_unavailable && (
+                <span
+                  style={{
+                    background: '#fee2e2',
+                    color: '#991b1b',
+                    border: '1px solid #fca5a5',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  Not listed as available
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
 
   return (
     <div className="ems-leader-teams-tab">
@@ -214,65 +386,63 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
 
       <div
         className="ems-leader-dashboard__filters ems-mb-20"
-        style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}
+        style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}
       >
-        {visibleLevels.length > 1 && (
-          <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by DofE level">
-            <span className="ems-toolbar__label">Level:</span>
-            {visibleLevels.map((l) => (
-              <button
-                key={l.key}
-                type="button"
-                className={`button button-small ${level === l.key ? 'button-primary' : ''}`}
-                onClick={() => setLevel(l.key)}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {visibleLevels.length > 1 && (
+            <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by DofE level">
+              <span className="ems-toolbar__label">Level:</span>
+              {visibleLevels.map((l) => (
+                <button
+                  key={l.key}
+                  type="button"
+                  className={`button button-small ${level === l.key ? 'button-primary' : ''}`}
+                  onClick={() => setLevel(l.key)}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          )}
 
-        {visibleTransports.length > 1 && (
-          <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by transport mode">
-            <span className="ems-toolbar__label">Mode:</span>
-            {visibleTransports.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={`button button-small ${transport === t.key ? 'button-primary' : ''}`}
-                onClick={() => setTransport(t.key)}
-              >
-                <FontAwesomeIcon icon={t.icon} style={{ marginRight: '4px' }} />
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {data?.events_legend && data.events_legend.length > 0 && (
-        <div
-          style={{
-            padding: '8px 12px',
-            marginBottom: '14px',
-            background: '#f1f5f9',
-            border: '1px solid #cbd5e1',
-            borderRadius: '6px',
-            fontSize: '12px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '12px',
-          }}
-        >
-          <strong>Event Dates Key:</strong>
-          {data.events_legend.map((ev) => (
-            <span key={ev.event_code}>
-              <strong>{ev.event_code}</strong> ({ev.stage === 'practice' ? 'Prac' : 'Qual'}
-              {ev.date_label ? `: ${ev.date_label}` : ''})
-            </span>
-          ))}
+          {visibleTransports.length > 1 && (
+            <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by transport mode">
+              <span className="ems-toolbar__label">Mode:</span>
+              {visibleTransports.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`button button-small ${transport === t.key ? 'button-primary' : ''}`}
+                  onClick={() => setTransport(t.key)}
+                >
+                  <FontAwesomeIcon icon={t.icon} style={{ marginRight: '4px' }} />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="ems-flex-center ems-gap-8" role="group" aria-label="Team grouping view">
+          <span className="ems-toolbar__label">View:</span>
+          <button
+            type="button"
+            className={`button button-small ${viewMode === 'by_event' ? 'button-primary' : ''}`}
+            onClick={() => setViewMode('by_event')}
+          >
+            <FontAwesomeIcon icon={faCalendarDays} style={{ marginRight: '4px' }} />
+            By Event
+          </button>
+          <button
+            type="button"
+            className={`button button-small ${viewMode === 'matched' ? 'button-primary' : ''}`}
+            onClick={() => setViewMode('matched')}
+          >
+            <FontAwesomeIcon icon={faLink} style={{ marginRight: '4px' }} />
+            Matched Teams
+          </button>
+        </div>
+      </div>
 
       {error && <div className="ems-error-notice">{error}</div>}
 
@@ -286,168 +456,120 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
         <div className="ems-panel" style={{ padding: '20px', color: '#475569' }}>
           Team information is currently unavailable.
         </div>
-      ) : allCards.length === 0 ? (
+      ) : allPairs.length === 0 ? (
         <div className="ems-panel" style={{ padding: '20px', color: '#475569' }}>
           No teams found matching your assigned unit(s) and selected filters.
         </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {allCards.map((pair, idx) => {
-            const p = pair.practice;
-            const q = pair.qualifier;
-            const key = `${p?.team_post_id || 0}_${q?.team_post_id || 0}_${idx}`;
-            return (
-              <div
-                key={key}
+      ) : viewMode === 'by_event' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+          {eventGroups.map((group) => (
+            <section key={`${group.stage}_${group.event_code}`}>
+              <h3
                 style={{
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px',
-                  background: '#ffffff',
-                  overflow: 'hidden',
+                  margin: '0 0 10px 0',
+                  paddingBottom: '6px',
+                  borderBottom: '2px solid #e2e8f0',
+                  fontSize: '15px',
+                  color: '#0f172a',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  flexWrap: 'wrap',
                 }}
               >
-                <div
+                <span
                   style={{
-                    background: '#eff6ff',
-                    borderBottom: '1px solid #cbd5e1',
-                    padding: '10px 14px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '10px',
+                    background: group.stage === 'practice' ? '#dbeafe' : '#ede9fe',
+                    color: group.stage === 'practice' ? '#1e40af' : '#5b21b6',
+                    padding: '2px 8px',
+                    borderRadius: '4px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
                   }}
                 >
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
-                    {p ? (
-                      <span>
-                        <span style={{ background: '#dbeafe', color: '#1e40af', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', fontWeight: 700, marginRight: '6px' }}>
-                          Practice
-                        </span>
-                        <strong>{p.name}</strong>{' '}
-                        {p.date_label && <span style={{ color: '#475569', fontSize: '12px' }}>({p.date_label})</span>}
-                        <span style={{ marginLeft: '6px', fontSize: '11px', color: p.size_ok ? '#166534' : '#92400e', fontWeight: 600 }}>
-                          {p.member_count}/7
-                        </span>
-                      </span>
-                    ) : (
-                      <span style={{ color: '#64748b', fontSize: '12px' }}>Practice: None linked</span>
-                    )}
+                  {group.stage === 'practice' ? 'Practice' : 'Qualifier'}
+                </span>
+                <span>{group.event_code}</span>
+                {group.event_title && group.event_title !== group.event_code && (
+                  <span style={{ fontWeight: 400, color: '#475569' }}>— {group.event_title}</span>
+                )}
+                {group.date_label && (
+                  <span style={{ fontWeight: 500, color: '#64748b', fontSize: '13px' }}>
+                    ({group.date_label})
+                  </span>
+                )}
+              </h3>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                  gap: '14px',
+                }}
+              >
+                {group.teams.map((card) => renderTeamCard(card))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {allPairs.map((pair, idx) => {
+            const pracCard: TeamCardData | null = pair.practice
+              ? {
+                  header: pair.practice,
+                  members: pair.unified_members
+                    .filter((m) => m.membership !== 'qualifier_only')
+                    .map((m) => ({
+                      explorer_name: m.explorer_name,
+                      unit_name: m.unit_name,
+                      is_own_scope: m.is_own_scope,
+                      is_unavailable: Boolean(m.is_own_scope && m.practice_unavailable),
+                    })),
+                }
+              : null;
 
-                    {q ? (
-                      <span>
-                        <span style={{ background: '#ede9fe', color: '#5b21b6', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', fontWeight: 700, marginRight: '6px' }}>
-                          Qualifier
-                        </span>
-                        <strong>{q.name}</strong>{' '}
-                        {q.date_label && <span style={{ color: '#475569', fontSize: '12px' }}>({q.date_label})</span>}
-                        <span style={{ marginLeft: '6px', fontSize: '11px', color: q.size_ok ? '#166534' : '#92400e', fontWeight: 600 }}>
-                          {q.member_count}/7
-                        </span>
-                      </span>
-                    ) : (
-                      <span style={{ color: '#64748b', fontSize: '12px' }}>Qualifier: Not yet linked</span>
-                    )}
+            const qualCard: TeamCardData | null = pair.qualifier
+              ? {
+                  header: pair.qualifier,
+                  members: pair.unified_members
+                    .filter((m) => m.membership !== 'practice_only')
+                    .map((m) => ({
+                      explorer_name: m.explorer_name,
+                      unit_name: m.unit_name,
+                      is_own_scope: m.is_own_scope,
+                      is_unavailable: Boolean(m.is_own_scope && m.qualifier_unavailable),
+                    })),
+                }
+              : null;
+
+            return (
+              <div
+                key={`matched_${pair.practice?.team_post_id || 0}_${pair.qualifier?.team_post_id || 0}_${idx}`}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                  gap: '14px',
+                  padding: '12px',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                }}
+              >
+                {pracCard ? (
+                  renderTeamCard(pracCard)
+                ) : (
+                  <div style={{ padding: '16px', color: '#64748b', fontSize: '13px', border: '1px dashed #cbd5e1', borderRadius: '8px', background: '#ffffff' }}>
+                    No linked Practice team
                   </div>
-
-                  {pair.split_count > 0 && (
-                    <span style={{ background: '#ffedd5', color: '#9a3412', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
-                      {pair.split_count} split-date
-                    </span>
-                  )}
-                </div>
-
-                <table className="widefat striped" style={{ border: 'none', margin: 0 }}>
-                  <thead>
-                    <tr>
-                      <th style={{ width: '4%' }}>#</th>
-                      <th style={{ width: '28%' }}>Explorer</th>
-                      <th style={{ width: '22%' }}>Unit</th>
-                      <th style={{ width: '22%' }}>Flags</th>
-                      <th style={{ width: '24%' }}>Alt. Dates Available</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pair.unified_members.map((m, mIdx) => {
-                      const isSplit = Boolean(p && q && m.membership !== 'both');
-                      return (
-                        <tr
-                          key={`${key}_m_${mIdx}`}
-                          style={!m.is_own_scope ? { opacity: 0.78 } : undefined}
-                        >
-                          <td style={{ color: '#94a3b8' }}>{mIdx + 1}</td>
-                          <td>
-                            <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>{m.explorer_name}</strong>
-                          </td>
-                          <td style={{ color: '#334155' }}>{m.unit_name}</td>
-                          <td>
-                            {!m.is_own_scope ? (
-                              <span style={{ fontSize: '11px', color: '#64748b' }}>Other unit teammate</span>
-                            ) : (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                                {m.has_valid_first_aid && (
-                                  <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '11px', fontWeight: 600 }}>
-                                    FA
-                                  </span>
-                                )}
-                                {m.has_asn && (
-                                  <span style={{ background: '#fef9c3', color: '#854d0e', padding: '1px 5px', borderRadius: '3px', fontSize: '11px', fontWeight: 600 }}>
-                                    ASN: {m.asn_status === 'validated' ? 'Validated' : 'Unreviewed'}
-                                  </span>
-                                )}
-                                {m.practice_unavailable && (
-                                  <span style={{ background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '3px', fontSize: '11px', fontWeight: 600 }}>
-                                    Unavail: Prac
-                                  </span>
-                                )}
-                                {m.qualifier_unavailable && (
-                                  <span style={{ background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '3px', fontSize: '11px', fontWeight: 600 }}>
-                                    Unavail: Qual
-                                  </span>
-                                )}
-                                {isSplit && (
-                                  <span style={{ background: '#ffedd5', color: '#9a3412', padding: '1px 5px', borderRadius: '3px', fontSize: '11px', fontWeight: 600 }}>
-                                    {m.membership === 'practice_only'
-                                      ? m.other_stage_team_code
-                                        ? `Prac only (Qual: ${m.other_stage_team_code})`
-                                        : 'Prac only'
-                                      : m.other_stage_team_code
-                                        ? `Qual only (Prac: ${m.other_stage_team_code})`
-                                        : 'Qual only'}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ fontSize: '12px', color: '#64748b' }}>
-                            {!m.is_own_scope ? (
-                              <span>—</span>
-                            ) : (
-                              <div>
-                                {p && m.membership !== 'qualifier_only' && (
-                                  <div>
-                                    <strong>P:</strong>{' '}
-                                    {m.practice_alt_codes && m.practice_alt_codes.length > 0
-                                      ? m.practice_alt_codes.join(', ')
-                                      : 'Only assigned'}
-                                  </div>
-                                )}
-                                {q && m.membership !== 'practice_only' && (
-                                  <div>
-                                    <strong>Q:</strong>{' '}
-                                    {m.qualifier_alt_codes && m.qualifier_alt_codes.length > 0
-                                      ? m.qualifier_alt_codes.join(', ')
-                                      : 'Only assigned'}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                )}
+                {qualCard ? (
+                  renderTeamCard(qualCard)
+                ) : (
+                  <div style={{ padding: '16px', color: '#64748b', fontSize: '13px', border: '1px dashed #cbd5e1', borderRadius: '8px', background: '#ffffff' }}>
+                    No linked Qualifier team yet
+                  </div>
+                )}
               </div>
             );
           })}

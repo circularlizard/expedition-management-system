@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { LeaderTeamsTab } from './LeaderTeamsTab';
 
 describe('LeaderTeamsTab', () => {
@@ -14,7 +14,7 @@ describe('LeaderTeamsTab', () => {
     globalThis.fetch = originalFetch;
   });
 
-  it('renders scope banner, in-scope explorer details, and redacted other-unit teammates', async () => {
+  it('groups cards by event by default, shows prominent names with secondary unit, only unavailable flag, and toggles to Matched Teams', async () => {
     const mockFetch = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -22,33 +22,42 @@ describe('LeaderTeamsTab', () => {
         visibility: 'review',
         scope_labels: ['PE-Wildfire'],
         is_all_units: false,
-        events_legend: [
-          { event_code: 'H-SP2', stage: 'practice', date_label: '4–6 Jun' },
-        ],
+        events_legend: [],
         paired_rows: [
           {
             practice: {
               team_post_id: 101,
               name: 'H-SP2-2',
               expedition_code: 'H-SP2',
+              expedition_title: 'Pentlands Practice 2',
+              start_date: '2026-06-04',
               date_label: '4–6 Jun',
               stage: 'practice',
               dofe_level: 'silver',
               member_count: 2,
               size_ok: false,
-              fa_count: 1,
-              fa_ok: false,
             },
-            qualifier: null,
-            split_count: 0,
+            qualifier: {
+              team_post_id: 201,
+              name: 'H-SQ3-2',
+              expedition_code: 'H-SQ3',
+              expedition_title: 'Borders Qualifier 3',
+              start_date: '2026-09-10',
+              date_label: '10–12 Sep',
+              stage: 'qualifier',
+              dofe_level: 'silver',
+              member_count: 1,
+              size_ok: false,
+            },
+            split_count: 1,
             unified_members: [
               {
                 explorer_name: 'Kara Lear',
                 unit_name: 'PE-Wildfire',
-                membership: 'practice_only',
+                membership: 'both',
                 is_own_scope: true,
-                has_valid_first_aid: true,
-                practice_alt_codes: ['H-SP1', 'H-SP3'],
+                practice_unavailable: true,
+                qualifier_unavailable: false,
               },
               {
                 explorer_name: 'Dylan Ballantyne',
@@ -69,12 +78,19 @@ describe('LeaderTeamsTab', () => {
 
     await waitFor(() => {
       expect(screen.getAllByText(/PE-Wildfire/).length).toBeGreaterThanOrEqual(2);
-      expect(screen.getByText(/Draft for Review/)).toBeTruthy();
-      expect(screen.getByText('Kara Lear')).toBeTruthy();
+      expect(screen.getByText(/Pentlands Practice 2/)).toBeTruthy();
+      expect(screen.getByText(/Borders Qualifier 3/)).toBeTruthy();
+      expect(screen.getAllByText('Kara Lear').length).toBe(2);
       expect(screen.getByText('Dylan Ballantyne')).toBeTruthy();
-      expect(screen.getByText('Other unit teammate')).toBeTruthy();
-      expect(screen.getByText(/H-SP1, H-SP3/)).toBeTruthy();
+      expect(screen.getByText('Not listed as available')).toBeTruthy();
+      expect(screen.queryByText(/Alt\. Dates/i)).toBeNull();
+      expect(screen.queryByText(/ASN/i)).toBeNull();
     });
+
+    // Switch to Matched Teams view
+    fireEvent.click(screen.getByRole('button', { name: /Matched Teams/i }));
+    expect(screen.getByText('H-SP2-2')).toBeTruthy();
+    expect(screen.getByText('H-SQ3-2')).toBeTruthy();
   });
 
   it('renders all teams for admin even when visibility is hidden', async () => {
@@ -98,8 +114,6 @@ describe('LeaderTeamsTab', () => {
               dofe_level: 'silver',
               member_count: 1,
               size_ok: false,
-              fa_count: 0,
-              fa_ok: false,
             },
             qualifier: null,
             split_count: 0,
