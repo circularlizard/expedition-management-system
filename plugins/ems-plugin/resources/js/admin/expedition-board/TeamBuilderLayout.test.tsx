@@ -369,4 +369,90 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
     expect(screen.getByRole('button', { name: /Matched Teams/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /By Event/i })).toHaveAttribute('aria-pressed', 'false');
   });
+
+  it('groups by award level as top container in both By Event and Matched Teams and labels events with level pills', () => {
+    const multiPracticeEvents: MatrixEvent[] = [
+      ...practiceEvents,
+      {
+        id: 102,
+        event_code: 'H-BP1',
+        title: 'Bronze Practice 1',
+        level: 'bronze',
+        type: 'practice',
+        transport: 'hillwalking',
+        start_date: '2027-05-01',
+        end_date: '2027-05-02',
+        teams: [],
+      },
+    ];
+    const multiQualifierEvents: MatrixEvent[] = [
+      ...qualifierEvents,
+      {
+        id: 202,
+        event_code: 'H-GQ1',
+        title: 'Gold Qualifier 1',
+        level: 'gold',
+        type: 'qualifying',
+        transport: 'hillwalking',
+        start_date: '2027-08-10',
+        end_date: '2027-08-14',
+        teams: [],
+      },
+    ];
+
+    const bronzeTeam = {
+      ...makeTeam(31, 'H-BP1-1', 'practice', [makeMember(11, 'Bronze', 'Kid')]),
+      expedition_id: 102,
+      expedition_code: 'H-BP1',
+    };
+    const silverTeam = makeTeam(32, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
+    const goldTeam = {
+      ...makeTeam(33, 'H-GQ1-1', 'qualifier', [makeMember(21, 'Gold', 'Kid')]),
+      expedition_id: 202,
+      expedition_code: 'H-GQ1',
+    };
+
+    const { container } = render(
+      <CohortsContinuityView
+        level="bronze,silver,gold"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[goldTeam, silverTeam, bronzeTeam]}
+        practiceEvents={multiPracticeEvents}
+        qualifierEvents={multiQualifierEvents}
+        practiceExplorers={poolExplorers}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    const levelGroups = Array.from(container.querySelectorAll('.ems-award-level-group')).map((el) =>
+      el.getAttribute('data-testid')
+    );
+    expect(levelGroups).toEqual([
+      'award-level-group-bronze',
+      'award-level-group-silver',
+      'award-level-group-gold',
+    ]);
+
+    expect(screen.getByTestId('event-level-badge-H-BP1')).toHaveTextContent('Bronze');
+    expect(screen.getByTestId('event-level-badge-H-BP1')).toHaveClass('ems-pill--bronze');
+    expect(screen.getByTestId('event-level-badge-H-SP1')).toHaveTextContent('Silver');
+    expect(screen.getByTestId('event-level-badge-H-SP1')).toHaveClass('ems-pill--silver');
+    expect(screen.getByTestId('event-level-badge-H-GQ1')).toHaveTextContent('Gold');
+    expect(screen.getByTestId('event-level-badge-H-GQ1')).toHaveClass('ems-pill--gold');
+
+    fireEvent.click(screen.getByRole('button', { name: /Matched Teams/i }));
+    const matchedLevelGroups = Array.from(container.querySelectorAll('.ems-award-level-group')).map((el) =>
+      el.getAttribute('data-testid')
+    );
+    expect(matchedLevelGroups).toEqual([
+      'award-level-group-bronze',
+      'award-level-group-silver',
+      'award-level-group-gold',
+    ]);
+  });
 });

@@ -88,6 +88,23 @@ function extractAvailCodesFromPrefs(prefsJson: string | null, stage: 'practice' 
 
 const TEAM_VIEW_MODE_STORAGE_KEY = 'ems_team_builder_view_mode';
 
+type AwardLevel = 'bronze' | 'silver' | 'gold' | 'other';
+
+const AWARD_LEVEL_ORDER: AwardLevel[] = ['bronze', 'silver', 'gold', 'other'];
+
+const AWARD_LEVEL_LABELS: Record<AwardLevel, string> = {
+  bronze: 'Bronze',
+  silver: 'Silver',
+  gold: 'Gold',
+  other: 'Other',
+};
+
+function normalizeAwardLevel(raw?: string | null): AwardLevel {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'bronze' || v === 'silver' || v === 'gold') return v;
+  return 'other';
+}
+
 function readStoredViewMode(): 'by_event' | 'matched' {
   try {
     const stored = localStorage.getItem(TEAM_VIEW_MODE_STORAGE_KEY);
@@ -1067,6 +1084,37 @@ export default function CohortsContinuityView({
             );
           };
 
+          const eventLookup = new Map<number, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
+          const eventByCode = new Map<string, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
+          for (const ev of allEvents) {
+            eventLookup.set(ev.id, ev);
+            if (ev.event_code) {
+              eventByCode.set(`${ev.stage}_${ev.event_code}`, ev);
+            }
+          }
+
+          const defaultSingleLevel = (() => {
+            const parts = String(level || '')
+              .split(',')
+              .map((s) => s.trim().toLowerCase())
+              .filter(Boolean);
+            return parts.length === 1 ? normalizeAwardLevel(parts[0]) : 'other';
+          })();
+
+          const resolveTeamLevel = (t: any): AwardLevel => {
+            const tStage: 'practice' | 'qualifier' = t.stage === 'qualifier' ? 'qualifier' : 'practice';
+            const expId = Number(t.expedition_id || 0);
+            const evMeta =
+              (expId > 0 ? eventLookup.get(expId) : undefined) ||
+              (t.expedition_code ? eventByCode.get(`${tStage}_${t.expedition_code}`) : undefined);
+            const candidates = [t.dofe_level, t.level, evMeta?.level, t.members?.[0]?.dofe_level];
+            for (const c of candidates) {
+              const norm = normalizeAwardLevel(c);
+              if (norm !== 'other') return norm;
+            }
+            return defaultSingleLevel;
+          };
+
           const renderTeamCard = (team: any, partnerMemberIds?: Set<number>) => {
             const teamId = Number(team.team_post_id || team.id);
             const members: any[] = team.members || [];
@@ -1075,6 +1123,7 @@ export default function CohortsContinuityView({
               hasValidFirstAid(m.first_aid_level, m.first_aid_status, m.first_aid_expiry)
             ).length;
             const faOk = faCount >= 2;
+            const teamLevel = resolveTeamLevel(team);
             const isPractice = team.stage === 'practice';
             const teamStage: 'practice' | 'qualifier' = isPractice ? 'practice' : 'qualifier';
             const canAcceptDrop =
@@ -1127,6 +1176,11 @@ export default function CohortsContinuityView({
                     >
                       {isPractice ? 'Practice' : 'Qualifier'}
                     </span>
+                    {teamLevel !== 'other' && (
+                      <span className={`ems-pill ems-pill--${teamLevel}`}>
+                        {AWARD_LEVEL_LABELS[teamLevel]}
+                      </span>
+                    )}
                     <span className="ems-meta-text" style={{ fontSize: '11.5px' }}>
                       {onOpenEvent && team.expedition_id ? (
                         <button
@@ -1531,223 +1585,299 @@ export default function CohortsContinuityView({
             );
           }
 
-          if (stageFilter === 'all' && viewMode === 'matched') {
-            const practiceList = visibleTeams.filter((t) => t.stage === 'practice');
-            const qualifierList = visibleTeams.filter((t) => t.stage === 'qualifier');
-            const usedQualIds = new Set<number>();
-            const pairedRows: Array<{ practice: any; qualifier: any | null }> = [];
+          const teamsByLevel = new Map<AwardLevel, any[]>();
+          for (const lvl of AWARD_LEVEL_ORDER) {
+            teamsByLevel.set(lvl, []);
+          }
+          for (const team of visibleTeams) {
+            const lvl = resolveTeamLevel(team);
+            teamsByLevel.get(lvl)!.push(team);
+          }
 
-            for (const pTeam of practiceList) {
-              const pIds = new Set<number>(
-                (pTeam.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
-              );
-              let bestQ: any | null = null;
-              let bestOverlap = 0;
+          const activeLevelEntries = AWARD_LEVEL_ORDER
+            .map((lvl) => ({ lvl, teamsInLevel: teamsByLevel.get(lvl) || [] }))
+            .filter(({ teamsInLevel }) => teamsInLevel.length > 0);
 
-              for (const qTeam of qualifierList) {
-                const qKey = Number(qTeam.team_post_id || qTeam.id);
-                if (usedQualIds.has(qKey)) continue;
-                const overlap = (qTeam.members || []).filter((m: any) =>
-                  pIds.has(Number(m.expedition_signup_id || 0))
-                ).length;
-                if (overlap > bestOverlap) {
-                  bestOverlap = overlap;
-                  bestQ = qTeam;
-                }
-              }
-
-              if (bestQ && bestOverlap > 0) {
-                usedQualIds.add(Number(bestQ.team_post_id || bestQ.id));
-                pairedRows.push({ practice: pTeam, qualifier: bestQ });
-              } else {
-                pairedRows.push({ practice: pTeam, qualifier: null });
-              }
-            }
-
-            const unpairedQuals = qualifierList.filter(
-              (q) => !usedQualIds.has(Number(q.team_post_id || q.id))
-            );
+          const renderAwardLevelContainer = (
+            lvl: AwardLevel,
+            teamsInLevel: any[],
+            children: React.ReactNode
+          ) => {
+            const totalLevelExplorers = teamsInLevel.reduce((sum, t) => sum + (t.members?.length || 0), 0);
+            const cardBorderClass = lvl !== 'other' ? `ems-dashboard-level-card--${lvl}` : '';
+            const titleColorClass = lvl !== 'other' ? `ems-dashboard-level-title--${lvl}` : '';
+            const pillClass = lvl !== 'other' ? `ems-pill ems-pill--${lvl}` : 'ems-pill';
 
             return (
-              <div className="ems-teams-paired-list">
-                {pairedRows.map(({ practice, qualifier }) => {
-                  const pIds = new Set<number>(
-                    (practice.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
-                  );
-                  const qIds = qualifier
-                    ? new Set<number>(
-                        (qualifier.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
-                      )
-                    : undefined;
-                  const splitCount = qualifier
-                    ? Array.from(pIds).filter((id) => !qIds!.has(id)).length +
-                      Array.from(qIds!).filter((id) => !pIds.has(id)).length
-                    : 0;
+              <section
+                key={lvl}
+                className={`ems-panel ems-award-level-group ${cardBorderClass}`}
+                data-testid={`award-level-group-${lvl}`}
+                style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '14px' }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    paddingBottom: '8px',
+                    borderBottom: '1px solid #e2e8f0',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <span className={pillClass}>{AWARD_LEVEL_LABELS[lvl]}</span>
+                    <h2
+                      className={`ems-m-0 ${titleColorClass}`}
+                      style={{ fontSize: '15px', fontWeight: 700 }}
+                    >
+                      {AWARD_LEVEL_LABELS[lvl]} Award
+                    </h2>
+                  </span>
+                  <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
+                    {teamsInLevel.length} team{teamsInLevel.length === 1 ? '' : 's'} · {totalLevelExplorers} explorer{totalLevelExplorers === 1 ? '' : 's'}
+                  </span>
+                </div>
+                {children}
+              </section>
+            );
+          };
 
-                  return (
-                    <div key={`pair_${practice.team_post_id || practice.id}`} className="ems-paired-card">
-                      <div className="ems-paired-card__header">
-                        <span>
-                          Paired Stage Teams: <strong>{practice.name}</strong> ↔{' '}
-                          <strong>{qualifier ? qualifier.name : 'No linked Qualifier'}</strong>
-                        </span>
-                        {splitCount > 0 && (
-                          <span style={{ color: '#9a3412', fontSize: '11px' }}>
-                            {splitCount} split-date member{splitCount === 1 ? '' : 's'}
-                          </span>
-                        )}
-                      </div>
-                      <div className="ems-paired-card__grid">
-                        {renderTeamCard(practice, qIds)}
-                        {qualifier ? (
-                          renderTeamCard(qualifier, pIds)
-                        ) : (
-                          <div className="ems-panel ems-p-16" style={{ color: '#64748b', fontSize: '12px' }}>
-                            No matching Qualifier team linked yet. Use <strong>Copy to Qualifier…</strong> to create one.
+          if (stageFilter === 'all' && viewMode === 'matched') {
+            return (
+              <div className="ems-teams-paired-list" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                {activeLevelEntries.map(({ lvl, teamsInLevel }) => {
+                  const practiceList = teamsInLevel.filter((t) => t.stage === 'practice');
+                  const qualifierList = teamsInLevel.filter((t) => t.stage === 'qualifier');
+                  const usedQualIds = new Set<number>();
+                  const pairedRows: Array<{ practice: any; qualifier: any | null }> = [];
+
+                  for (const pTeam of practiceList) {
+                    const pIds = new Set<number>(
+                      (pTeam.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
+                    );
+                    let bestQ: any | null = null;
+                    let bestOverlap = 0;
+
+                    for (const qTeam of qualifierList) {
+                      const qKey = Number(qTeam.team_post_id || qTeam.id);
+                      if (usedQualIds.has(qKey)) continue;
+                      const overlap = (qTeam.members || []).filter((m: any) =>
+                        pIds.has(Number(m.expedition_signup_id || 0))
+                      ).length;
+                      if (overlap > bestOverlap) {
+                        bestOverlap = overlap;
+                        bestQ = qTeam;
+                      }
+                    }
+
+                    if (bestQ && bestOverlap > 0) {
+                      usedQualIds.add(Number(bestQ.team_post_id || bestQ.id));
+                      pairedRows.push({ practice: pTeam, qualifier: bestQ });
+                    } else {
+                      pairedRows.push({ practice: pTeam, qualifier: null });
+                    }
+                  }
+
+                  const unpairedQuals = qualifierList.filter(
+                    (q) => !usedQualIds.has(Number(q.team_post_id || q.id))
+                  );
+
+                  return renderAwardLevelContainer(
+                    lvl,
+                    teamsInLevel,
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {pairedRows.map(({ practice, qualifier }) => {
+                        const pIds = new Set<number>(
+                          (practice.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
+                        );
+                        const qIds = qualifier
+                          ? new Set<number>(
+                              (qualifier.members || []).map((m: any) => Number(m.expedition_signup_id || 0)).filter(Boolean)
+                            )
+                          : undefined;
+                        const splitCount = qualifier
+                          ? Array.from(pIds).filter((id) => !qIds!.has(id)).length +
+                            Array.from(qIds!).filter((id) => !pIds.has(id)).length
+                          : 0;
+
+                        return (
+                          <div key={`pair_${practice.team_post_id || practice.id}`} className="ems-paired-card">
+                            <div className="ems-paired-card__header">
+                              <span>
+                                Paired Stage Teams: <strong>{practice.name}</strong> ↔{' '}
+                                <strong>{qualifier ? qualifier.name : 'No linked Qualifier'}</strong>
+                              </span>
+                              {splitCount > 0 && (
+                                <span style={{ color: '#9a3412', fontSize: '11px' }}>
+                                  {splitCount} split-date member{splitCount === 1 ? '' : 's'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="ems-paired-card__grid">
+                              {renderTeamCard(practice, qIds)}
+                              {qualifier ? (
+                                renderTeamCard(qualifier, pIds)
+                              ) : (
+                                <div className="ems-panel ems-p-16" style={{ color: '#64748b', fontSize: '12px' }}>
+                                  No matching Qualifier team linked yet. Use <strong>Copy to Qualifier…</strong> to create one.
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        )}
-                      </div>
+                        );
+                      })}
+                      {unpairedQuals.length > 0 && (
+                        <div className="ems-teams-compact-grid">
+                          {unpairedQuals.map((q) => renderTeamCard(q))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
-                {unpairedQuals.length > 0 && (
-                  <div className="ems-teams-compact-grid">
-                    {unpairedQuals.map((q) => renderTeamCard(q))}
-                  </div>
-                )}
               </div>
             );
           }
 
-          const eventLookup = new Map<number, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
-          const eventByCode = new Map<string, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
-          for (const ev of allEvents) {
-            eventLookup.set(ev.id, ev);
-            if (ev.event_code) {
-              eventByCode.set(`${ev.stage}_${ev.event_code}`, ev);
-            }
-          }
-
-          const eventGroupsMap = new Map<
-            string,
-            {
-              key: string;
-              expedition_id: number;
-              event_code: string;
-              event_title: string;
-              start_date: string;
-              end_date: string;
-              stage: 'practice' | 'qualifier';
-              teams: any[];
-            }
-          >();
-
-          for (const team of visibleTeams) {
-            const stageVal: 'practice' | 'qualifier' = team.stage === 'qualifier' ? 'qualifier' : 'practice';
-            const expId = Number(team.expedition_id || 0);
-            const evMeta =
-              (expId > 0 ? eventLookup.get(expId) : undefined) ||
-              (team.expedition_code ? eventByCode.get(`${stageVal}_${team.expedition_code}`) : undefined);
-            const eventCode = team.expedition_code || evMeta?.event_code || 'Unassigned Event';
-            const groupKey = `${stageVal}_${expId || eventCode}`;
-            let group = eventGroupsMap.get(groupKey);
-            if (!group) {
-              group = {
-                key: groupKey,
-                expedition_id: expId || evMeta?.id || 0,
-                event_code: eventCode,
-                event_title: team.expedition_title || evMeta?.title || eventCode,
-                start_date: team.start_date || evMeta?.start_date || '',
-                end_date: team.end_date || evMeta?.end_date || '',
-                stage: stageVal,
-                teams: [],
-              };
-              eventGroupsMap.set(groupKey, group);
-            }
-            group.teams.push(team);
-          }
-
-          const eventGroups = Array.from(eventGroupsMap.values()).sort((a, b) => {
-            if (a.stage !== b.stage) return a.stage === 'practice' ? -1 : 1;
-            const dateCmp = a.start_date.localeCompare(b.start_date);
-            if (dateCmp !== 0) return dateCmp;
-            return a.event_code.localeCompare(b.event_code);
-          });
-
-          for (const g of eventGroups) {
-            g.teams.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-          }
-
           return (
             <div className="ems-teams-by-event-list" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {eventGroups.map((group) => {
-                const isPractice = group.stage === 'practice';
-                const totalExplorers = group.teams.reduce((sum, t) => sum + (t.members?.length || 0), 0);
-                const dateLabel = group.start_date
-                  ? group.end_date && group.end_date !== group.start_date
-                    ? `${formatDateShort(group.start_date)} – ${formatDateShort(group.end_date)}`
-                    : formatDateShort(group.start_date)
-                  : '';
+              {activeLevelEntries.map(({ lvl, teamsInLevel }) => {
+                const eventGroupsMap = new Map<
+                  string,
+                  {
+                    key: string;
+                    expedition_id: number;
+                    event_code: string;
+                    event_title: string;
+                    start_date: string;
+                    end_date: string;
+                    stage: 'practice' | 'qualifier';
+                    level: AwardLevel;
+                    teams: any[];
+                  }
+                >();
 
-                return (
-                  <section key={group.key} className="ems-event-team-group" data-testid={`event-group-${group.event_code}`}>
-                    <h3
-                      style={{
-                        margin: '0 0 10px 0',
-                        paddingBottom: '6px',
-                        borderBottom: '2px solid #e2e8f0',
-                        fontSize: '14.5px',
-                        color: '#0f172a',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '8px',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            background: isPractice ? '#dbeafe' : '#ede9fe',
-                            color: isPractice ? '#1e40af' : '#5b21b6',
-                            padding: '2px 8px',
-                            borderRadius: '4px',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          {isPractice ? 'Practice' : 'Qualifier'}
-                        </span>
-                        {onOpenEvent && group.expedition_id > 0 ? (
-                          <button
-                            type="button"
-                            className="button-link"
-                            style={{ fontWeight: 700, fontSize: '14.5px', padding: 0, textDecoration: 'none' }}
-                            onClick={() => onOpenEvent(group.expedition_id)}
+                for (const team of teamsInLevel) {
+                  const stageVal: 'practice' | 'qualifier' = team.stage === 'qualifier' ? 'qualifier' : 'practice';
+                  const expId = Number(team.expedition_id || 0);
+                  const evMeta =
+                    (expId > 0 ? eventLookup.get(expId) : undefined) ||
+                    (team.expedition_code ? eventByCode.get(`${stageVal}_${team.expedition_code}`) : undefined);
+                  const eventCode = team.expedition_code || evMeta?.event_code || 'Unassigned Event';
+                  const groupKey = `${stageVal}_${expId || eventCode}`;
+                  let group = eventGroupsMap.get(groupKey);
+                  if (!group) {
+                    group = {
+                      key: groupKey,
+                      expedition_id: expId || evMeta?.id || 0,
+                      event_code: eventCode,
+                      event_title: team.expedition_title || evMeta?.title || eventCode,
+                      start_date: team.start_date || evMeta?.start_date || '',
+                      end_date: team.end_date || evMeta?.end_date || '',
+                      stage: stageVal,
+                      level: lvl,
+                      teams: [],
+                    };
+                    eventGroupsMap.set(groupKey, group);
+                  }
+                  group.teams.push(team);
+                }
+
+                const eventGroups = Array.from(eventGroupsMap.values()).sort((a, b) => {
+                  if (a.stage !== b.stage) return a.stage === 'practice' ? -1 : 1;
+                  const dateCmp = a.start_date.localeCompare(b.start_date);
+                  if (dateCmp !== 0) return dateCmp;
+                  return a.event_code.localeCompare(b.event_code);
+                });
+
+                for (const g of eventGroups) {
+                  g.teams.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+                }
+
+                return renderAwardLevelContainer(
+                  lvl,
+                  teamsInLevel,
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {eventGroups.map((group) => {
+                      const isPractice = group.stage === 'practice';
+                      const totalExplorers = group.teams.reduce((sum, t) => sum + (t.members?.length || 0), 0);
+                      const dateLabel = group.start_date
+                        ? group.end_date && group.end_date !== group.start_date
+                          ? `${formatDateShort(group.start_date)} – ${formatDateShort(group.end_date)}`
+                          : formatDateShort(group.start_date)
+                        : '';
+                      const eventLevelPillClass =
+                        group.level !== 'other' ? `ems-pill ems-pill--${group.level}` : 'ems-pill';
+
+                      return (
+                        <section key={group.key} className="ems-event-team-group" data-testid={`event-group-${group.event_code}`}>
+                          <h3
+                            style={{
+                              margin: '0 0 10px 0',
+                              paddingBottom: '6px',
+                              borderBottom: '2px solid #e2e8f0',
+                              fontSize: '14.5px',
+                              color: '#0f172a',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              flexWrap: 'wrap',
+                            }}
                           >
-                            {group.event_code}
-                          </button>
-                        ) : (
-                          <span>{group.event_code}</span>
-                        )}
-                        {group.event_title && group.event_title !== group.event_code && (
-                          <span style={{ fontWeight: 400, color: '#475569' }}>— {group.event_title}</span>
-                        )}
-                        {dateLabel && (
-                          <span style={{ fontWeight: 500, color: '#64748b', fontSize: '12.5px' }}>
-                            ({dateLabel})
-                          </span>
-                        )}
-                      </span>
-                      <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
-                        {group.teams.length} team{group.teams.length === 1 ? '' : 's'} · {totalExplorers} explorer{totalExplorers === 1 ? '' : 's'}
-                      </span>
-                    </h3>
-                    <div className="ems-teams-compact-grid">
-                      {group.teams.map((team) => renderTeamCard(team))}
-                    </div>
-                  </section>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span
+                                className={eventLevelPillClass}
+                                data-testid={`event-level-badge-${group.event_code}`}
+                              >
+                                {AWARD_LEVEL_LABELS[group.level]}
+                              </span>
+                              <span
+                                style={{
+                                  background: isPractice ? '#dbeafe' : '#ede9fe',
+                                  color: isPractice ? '#1e40af' : '#5b21b6',
+                                  padding: '2px 8px',
+                                  borderRadius: '4px',
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  textTransform: 'uppercase',
+                                }}
+                              >
+                                {isPractice ? 'Practice' : 'Qualifier'}
+                              </span>
+                              {onOpenEvent && group.expedition_id > 0 ? (
+                                <button
+                                  type="button"
+                                  className="button-link"
+                                  style={{ fontWeight: 700, fontSize: '14.5px', padding: 0, textDecoration: 'none' }}
+                                  onClick={() => onOpenEvent(group.expedition_id)}
+                                >
+                                  {group.event_code}
+                                </button>
+                              ) : (
+                                <span>{group.event_code}</span>
+                              )}
+                              {group.event_title && group.event_title !== group.event_code && (
+                                <span style={{ fontWeight: 400, color: '#475569' }}>— {group.event_title}</span>
+                              )}
+                              {dateLabel && (
+                                <span style={{ fontWeight: 500, color: '#64748b', fontSize: '12.5px' }}>
+                                  ({dateLabel})
+                                </span>
+                              )}
+                            </span>
+                            <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
+                              {group.teams.length} team{group.teams.length === 1 ? '' : 's'} · {totalExplorers} explorer{totalExplorers === 1 ? '' : 's'}
+                            </span>
+                          </h3>
+                          <div className="ems-teams-compact-grid">
+                            {group.teams.map((team) => renderTeamCard(team))}
+                          </div>
+                        </section>
+                      );
+                    })}
+                  </div>
                 );
               })}
             </div>
