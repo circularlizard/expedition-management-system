@@ -967,13 +967,6 @@ export const LeaderDashboard: React.FC = () => {
                                 <li>Click any blue number to jump straight to the matching explorers in <strong>Explorer Signups</strong>.</li>
                             </ul>
                         </div>
-                        <div className="ems-summary-note-card__col">
-                            <h4>Unassigned / No-Unit codes</h4>
-                            <ul>
-                                <li>Codes ending in <strong>-NL</strong> (e.g. <code>BO-NL</code>, <code>PE-NL</code>, <code>BR-NL</code>) or <strong>-YL</strong> indicate district-registered explorers or Young Leaders not linked to a specific ESU.</li>
-                                <li><strong>Unassigned</strong> lists sign-ups awaiting unit matching by the expedition coordinator.</li>
-                            </ul>
-                        </div>
                     </div>
                 </div>
                 </ModuleErrorBoundary>
