@@ -15,6 +15,8 @@ export interface LeaderTeamMember {
   is_own_scope: boolean;
   practice_unavailable?: boolean;
   qualifier_unavailable?: boolean;
+  practice_alt_codes?: string[];
+  qualifier_alt_codes?: string[];
 }
 
 export interface LeaderTeamHeader {
@@ -66,6 +68,7 @@ interface TeamCardData {
     unit_name: string;
     is_own_scope: boolean;
     is_unavailable: boolean;
+    no_planned_event?: boolean;
   }>;
 }
 
@@ -186,6 +189,42 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
     [data]
   );
 
+  const plannedCodesByStage = useMemo(() => {
+    const practice = new Set<string>();
+    const qualifier = new Set<string>();
+    for (const ev of data?.events_legend || []) {
+      const code = String(ev.event_code || '').trim().toUpperCase();
+      if (!code) continue;
+      const st = String(ev.stage || '').toLowerCase();
+      if (st === 'practice') practice.add(code);
+      else qualifier.add(code);
+    }
+    return { practice, qualifier };
+  }, [data?.events_legend]);
+
+  const mapCardMember = useCallback(
+    (m: LeaderTeamMember, stage: 'practice' | 'qualifier') => {
+      const isUnavailable = Boolean(
+        m.is_own_scope && (stage === 'practice' ? m.practice_unavailable : m.qualifier_unavailable)
+      );
+      const altCodes = stage === 'practice' ? m.practice_alt_codes : m.qualifier_alt_codes;
+      let noPlannedEvent = false;
+      if (isUnavailable && altCodes !== undefined) {
+        const cleaned = altCodes.map((c) => String(c || '').trim().toUpperCase()).filter((c) => c !== '' && c !== 'NONE');
+        const plannedSet = stage === 'practice' ? plannedCodesByStage.practice : plannedCodesByStage.qualifier;
+        noPlannedEvent = plannedSet.size > 0 ? !cleaned.some((c) => plannedSet.has(c)) : cleaned.length === 0;
+      }
+      return {
+        explorer_name: m.explorer_name,
+        unit_name: m.unit_name,
+        is_own_scope: m.is_own_scope,
+        is_unavailable: isUnavailable,
+        no_planned_event: noPlannedEvent,
+      };
+    },
+    [plannedCodesByStage]
+  );
+
   // Extract individual Practice & Qualifier team cards grouped by event for the default view.
   const eventGroups = useMemo(() => {
     const groupsMap = new Map<
@@ -204,14 +243,7 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
     const addTeamCard = (header: LeaderTeamHeader, stage: 'practice' | 'qualifier', members: LeaderTeamMember[]) => {
       const stageMembers = members
         .filter((m) => (stage === 'practice' ? m.membership !== 'qualifier_only' : m.membership !== 'practice_only'))
-        .map((m) => ({
-          explorer_name: m.explorer_name,
-          unit_name: m.unit_name,
-          is_own_scope: m.is_own_scope,
-          is_unavailable: Boolean(
-            m.is_own_scope && (stage === 'practice' ? m.practice_unavailable : m.qualifier_unavailable)
-          ),
-        }));
+        .map((m) => mapCardMember(m, stage));
 
       const groupLevel = normalizeAwardLevel(header.dofe_level);
       const groupKey = `${groupLevel}_${stage}_${header.expedition_code || header.team_post_id}`;
@@ -324,7 +356,11 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                 gap: '10px',
                 padding: '8px 14px',
                 borderBottom: idx < card.members.length - 1 ? '1px solid #f1f5f9' : 'none',
-                background: m.is_unavailable ? '#fffbeb' : undefined,
+                background: m.is_unavailable
+                  ? m.no_planned_event
+                    ? '#f5f3ff'
+                    : '#fffbeb'
+                  : undefined,
               }}
             >
               <div style={{ minWidth: 0 }}>
@@ -338,9 +374,9 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
               {m.is_unavailable && (
                 <span
                   style={{
-                    background: '#fee2e2',
-                    color: '#991b1b',
-                    border: '1px solid #fca5a5',
+                    background: m.no_planned_event ? '#ede9fe' : '#fee2e2',
+                    color: m.no_planned_event ? '#5b21b6' : '#991b1b',
+                    border: m.no_planned_event ? '1px solid #c4b5fd' : '1px solid #fca5a5',
                     padding: '2px 8px',
                     borderRadius: '999px',
                     fontSize: '11px',
@@ -348,7 +384,7 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Not listed as available
+                  {m.no_planned_event ? 'Unavailable all dates' : 'Unavailable this date'}
                 </span>
               )}
             </li>
@@ -661,12 +697,7 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                         header: pair.practice,
                         members: pair.unified_members
                           .filter((m) => m.membership !== 'qualifier_only')
-                          .map((m) => ({
-                            explorer_name: m.explorer_name,
-                            unit_name: m.unit_name,
-                            is_own_scope: m.is_own_scope,
-                            is_unavailable: Boolean(m.is_own_scope && m.practice_unavailable),
-                          })),
+                          .map((m) => mapCardMember(m, 'practice')),
                       }
                     : null;
 
@@ -675,12 +706,7 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                         header: pair.qualifier,
                         members: pair.unified_members
                           .filter((m) => m.membership !== 'practice_only')
-                          .map((m) => ({
-                            explorer_name: m.explorer_name,
-                            unit_name: m.unit_name,
-                            is_own_scope: m.is_own_scope,
-                            is_unavailable: Boolean(m.is_own_scope && m.qualifier_unavailable),
-                          })),
+                          .map((m) => mapCardMember(m, 'qualifier')),
                       }
                     : null;
 

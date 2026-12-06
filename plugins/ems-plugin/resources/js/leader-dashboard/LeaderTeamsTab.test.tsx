@@ -82,7 +82,7 @@ describe('LeaderTeamsTab', () => {
       expect(screen.getByText(/Borders Qualifier 3/)).toBeTruthy();
       expect(screen.getAllByText('Kara Lear').length).toBe(2);
       expect(screen.getByText('Dylan Ballantyne')).toBeTruthy();
-      expect(screen.getByText('Not listed as available')).toBeTruthy();
+      expect(screen.getByText('Unavailable this date')).toBeTruthy();
       expect(screen.queryByText(/Alt\. Dates/i)).toBeNull();
       expect(screen.queryByText(/ASN/i)).toBeNull();
     });
@@ -184,6 +184,70 @@ describe('LeaderTeamsTab', () => {
       expect(screen.queryByRole('button', { name: 'Bronze' })).toBeNull();
       expect(screen.queryByRole('button', { name: /Paddling/i })).toBeNull();
       expect(screen.queryByRole('button', { name: /Biking/i })).toBeNull();
+    });
+  });
+
+  it('distinguishes Unavailable this date from Unavailable all dates when no planned event matches', async () => {
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        visibility: 'review',
+        scope_labels: ['PE-Wildfire'],
+        is_all_units: false,
+        events_legend: [
+          { event_code: 'H-SP1', stage: 'practice', date_label: '1–3 May' },
+          { event_code: 'H-SP2', stage: 'practice', date_label: '4–6 Jun' },
+        ],
+        paired_rows: [
+          {
+            practice: {
+              team_post_id: 101,
+              name: 'H-SP2-1',
+              expedition_code: 'H-SP2',
+              expedition_title: 'Pentlands Practice 2',
+              start_date: '2026-06-04',
+              date_label: '4–6 Jun',
+              stage: 'practice',
+              dofe_level: 'silver',
+              member_count: 2,
+              size_ok: false,
+            },
+            qualifier: null,
+            split_count: 0,
+            unified_members: [
+              {
+                explorer_name: 'Alice Alt',
+                unit_name: 'PE-Wildfire',
+                membership: 'practice_only',
+                is_own_scope: true,
+                practice_unavailable: true,
+                practice_alt_codes: ['H-SP1'],
+              },
+              {
+                explorer_name: 'Bob None',
+                unit_name: 'PE-Wildfire',
+                membership: 'practice_only',
+                is_own_scope: true,
+                practice_unavailable: true,
+                practice_alt_codes: ['NONE'],
+              },
+            ],
+          },
+        ],
+        unpaired_qualifiers: [],
+      }),
+    }));
+
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    render(<LeaderTeamsTab rootUrl="/wp-json/ems/v1" nonce="test-nonce" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Alice Alt')).toBeTruthy();
+      expect(screen.getByText('Bob None')).toBeTruthy();
+      expect(screen.getByText('Unavailable this date')).toBeTruthy();
+      expect(screen.getByText('Unavailable all dates')).toBeTruthy();
     });
   });
 });
