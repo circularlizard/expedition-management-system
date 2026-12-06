@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace EMS\Modules\LeaderDashboard;
 
 use EMS\Core\Feature_Flags;
+use EMS\Data\Expedition_Repository;
 use EMS\Modules\Expeditions\Services\TeamReportService;
 use EMS\Services\LeaderAccessScopeService;
 
@@ -20,13 +21,16 @@ class Leader_Dashboard_Teams_Controller {
 
 	private LeaderAccessScopeService $scope_service;
 	private ?TeamReportService $report_service;
+	private ?Expedition_Repository $expedition_repo;
 
 	public function __construct(
 		?LeaderAccessScopeService $scope_service = null,
-		?TeamReportService $report_service = null
+		?TeamReportService $report_service = null,
+		?Expedition_Repository $expedition_repo = null
 	) {
-		$this->scope_service  = $scope_service ?? new LeaderAccessScopeService();
-		$this->report_service = $report_service;
+		$this->scope_service   = $scope_service ?? new LeaderAccessScopeService();
+		$this->report_service  = $report_service;
+		$this->expedition_repo = $expedition_repo;
 	}
 
 	public function register_routes(): void {
@@ -169,18 +173,95 @@ class Leader_Dashboard_Teams_Controller {
 			);
 		}
 
+		$available_scopes = $this->resolve_available_scopes();
+
 		return new \WP_REST_Response(
 			array(
 				'visibility'          => $visibility,
 				'is_admin'            => $is_admin,
 				'scope_labels'        => $scope['scope_labels'],
 				'is_all_units'        => $scope['is_all'],
+				'available_scopes'    => $available_scopes,
 				'events_legend'       => $report['events_legend'] ?? array(),
 				'paired_rows'         => $filtered_pairs,
 				'unpaired_qualifiers' => $filtered_unpaired,
 			),
 			200
 		);
+	}
+
+	/**
+	 * Computes scheduled DofE levels and transport modes from active non-archived expeditions.
+	 *
+	 * @return array{levels: array<int, string>, transports: array<int, string>, by_level: array<string, array<int, string>>}
+	 */
+	private function resolve_available_scopes(): array {
+		$repo = $this->expedition_repo;
+		if ( $repo === null ) {
+			if ( ! function_exists( 'get_posts' ) ) {
+				return array( 'levels' => array(), 'transports' => array(), 'by_level' => array() );
+			}
+			$repo = new Expedition_Repository();
+		}
+
+		$level_order     = array( 'bronze', 'silver', 'gold' );
+		$transport_order = array( 'hillwalking', 'biking', 'paddling' );
+		$levels_found    = array();
+		$modes_found     = array();
+		$by_level        = array();
+
+		foreach ( $repo->list_all_chronological() as $ev ) {
+			$status = strtolower( trim( (string) ( $ev['ems_status'] ?? '' ) ) );
+			if ( $status === 'archived' ) {
+				continue;
+			}
+			$type = strtolower( trim( (string) ( $ev['ems_type'] ?? '' ) ) );
+			if ( $type !== 'practice' && $type !== 'qualifying' && $type !== 'qualifier' ) {
+				continue;
+			}
+			$lvl  = strtolower( trim( (string) ( $ev['ems_level'] ?? '' ) ) );
+			$mode = $this->normalize_ui_transport( (string) ( $ev['ems_transport'] ?? 'hillwalking' ) );
+
+			if ( ! in_array( $mode, $transport_order, true ) ) {
+				continue;
+			}
+
+			$ev_levels = $lvl === 'multiple' ? $level_order : ( in_array( $lvl, $level_order, true ) ? array( $lvl ) : array() );
+			foreach ( $ev_levels as $l ) {
+				$levels_found[ $l ]      = true;
+				$modes_found[ $mode ]    = true;
+				$by_level[ $l ][ $mode ] = true;
+			}
+		}
+
+		$ordered_levels = array_values( array_filter( $level_order, static fn( string $l ): bool => isset( $levels_found[ $l ] ) ) );
+		$ordered_modes  = array_values( array_filter( $transport_order, static fn( string $m ): bool => isset( $modes_found[ $m ] ) ) );
+		$ordered_by_lvl = array();
+		foreach ( $ordered_levels as $l ) {
+			$ordered_by_lvl[ $l ] = array_values(
+				array_filter( $transport_order, static fn( string $m ): bool => isset( $by_level[ $l ][ $m ] ) )
+			);
+		}
+
+		return array(
+			'levels'     => $ordered_levels,
+			'transports' => $ordered_modes,
+			'by_level'   => $ordered_by_lvl,
+		);
+	}
+
+	private function normalize_ui_transport( string $raw ): string {
+		$n = strtolower( trim( $raw ) );
+		if ( $n === 'foot' || $n === 'walking' || $n === 'hillwalking' ) {
+			return 'hillwalking';
+		}
+		if ( $n === 'bike' || $n === 'cycling' || $n === 'biking' ) {
+			return 'biking';
+		}
+		if ( $n === 'canoe' || $n === 'paddle' || $n === 'paddling' ) {
+			return 'paddling';
+		}
+		return $n;
 	}
 
 	/**

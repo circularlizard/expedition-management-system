@@ -38,11 +38,18 @@ export interface LeaderTeamPair {
   unified_members: LeaderTeamMember[];
 }
 
+export interface AvailableScopes {
+  levels: string[];
+  transports: string[];
+  by_level: Record<string, string[]>;
+}
+
 export interface LeaderTeamsResponse {
   visibility: 'hidden' | 'review' | 'confirmed' | 'unavailable' | string;
   is_admin?: boolean;
   scope_labels: string[];
   is_all_units: boolean;
+  available_scopes?: AvailableScopes;
   events_legend: Array<{ event_code: string; stage: string; date_label: string }>;
   paired_rows: LeaderTeamPair[];
   unpaired_qualifiers: LeaderTeamPair[];
@@ -73,6 +80,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<LeaderTeamsResponse | null>(null);
 
+  const [availableScopes, setAvailableScopes] = useState<AvailableScopes | null>(null);
+
   const fetchTeams = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -88,7 +97,11 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
       if (!res.ok || (json && json.code && json.message)) {
         throw new Error(json?.message || `Failed to load teams (HTTP ${res.status})`);
       }
-      setData(json as LeaderTeamsResponse);
+      const typed = json as LeaderTeamsResponse;
+      setData(typed);
+      if (typed.available_scopes && typed.available_scopes.levels.length > 0) {
+        setAvailableScopes(typed.available_scopes);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load teams.');
     } finally {
@@ -99,6 +112,41 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
   useEffect(() => {
     void fetchTeams();
   }, [fetchTeams]);
+
+  const scheduledLevels = availableScopes?.levels ?? [];
+  const visibleLevels =
+    scheduledLevels.length > 0
+      ? [
+          ...(scheduledLevels.length > 1 ? [{ key: 'all', label: 'All Levels' }] : []),
+          ...LEVELS.filter((l) => l.key !== 'all' && scheduledLevels.includes(l.key)),
+        ]
+      : LEVELS;
+
+  const scheduledTransportsForLevel =
+    availableScopes && availableScopes.transports.length > 0
+      ? level !== 'all' && availableScopes.by_level[level]?.length
+        ? availableScopes.by_level[level]
+        : availableScopes.transports
+      : [];
+
+  const visibleTransports =
+    scheduledTransportsForLevel.length > 0
+      ? TRANSPORTS.filter((t) => scheduledTransportsForLevel.includes(t.key))
+      : TRANSPORTS;
+
+  useEffect(() => {
+    if (scheduledLevels.length === 1 && level === 'all') {
+      setLevel(scheduledLevels[0]);
+    } else if (level !== 'all' && scheduledLevels.length > 0 && !scheduledLevels.includes(level)) {
+      setLevel(scheduledLevels.length > 1 ? 'all' : scheduledLevels[0]);
+    }
+  }, [scheduledLevels, level]);
+
+  useEffect(() => {
+    if (scheduledTransportsForLevel.length > 0 && !scheduledTransportsForLevel.includes(transport)) {
+      setTransport(scheduledTransportsForLevel[0]);
+    }
+  }, [scheduledTransportsForLevel, transport]);
 
   const allCards: LeaderTeamPair[] = [
     ...(data?.paired_rows || []),
@@ -168,34 +216,38 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
         className="ems-leader-dashboard__filters ems-mb-20"
         style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}
       >
-        <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by DofE level">
-          <span className="ems-toolbar__label">Level:</span>
-          {LEVELS.map((l) => (
-            <button
-              key={l.key}
-              type="button"
-              className={`button button-small ${level === l.key ? 'button-primary' : ''}`}
-              onClick={() => setLevel(l.key)}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+        {visibleLevels.length > 1 && (
+          <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by DofE level">
+            <span className="ems-toolbar__label">Level:</span>
+            {visibleLevels.map((l) => (
+              <button
+                key={l.key}
+                type="button"
+                className={`button button-small ${level === l.key ? 'button-primary' : ''}`}
+                onClick={() => setLevel(l.key)}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-        <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by transport mode">
-          <span className="ems-toolbar__label">Mode:</span>
-          {TRANSPORTS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`button button-small ${transport === t.key ? 'button-primary' : ''}`}
-              onClick={() => setTransport(t.key)}
-            >
-              <FontAwesomeIcon icon={t.icon} style={{ marginRight: '4px' }} />
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {visibleTransports.length > 1 && (
+          <div className="ems-flex-center ems-gap-8" role="group" aria-label="Filter teams by transport mode">
+            <span className="ems-toolbar__label">Mode:</span>
+            {visibleTransports.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={`button button-small ${transport === t.key ? 'button-primary' : ''}`}
+                onClick={() => setTransport(t.key)}
+              >
+                <FontAwesomeIcon icon={t.icon} style={{ marginRight: '4px' }} />
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {data?.events_legend && data.events_legend.length > 0 && (

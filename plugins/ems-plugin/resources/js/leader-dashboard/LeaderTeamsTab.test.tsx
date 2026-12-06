@@ -127,4 +127,40 @@ describe('LeaderTeamsTab', () => {
       expect(screen.getByText('Kara Lear')).toBeTruthy();
     });
   });
+
+  it('only shows filters for scheduled levels and hides transport filter when only one mode is scheduled', async () => {
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        visibility: 'review',
+        is_admin: false,
+        scope_labels: ['All Units'],
+        is_all_units: true,
+        available_scopes: {
+          levels: ['silver', 'gold'],
+          transports: ['hillwalking'],
+          by_level: {
+            silver: ['hillwalking'],
+            gold: ['hillwalking'],
+          },
+        },
+        events_legend: [],
+        paired_rows: [],
+        unpaired_qualifiers: [],
+      }),
+    }));
+
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    render(<LeaderTeamsTab rootUrl="/wp-json/ems/v1" nonce="test-nonce" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Silver' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Gold' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Bronze' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Paddling/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Biking/i })).toBeNull();
+    });
+  });
 });
