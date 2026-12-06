@@ -6,6 +6,8 @@ import {
   faWater,
   faEnvelope,
   faWandMagicSparkles,
+  faFilePdf,
+  faRightLeft,
 } from '@fortawesome/free-solid-svg-icons';
 
 export type PlanningLevel = 'bronze' | 'silver' | 'gold';
@@ -20,6 +22,9 @@ export interface TeamScopeBarProps {
   onChangeTransport: (transport: string) => void;
   onOpenNotify: () => void;
   onOpenAutoPropose?: () => void;
+  onOpenConflictResolver?: () => void;
+  onExportPdf?: () => void;
+  exportingPdf?: boolean;
 }
 
 const ALLOWED_TRANSPORTS = [
@@ -36,6 +41,9 @@ export const TeamScopeBar: React.FC<TeamScopeBarProps> = ({
   onChangeTransport,
   onOpenNotify,
   onOpenAutoPropose,
+  onOpenConflictResolver,
+  onExportPdf,
+  exportingPdf = false,
 }) => {
   const allSelected = ALL_LEVELS.every((l) => levels.includes(l));
 
@@ -102,7 +110,22 @@ export const TeamScopeBar: React.FC<TeamScopeBarProps> = ({
       </div>
     </div>
 
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      {onOpenConflictResolver && (
+        <button type="button" className="button button-secondary" onClick={onOpenConflictResolver}>
+          <FontAwesomeIcon icon={faRightLeft} /> Resolve Conflicts
+        </button>
+      )}
+      {onExportPdf && (
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={exportingPdf}
+          onClick={onExportPdf}
+        >
+          <FontAwesomeIcon icon={faFilePdf} /> {exportingPdf ? 'Generating PDF…' : 'Export Review PDF'}
+        </button>
+      )}
       {onOpenAutoPropose && (
         <button type="button" className="button button-secondary" onClick={onOpenAutoPropose}>
           <FontAwesomeIcon icon={faWandMagicSparkles} /> Auto-Propose Teams

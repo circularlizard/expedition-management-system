@@ -10,6 +10,7 @@ import TeamsReadinessView from './TeamsReadinessView';
 import { EventForm } from './EventForm';
 import { ManualNotifyModal } from './ManualNotifyModal';
 import { AutoProposeTeamsModal } from './AutoProposeTeamsModal';
+import { DateConflictResolverModal } from './DateConflictResolverModal';
 import Explorer360Drawer from '../shared/Explorer360Drawer';
 import { PlanningLevel, TeamScopeBar } from './TeamScopeBar';
 import { useTeamPlanningData } from './useTeamPlanningData';
@@ -53,6 +54,11 @@ const ExpeditionBoard: React.FC = () => {
     const [planningTransport, setPlanningTransport] = useState<string>('hillwalking');
     const [notifyModalOpts, setNotifyModalOpts] = useState<NotifyModalOptions | null>(null);
     const [autoProposeOpen, setAutoProposeOpen] = useState<boolean>(false);
+    const [conflictModalState, setConflictModalState] = useState<{ open: boolean; focusSignupId: number | null }>({
+        open: false,
+        focusSignupId: null,
+    });
+    const [exportingPdf, setExportingPdf] = useState<boolean>(false);
     const [drawerTarget, setDrawerTarget] = useState<{ scoutId?: number; signupId?: number } | null>(null);
 
     const isPlanningTab = activeTab === 'team-builder' || activeTab === 'date-grid';
@@ -133,6 +139,47 @@ const ExpeditionBoard: React.FC = () => {
         },
         []
     );
+
+    const handleExportReviewPdf = useCallback(async () => {
+        setExportingPdf(true);
+        planningData.setFeedback(null);
+        try {
+            const params = new URLSearchParams({
+                dofe_level: planningLevels.join(',') || 'silver',
+                transport_mode: toCohortTransportMode(planningTransport),
+            });
+            const res = await fetch(`${config.root_url}/teams-builder/report-pdf?${params.toString()}`, {
+                headers: { 'X-WP-Nonce': config.nonce },
+            });
+            const contentType = res.headers.get('content-type') || '';
+            if (!res.ok || contentType.includes('application/json')) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData?.message || `Failed to generate PDF report (HTTP ${res.status})`);
+            }
+            const blob = await res.blob();
+            const disposition = res.headers.get('content-disposition') || '';
+            const match = disposition.match(/filename="?([^"]+)"?/i);
+            const filename =
+                match?.[1] ||
+                `ems-teams-review-${planningLevels.join('-') || 'all'}-${planningTransport}.pdf`;
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            planningData.setFeedback({
+                ok: false,
+                msg: err instanceof Error ? err.message : 'Failed to generate PDF report.',
+            });
+        } finally {
+            setExportingPdf(false);
+        }
+    }, [planningLevels, planningTransport, config.root_url, config.nonce, planningData]);
 
     const handleBack = () => {
         setSelectedEvent(null);
@@ -270,6 +317,13 @@ const ExpeditionBoard: React.FC = () => {
                             pendingNotifyCount={planningData.pendingNotifyCount}
                             onChangeLevels={setPlanningLevels}
                             onChangeTransport={setPlanningTransport}
+                            onOpenConflictResolver={
+                                activeTab === 'team-builder'
+                                    ? () => setConflictModalState({ open: true, focusSignupId: null })
+                                    : undefined
+                            }
+                            onExportPdf={activeTab === 'team-builder' ? () => void handleExportReviewPdf() : undefined}
+                            exportingPdf={exportingPdf}
                             onOpenAutoPropose={activeTab === 'team-builder' ? () => setAutoProposeOpen(true) : undefined}
                             onOpenNotify={() =>
                                 setNotifyModalOpts({
@@ -302,6 +356,9 @@ const ExpeditionBoard: React.FC = () => {
                                     onOpenNotifyModal={(opts) => setNotifyModalOpts(opts)}
                                     onOpenEvent={handleOpenEventById}
                                     onInspectExplorer={(target) => setDrawerTarget(target)}
+                                    onOpenConflictResolver={(signupId) =>
+                                        setConflictModalState({ open: true, focusSignupId: signupId ?? null })
+                                    }
                                 />
                             </ModuleErrorBoundary>
                         ) : (
@@ -336,6 +393,22 @@ const ExpeditionBoard: React.FC = () => {
                                     rootUrl={config.root_url}
                                     nonce={config.nonce}
                                     onRefreshAll={planningData.fetchAllData}
+                                    onFeedback={planningData.setFeedback}
+                                />
+                            </ModuleErrorBoundary>
+                        )}
+
+                        {conflictModalState.open && (
+                            <ModuleErrorBoundary moduleName="Date Conflict Resolver">
+                                <DateConflictResolverModal
+                                    isOpen={true}
+                                    onClose={() => setConflictModalState({ open: false, focusSignupId: null })}
+                                    levels={planningLevels}
+                                    transport={planningTransport}
+                                    rootUrl={config.root_url}
+                                    nonce={config.nonce}
+                                    focusSignupId={conflictModalState.focusSignupId}
+                                    onResolved={planningData.fetchAllData}
                                     onFeedback={planningData.setFeedback}
                                 />
                             </ModuleErrorBoundary>

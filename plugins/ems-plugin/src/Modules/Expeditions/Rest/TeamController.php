@@ -8,6 +8,8 @@ use EMS\Data\Expedition_Repository;
 use EMS\Data\Team_Member_Repository;
 use EMS\Data\Team_Repository;
 use EMS\Modules\Expeditions\Services\TeamReadinessService;
+use EMS\Modules\Expeditions\Services\TeamReportPdfGenerator;
+use EMS\Modules\Expeditions\Services\TeamReportService;
 use EMS\Modules\Expeditions\Services\TeamSolverService;
 use EMS\Modules\Expeditions\Services\WishlistMatcherService;
 use EMS\Modules\Expeditions\Services\WishlistPreferenceRepository;
@@ -28,6 +30,7 @@ class TeamController {
 	private ?WishlistPreferenceRepository $preference_repo;
 	private ?WishlistMatcherService $wishlist_matcher;
 	private ?TeamSolverService $team_solver;
+	private ?TeamReportService $report_service;
 
 	public function __construct(
 		?Expedition_Repository $expeditions = null,
@@ -36,7 +39,8 @@ class TeamController {
 		?SignupStatusTransitionService $transitions = null,
 		?WishlistPreferenceRepository $preference_repo = null,
 		?WishlistMatcherService $wishlist_matcher = null,
-		?TeamSolverService $team_solver = null
+		?TeamSolverService $team_solver = null,
+		?TeamReportService $report_service = null
 	) {
 		$this->expeditions      = $expeditions ?? new Expedition_Repository();
 		$this->teams            = $teams ?? new Team_Repository();
@@ -44,6 +48,18 @@ class TeamController {
 		$this->preference_repo  = $preference_repo;
 		$this->wishlist_matcher = $wishlist_matcher;
 		$this->team_solver      = $team_solver;
+		$this->report_service   = $report_service;
+	}
+
+	private function get_report_service(): TeamReportService {
+		if ( $this->report_service === null ) {
+			$this->report_service = new TeamReportService(
+				$this->expeditions,
+				null,
+				$this->get_preference_repo()
+			);
+		}
+		return $this->report_service;
 	}
 
 	private function get_preference_repo(): WishlistPreferenceRepository {
@@ -323,6 +339,36 @@ class TeamController {
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'apply_proposed_teams' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/teams-builder/report-pdf',
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'export_teams_report_pdf' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/teams-builder/conflict-solutions',
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_conflict_solutions' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/teams/swap-members',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'swap_team_members' ),
 				'permission_callback' => array( $this, 'check_permission' ),
 			)
 		);
@@ -1046,6 +1092,183 @@ class TeamController {
 		$body   = $this->get_request_body( $request );
 		$result = $this->get_team_solver()->apply( $body );
 		return new \WP_REST_Response( $result, 200 );
+	}
+
+	public function get_conflict_solutions( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$levels    = $this->parse_levels_param( (string) ( $request->get_param( 'dofe_level' ) ?? 'silver' ) );
+		$transport = sanitize_text_field( (string) ( $request->get_param( 'transport_mode' ) ?? 'foot' ) );
+
+		$report = $this->get_report_service()->build_report_data( $levels, $transport );
+
+		return new \WP_REST_Response(
+			array(
+				'scope'     => $report['scope'] ?? array(),
+				'summary'   => $report['conflict_summary'] ?? array(),
+				'conflicts' => $report['conflicts'] ?? array(),
+			),
+			200
+		);
+	}
+
+	public function export_teams_report_pdf( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$levels    = $this->parse_levels_param( (string) ( $request->get_param( 'dofe_level' ) ?? 'silver' ) );
+		$transport = sanitize_text_field( (string) ( $request->get_param( 'transport_mode' ) ?? 'foot' ) );
+
+		$report = $this->get_report_service()->build_report_data( $levels, $transport );
+
+		$level_slug     = count( $levels ) === 3 ? 'all' : implode( '-', $levels );
+		$transport_slug = $this->normalize_transport( $transport ) === 'foot' ? 'hillwalking' : $this->normalize_transport( $transport );
+		$date_slug      = gmdate( 'Y-m-d' );
+		$filename       = sprintf( 'ems-teams-review-%s-%s-%s.pdf', $level_slug ?: 'all', $transport_slug ?: 'all', $date_slug );
+
+		TeamReportPdfGenerator::stream_pdf( $report, $filename );
+
+		return new \WP_REST_Response( null, 200 );
+	}
+
+	public function swap_team_members( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$body = $this->get_request_body( $request );
+
+		$team_a_id   = absint( $body['team_a_id'] ?? 0 );
+		$team_b_id   = absint( $body['team_b_id'] ?? 0 );
+		$a_signup_id = absint( $body['member_a_signup_id'] ?? 0 );
+		$a_scout_id  = absint( $body['member_a_scout_id'] ?? 0 );
+		$b_signup_id = absint( $body['member_b_signup_id'] ?? 0 );
+		$b_scout_id  = absint( $body['member_b_scout_id'] ?? 0 );
+
+		if ( $team_a_id <= 0 || $team_b_id <= 0 ) {
+			return $this->error( 'ems_invalid_team', 'Valid team_a_id and team_b_id are required.', 400 );
+		}
+		if ( $team_a_id === $team_b_id ) {
+			return $this->error( 'ems_same_team', 'Teams must be different to swap members.', 400 );
+		}
+		if ( ( $a_signup_id <= 0 && $a_scout_id <= 0 ) || ( $b_signup_id <= 0 && $b_scout_id <= 0 ) ) {
+			return $this->error( 'ems_missing_member', 'Both members must specify an expedition_signup_id or scout_id.', 400 );
+		}
+
+		$post_a = get_post( $team_a_id );
+		$post_b = get_post( $team_b_id );
+		if ( ! $post_a || $post_a->post_type !== 'team' || ! $post_b || $post_b->post_type !== 'team' ) {
+			return $this->error( 'ems_team_not_found', 'One or both teams were not found.', 404 );
+		}
+
+		global $wpdb;
+		$tm_table = $wpdb->prefix . 'ems_team_members';
+
+		$lookup_a = $a_signup_id > 0 ? $a_signup_id : $a_scout_id;
+		$row_a    = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, team_post_id, scout_id, user_id, expedition_signup_id, notification_status
+				FROM {$tm_table}
+				WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))
+				LIMIT 1",
+				$team_a_id,
+				$lookup_a,
+				$lookup_a,
+				$lookup_a
+			),
+			ARRAY_A
+		);
+
+		$lookup_b = $b_signup_id > 0 ? $b_signup_id : $b_scout_id;
+		$row_b    = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT id, team_post_id, scout_id, user_id, expedition_signup_id, notification_status
+				FROM {$tm_table}
+				WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))
+				LIMIT 1",
+				$team_b_id,
+				$lookup_b,
+				$lookup_b,
+				$lookup_b
+			),
+			ARRAY_A
+		);
+
+		if ( ! is_array( $row_a ) || ! is_array( $row_b ) ) {
+			return $this->error( 'ems_member_not_found', 'One or both members were not found on their expected teams.', 404 );
+		}
+
+		$res_a_signup = (int) ( $row_a['expedition_signup_id'] ?? $a_signup_id );
+		$res_a_scout  = (int) ( $row_a['scout_id'] ?? $a_scout_id );
+		$res_a_user   = (int) ( $row_a['user_id'] ?? 0 );
+		$a_prev_notif = strtolower( (string) ( $row_a['notification_status'] ?? 'draft' ) );
+		$a_new_notif  = in_array( $a_prev_notif, array( 'notified', 're_notify_needed' ), true ) ? 're_notify_needed' : 'draft';
+
+		$res_b_signup = (int) ( $row_b['expedition_signup_id'] ?? $b_signup_id );
+		$res_b_scout  = (int) ( $row_b['scout_id'] ?? $b_scout_id );
+		$res_b_user   = (int) ( $row_b['user_id'] ?? 0 );
+		$b_prev_notif = strtolower( (string) ( $row_b['notification_status'] ?? 'draft' ) );
+		$b_new_notif  = in_array( $b_prev_notif, array( 'notified', 're_notify_needed' ), true ) ? 're_notify_needed' : 'draft';
+
+		$wpdb->delete( $tm_table, array( 'id' => (int) $row_a['id'] ), array( '%d' ) );
+		$wpdb->delete( $tm_table, array( 'id' => (int) $row_b['id'] ), array( '%d' ) );
+
+		$now     = current_time( 'mysql', true );
+		$user_id = (int) get_current_user_id();
+
+		// Insert A onto Team B.
+		$wpdb->insert(
+			$tm_table,
+			array(
+				'team_post_id'         => $team_b_id,
+				'scout_id'             => $res_a_scout,
+				'user_id'              => $res_a_user,
+				'expedition_signup_id' => $res_a_signup > 0 ? $res_a_signup : null,
+				'notification_status'  => $a_new_notif,
+				'added_by'             => $user_id,
+				'added_at'             => $now,
+			),
+			array( '%d', '%d', '%d', '%d', '%s', '%d', '%s' )
+		);
+
+		// Insert B onto Team A.
+		$wpdb->insert(
+			$tm_table,
+			array(
+				'team_post_id'         => $team_a_id,
+				'scout_id'             => $res_b_scout,
+				'user_id'              => $res_b_user,
+				'expedition_signup_id' => $res_b_signup > 0 ? $res_b_signup : null,
+				'notification_status'  => $b_new_notif,
+				'added_by'             => $user_id,
+				'added_at'             => $now,
+			),
+			array( '%d', '%d', '%d', '%d', '%s', '%d', '%s' )
+		);
+
+		$this->get_transitions()->on_team_member_added( $team_b_id, $res_a_signup, $res_a_scout );
+		$this->get_transitions()->on_team_member_added( $team_a_id, $res_b_signup, $res_b_scout );
+
+		return new \WP_REST_Response(
+			array(
+				'swapped'                      => true,
+				'team_a_id'                    => $team_a_id,
+				'team_b_id'                    => $team_b_id,
+				'member_a_notification_status' => $a_new_notif,
+				'member_b_notification_status' => $b_new_notif,
+			),
+			200
+		);
+	}
+
+	/**
+	 * @return array<int, string>
+	 */
+	private function parse_levels_param( string $raw ): array {
+		$cleaned = strtolower( trim( sanitize_text_field( $raw ) ) );
+		if ( $cleaned === '' || $cleaned === 'all' ) {
+			return array( 'bronze', 'silver', 'gold' );
+		}
+		$allowed = array( 'bronze', 'silver', 'gold' );
+		$out     = array();
+		foreach ( explode( ',', $cleaned ) as $part ) {
+			$norm = trim( $part );
+			if ( in_array( $norm, $allowed, true ) && ! in_array( $norm, $out, true ) ) {
+				$out[] = $norm;
+			}
+		}
+		return ! empty( $out ) ? $out : array( 'silver' );
 	}
 
 	private function normalize_transport( string $raw ): string {

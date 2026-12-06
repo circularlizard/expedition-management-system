@@ -40,6 +40,7 @@ export interface CohortsContinuityViewProps {
   onOpenNotifyModal?: (opts: NotifyModalOptions) => void;
   onOpenEvent?: (eventId: number) => void;
   onInspectExplorer?: (target: { scoutId?: number; signupId?: number }) => void;
+  onOpenConflictResolver?: (signupId?: number) => void;
 }
 
 interface HoveredExplorerInfo {
@@ -113,6 +114,7 @@ export default function CohortsContinuityView({
   onOpenNotifyModal,
   onOpenEvent,
   onInspectExplorer,
+  onOpenConflictResolver,
 }: CohortsContinuityViewProps) {
   const unitDistrictMap = useMemo(() => getUnitDistrictMap(units), [units]);
 
@@ -993,8 +995,14 @@ export default function CohortsContinuityView({
                   </span>
                 )}
                 {isUnavailable && (
-                  <span
-                    title={`This explorer did not list ${expCode} as available on their sign-up. ${availTooltip}`}
+                  <button
+                    type="button"
+                    onClick={
+                      onOpenConflictResolver
+                        ? () => onOpenConflictResolver(Number(m.expedition_signup_id || 0) || undefined)
+                        : undefined
+                    }
+                    title={`This explorer did not list ${expCode} as available on their sign-up. ${availTooltip}${onOpenConflictResolver ? ' Click to view suggested moves/swaps.' : ''}`}
                     style={{
                       display: 'inline-block',
                       marginLeft: '4px',
@@ -1005,14 +1013,21 @@ export default function CohortsContinuityView({
                       background: '#fef3c7',
                       color: '#92400e',
                       border: '1px solid #fcd34d',
+                      cursor: onOpenConflictResolver ? 'pointer' : 'default',
                     }}
                   >
                     {isPractice ? 'Unavailable: Practice' : 'Unavailable: Qualifier'}
-                  </span>
+                  </button>
                 )}
                 {isSplitFromPair && (
-                  <span
-                    title="This explorer is not in the paired partner stage team."
+                  <button
+                    type="button"
+                    onClick={
+                      onOpenConflictResolver
+                        ? () => onOpenConflictResolver(Number(m.expedition_signup_id || 0) || undefined)
+                        : undefined
+                    }
+                    title={`This explorer is not in the paired partner stage team.${onOpenConflictResolver ? ' Click to view suggested moves/swaps.' : ''}`}
                     style={{
                       display: 'inline-block',
                       marginLeft: '4px',
@@ -1023,10 +1038,11 @@ export default function CohortsContinuityView({
                       background: '#ffedd5',
                       color: '#9a3412',
                       border: '1px solid #fdba74',
+                      cursor: onOpenConflictResolver ? 'pointer' : 'default',
                     }}
                   >
                     Split date
-                  </span>
+                  </button>
                 )}
               </>
             );
