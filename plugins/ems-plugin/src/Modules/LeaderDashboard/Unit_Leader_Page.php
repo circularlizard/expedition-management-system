@@ -324,7 +324,12 @@ class Unit_Leader_Page {
 										<th style="width: 8%;"><?php esc_html_e( 'Unit ID', 'ems-plugin' ); ?></th>
 										<th style="width: 12%;"><?php esc_html_e( 'Short Code', 'ems-plugin' ); ?></th>
 										<th style="width: 20%;"><?php esc_html_e( 'Primary Email (Notifications)', 'ems-plugin' ); ?></th>
-										<th style="width: 22%;"><?php esc_html_e( 'Secondary Access Emails', 'ems-plugin' ); ?></th>
+										<th style="width: 22%;">
+											<?php esc_html_e( 'Secondary Access Emails', 'ems-plugin' ); ?>
+											<div style="font-weight: 400; font-size: 11px; color: #646970; margin-top: 2px;">
+												<?php esc_html_e( 'Comma-separated list (dashboard access only)', 'ems-plugin' ); ?>
+											</div>
+										</th>
 										<th style="width: 13%;"><?php esc_html_e( 'Move District', 'ems-plugin' ); ?></th>
 										<th style="width: 7%; text-align: center;"><?php esc_html_e( 'Actions', 'ems-plugin' ); ?></th>
 									</tr>
@@ -364,9 +369,14 @@ class Unit_Leader_Page {
 															value="<?php echo esc_attr( $leader_email ); ?>" />
 												</td>
 												<td>
-													<input type="text" name="unit_leaders[<?php echo $row_id; ?>][secondary_emails]" 
-															value="<?php echo esc_attr( $secondary_emails ); ?>"
-															placeholder="co-leader@unit.org, assistant@unit.org" />
+													<textarea
+														class="ems-secondary-emails-input"
+														name="unit_leaders[<?php echo $row_id; ?>][secondary_emails]"
+														rows="1"
+														placeholder="co-leader@unit.org, assistant@unit.org"
+														style="width: 100%; min-height: 30px; overflow: hidden; resize: vertical; line-height: 1.35; padding: 4px 6px; box-sizing: border-box;"
+													><?php echo esc_textarea( $secondary_emails ); ?></textarea>
+													<div class="ems-secondary-emails-error" style="display: none; color: #b32d2e; font-size: 11px; margin-top: 2px;"></div>
 												</td>
 												<td>
 													<select class="ems-move-district-select" style="width: 100%; height: 30px; font-size: 12px; line-height: 1; padding: 2px 4px;">
@@ -413,9 +423,74 @@ class Unit_Leader_Page {
 					var card = this.closest('.ems-district-card');
 					if (card) {
 						card.classList.toggle('is-collapsed');
+						if (!card.classList.contains('is-collapsed')) {
+							card.querySelectorAll('.ems-secondary-emails-input').forEach(autoResizeTextarea);
+						}
 					}
 				});
 			});
+
+			// Auto-expand secondary email textareas & validate comma-separated addresses
+			var emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+			function autoResizeTextarea(el) {
+				el.style.height = 'auto';
+				el.style.height = Math.max(30, el.scrollHeight) + 'px';
+			}
+			function validateSecondaryEmails(el) {
+				var raw = (el.value || '').trim();
+				var errBox = el.parentNode ? el.parentNode.querySelector('.ems-secondary-emails-error') : null;
+				if (!raw) {
+					el.style.borderColor = '';
+					if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+					return true;
+				}
+				var parts = raw.split(/[,;\n]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+				var invalid = parts.filter(function(addr) { return !emailRegex.test(addr); });
+				if (invalid.length > 0) {
+					el.style.borderColor = '#b32d2e';
+					if (errBox) {
+						errBox.textContent = 'Invalid email(s): ' + invalid.join(', ');
+						errBox.style.display = 'block';
+					}
+					return false;
+				}
+				el.style.borderColor = '';
+				if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+				return true;
+			}
+			var secondaryInputs = document.querySelectorAll('.ems-secondary-emails-input');
+			secondaryInputs.forEach(function(el) {
+				autoResizeTextarea(el);
+				el.addEventListener('input', function() {
+					autoResizeTextarea(el);
+					validateSecondaryEmails(el);
+				});
+				el.addEventListener('blur', function() {
+					validateSecondaryEmails(el);
+				});
+			});
+			var unitsForm = secondaryInputs.length > 0 ? secondaryInputs[0].closest('form') : null;
+			if (unitsForm) {
+				unitsForm.addEventListener('submit', function(e) {
+					var submitter = e.submitter || document.activeElement;
+					if (submitter && submitter.name === 'ems_delete_custom_unit') {
+						return;
+					}
+					var firstInvalid = null;
+					secondaryInputs.forEach(function(el) {
+						if (!validateSecondaryEmails(el) && !firstInvalid) {
+							firstInvalid = el;
+						}
+					});
+					if (firstInvalid) {
+						e.preventDefault();
+						var parentCard = firstInvalid.closest('.ems-district-card');
+						if (parentCard) parentCard.classList.remove('is-collapsed');
+						autoResizeTextarea(firstInvalid);
+						firstInvalid.focus();
+					}
+				});
+			}
 
 			// 2. Toggle All button
 			var toggleAllBtn = document.getElementById('ems_toggle_all_districts');
@@ -784,6 +859,8 @@ class Unit_Leader_Page {
 			$districts = array();
 		}
 
+		$save_errors = array();
+
 		foreach ( $leaders_data as $id => $fields ) {
 			$email      = sanitize_text_field( $fields['email'] ?? '' );
 			$district   = sanitize_text_field( $fields['district'] ?? '' );
@@ -811,13 +888,19 @@ class Unit_Leader_Page {
 				$unit_repo->update_custom_mappings( (int) $id, $data );
 			} catch ( \Exception $e ) {
 				error_log( '[EMS] Unit_Leader_Page save_unit_leaders failed: ' . $e->getMessage() );
+				$unit_label    = $data['name'] ?? $short_code ?: "Unit #{$id}";
+				$save_errors[] = sprintf( '%s: %s', $unit_label, $e->getMessage() );
 			}
 		}
 
 		sort( $districts, SORT_NATURAL | SORT_FLAG_CASE );
 		update_option( 'ems_districts', $districts );
 
-		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Unit lookup configurations saved.', 'ems-plugin' ) . '</p></div>';
+		if ( ! empty( $save_errors ) ) {
+			echo '<div class="notice notice-error is-dismissible"><p><strong>' . esc_html__( 'Some units could not be saved:', 'ems-plugin' ) . '</strong><br>' . implode( '<br>', array_map( 'esc_html', $save_errors ) ) . '</p></div>';
+		} else {
+			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Unit lookup configurations saved.', 'ems-plugin' ) . '</p></div>';
+		}
 	}
 
 	private function handle_add_all_units_leader( string $email ): void {
