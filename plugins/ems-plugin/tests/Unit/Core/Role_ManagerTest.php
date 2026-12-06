@@ -10,6 +10,7 @@ class Role_ManagerTest extends EMSTestCase {
     public function test_register_roles_adds_roles_if_not_existing(): void {
         $added_roles = [];
         Functions\when( 'get_role' )->justReturn( null );
+        Functions\expect( 'remove_role' )->once()->with( 'ems_all_units_leader' );
         Functions\when( 'add_role' )->alias(
             static function ( string $role, string $display_name, array $caps ) use ( &$added_roles ): void {
                 $added_roles[ $role ] = [
@@ -34,22 +35,20 @@ class Role_ManagerTest extends EMSTestCase {
         $this->assertArrayHasKey( 'ems_leader', $added_roles );
         $this->assertTrue( $added_roles['ems_leader']['caps']['access_ems_leader_portal'] );
         $this->assertTrue( $added_roles['ems_leader']['caps']['edit_posts'] );
-
-        $this->assertArrayHasKey( 'ems_all_units_leader', $added_roles );
-        $this->assertTrue( $added_roles['ems_all_units_leader']['caps']['access_ems_leader_portal'] );
-        $this->assertTrue( $added_roles['ems_all_units_leader']['caps']['view_all_ems_units'] );
+        $this->assertArrayNotHasKey( 'ems_all_units_leader', $added_roles );
     }
 
     public function test_register_roles_updates_capabilities_if_role_exists(): void {
         $wp_role = Mockery::mock( 'WP_Role' );
-        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 5 );
+        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 4 );
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_parent_portal' )->once();
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_explorer_portal' )->twice();
-        $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_leader_portal' )->twice();
+        $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_leader_portal' )->once();
         $wp_role->shouldReceive( 'add_cap' )->with( 'edit_posts' )->once();
-        $wp_role->shouldReceive( 'add_cap' )->with( 'view_all_ems_units' )->twice();
+        $wp_role->shouldReceive( 'remove_cap' )->with( 'view_all_ems_units' )->once();
 
         Functions\when( 'get_role' )->justReturn( $wp_role );
+        Functions\when( 'remove_role' )->justReturn( null );
         Functions\expect( 'add_role' )->never();
 
         $manager = new Role_Manager();

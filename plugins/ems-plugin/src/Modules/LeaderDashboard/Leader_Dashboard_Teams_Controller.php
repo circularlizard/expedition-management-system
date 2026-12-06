@@ -51,7 +51,6 @@ class Leader_Dashboard_Teams_Controller {
 		}
 		if (
 			current_user_can( 'manage_options' )
-			|| current_user_can( 'view_all_ems_units' )
 			|| current_user_can( 'access_ems_leader_portal' )
 		) {
 			return true;

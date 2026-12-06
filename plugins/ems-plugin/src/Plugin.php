@@ -730,7 +730,6 @@ class Plugin {
 			$is_admin      = $logged_in && current_user_can( 'manage_options' );
 			$can_access    = $logged_in && (
 				current_user_can( 'access_ems_leader_portal' )
-				|| current_user_can( 'view_all_ems_units' )
 				|| $is_admin
 				|| ! empty( $scope['has_any_scope'] )
 			);

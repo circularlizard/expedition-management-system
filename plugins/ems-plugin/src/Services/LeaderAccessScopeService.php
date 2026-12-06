@@ -9,7 +9,7 @@ use EMS\Data\Unit_Repository;
  * Shared access-scope resolver for the Leader Dashboard.
  *
  * Resolves whether a WordPress user has:
- * - All-Units access (manage_options, view_all_ems_units, or email in ems_leader_all_units_emails), OR
+ * - All-Units access (manage_options or email in ems_leader_all_units_emails), OR
  * - Unit-scoped access via OSM OIDC ems_section_ids, primary ems_units.leader_email,
  *   or ems_units.secondary_leader_emails (including custom units with unit_id = NULL via unit_name).
  *
@@ -41,8 +41,8 @@ class LeaderAccessScopeService {
 
 		$is_current_user = ( (int) get_current_user_id() === $user_id );
 		$is_admin_or_cap = $is_current_user
-			? ( current_user_can( 'manage_options' ) || current_user_can( 'view_all_ems_units' ) )
-			: ( user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'view_all_ems_units' ) );
+			? current_user_can( 'manage_options' )
+			: user_can( $user_id, 'manage_options' );
 
 		if ( $is_admin_or_cap ) {
 			return array(
