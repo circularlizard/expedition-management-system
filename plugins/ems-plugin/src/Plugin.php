@@ -47,6 +47,7 @@ class Plugin {
 	private function init_hooks(): void {
 		add_action( 'init', array( $this->cpt_registry, 'register' ) );
 		add_action( 'init', array( $this, 'disable_emoji_cdn' ) );
+		add_action( 'admin_bar_menu', array( $this, 'register_admin_bar_menu' ), 45 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_and_enqueue_frontend_assets' ) );
 		add_action( 'template_redirect', array( $this, 'send_portal_nocache_headers' ) );
 		add_action( 'init', array( new \EMS\Core\Role_Manager(), 'register_roles' ) );
@@ -1048,6 +1049,75 @@ class Plugin {
 	 * Disables WordPress Twemoji replacement scripts and styles that fetch SVG emojis
 	 * from external CDNs (s.w.org), which are frequently blocked by restrictive VPNs.
 	 */
+	/**
+	 * Registers an EMS shortcut menu under the site name in the frontend WordPress toolbar.
+	 *
+	 * @param \WP_Admin_Bar $wp_admin_bar WordPress admin bar instance.
+	 */
+	public function register_admin_bar_menu( \WP_Admin_Bar $wp_admin_bar ): void {
+		if ( is_admin() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'     => 'ems-admin-bar',
+				'parent' => 'site-name',
+				'title'  => __( 'EMS', 'ems-plugin' ),
+				'href'   => admin_url( 'admin.php?page=ems' ),
+			)
+		);
+
+		$sub_items = array(
+			array(
+				'id'    => 'ems-admin-bar-signups',
+				'title' => __( 'Sign-ups', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-expeditions',
+				'title' => __( 'Expeditions & Teams', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-expeditions' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-teams',
+				'title' => __( 'Teams', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-expeditions&tab=team-builder' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-emails',
+				'title' => __( 'Emails & Notifications', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-emails' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-volunteers',
+				'title' => __( 'Volunteers', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-volunteers' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-units-sync',
+				'title' => __( 'Units & OSM Sync', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-units-sync' ),
+			),
+			array(
+				'id'    => 'ems-admin-bar-settings',
+				'title' => __( 'Settings', 'ems-plugin' ),
+				'href'  => admin_url( 'admin.php?page=ems-settings' ),
+			),
+		);
+
+		foreach ( $sub_items as $item ) {
+			$wp_admin_bar->add_node(
+				array(
+					'id'     => $item['id'],
+					'parent' => 'ems-admin-bar',
+					'title'  => $item['title'],
+					'href'   => $item['href'],
+				)
+			);
+		}
+	}
+
 	public function disable_emoji_cdn(): void {
 		remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
 		remove_action( 'admin_print_scripts', 'print_emoji_detection_script' );

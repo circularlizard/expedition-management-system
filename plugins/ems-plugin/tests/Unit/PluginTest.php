@@ -251,4 +251,48 @@ class PluginTest extends EMSTestCase {
 
         $this->assertNull( $plugin->restrict_signup_page_access() );
     }
+
+    public function test_register_admin_bar_menu_adds_ems_links_under_site_name_on_frontend_for_admins(): void {
+        Functions\when( 'is_admin' )->justReturn( false );
+        Functions\when( 'current_user_can' )->alias( fn( $cap ) => $cap === 'manage_options' );
+        Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
+        Functions\when( '__' )->returnArg( 1 );
+
+        $nodes     = [];
+        $admin_bar = \Mockery::mock( \WP_Admin_Bar::class );
+        $admin_bar->shouldReceive( 'add_node' )->andReturnUsing( function ( array $args ) use ( &$nodes ): void {
+            $nodes[ $args['id'] ] = $args;
+        } );
+
+        $plugin = new Plugin();
+        $plugin->register_admin_bar_menu( $admin_bar );
+
+        $this->assertArrayHasKey( 'ems-admin-bar', $nodes );
+        $this->assertSame( 'site-name', $nodes['ems-admin-bar']['parent'] );
+        $this->assertSame( 'EMS', $nodes['ems-admin-bar']['title'] );
+        $this->assertSame( 'http://example.com/wp-admin/admin.php?page=ems', $nodes['ems-admin-bar']['href'] );
+
+        $this->assertArrayHasKey( 'ems-admin-bar-expeditions', $nodes );
+        $this->assertSame( 'ems-admin-bar', $nodes['ems-admin-bar-expeditions']['parent'] );
+        $this->assertArrayHasKey( 'ems-admin-bar-teams', $nodes );
+        $this->assertSame( 'http://example.com/wp-admin/admin.php?page=ems-expeditions&tab=team-builder', $nodes['ems-admin-bar-teams']['href'] );
+        $this->assertArrayHasKey( 'ems-admin-bar-settings', $nodes );
+    }
+
+    public function test_register_admin_bar_menu_skips_non_admins_and_wp_admin(): void {
+        Functions\when( 'is_admin' )->justReturn( true );
+        Functions\when( 'current_user_can' )->justReturn( true );
+
+        $admin_bar = \Mockery::mock( \WP_Admin_Bar::class );
+        $admin_bar->shouldReceive( 'add_node' )->never();
+
+        $plugin = new Plugin();
+        $plugin->register_admin_bar_menu( $admin_bar );
+
+        Functions\when( 'is_admin' )->justReturn( false );
+        Functions\when( 'current_user_can' )->justReturn( false );
+        $plugin->register_admin_bar_menu( $admin_bar );
+
+        $this->assertTrue( true );
+    }
 }
