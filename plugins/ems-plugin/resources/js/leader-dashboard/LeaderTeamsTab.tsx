@@ -385,8 +385,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
       )}
 
       <div
-        className="ems-leader-dashboard__filters ems-mb-20"
-        style={{ display: 'flex', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}
+        className="ems-leader-dashboard__filters ems-explorers-toolbar ems-mb-20"
+        style={{ display: 'flex', justifyContent: 'space-between', gap: '12px 16px', flexWrap: 'wrap', alignItems: 'center' }}
       >
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
           {visibleLevels.length > 1 && (
@@ -396,7 +396,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                 <button
                   key={l.key}
                   type="button"
-                  className={`button button-small ${level === l.key ? 'button-primary' : ''}`}
+                  aria-pressed={level === l.key}
+                  className={`ems-teams-toggle-btn ${level === l.key ? 'ems-teams-toggle-btn--active' : ''}`}
                   onClick={() => setLevel(l.key)}
                 >
                   {l.label}
@@ -412,7 +413,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                 <button
                   key={t.key}
                   type="button"
-                  className={`button button-small ${transport === t.key ? 'button-primary' : ''}`}
+                  aria-pressed={transport === t.key}
+                  className={`ems-teams-toggle-btn ${transport === t.key ? 'ems-teams-toggle-btn--active' : ''}`}
                   onClick={() => setTransport(t.key)}
                 >
                   <FontAwesomeIcon icon={t.icon} style={{ marginRight: '4px' }} />
@@ -427,7 +429,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
           <span className="ems-toolbar__label">View:</span>
           <button
             type="button"
-            className={`button button-small ${viewMode === 'by_event' ? 'button-primary' : ''}`}
+            aria-pressed={viewMode === 'by_event'}
+            className={`ems-teams-toggle-btn ${viewMode === 'by_event' ? 'ems-teams-toggle-btn--active' : ''}`}
             onClick={() => setViewMode('by_event')}
           >
             <FontAwesomeIcon icon={faCalendarDays} style={{ marginRight: '4px' }} />
@@ -435,7 +438,8 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
           </button>
           <button
             type="button"
-            className={`button button-small ${viewMode === 'matched' ? 'button-primary' : ''}`}
+            aria-pressed={viewMode === 'matched'}
+            className={`ems-teams-toggle-btn ${viewMode === 'matched' ? 'ems-teams-toggle-btn--active' : ''}`}
             onClick={() => setViewMode('matched')}
           >
             <FontAwesomeIcon icon={faLink} style={{ marginRight: '4px' }} />

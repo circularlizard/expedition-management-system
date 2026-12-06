@@ -418,6 +418,19 @@ class Portal_ControllerTest extends EMSTestCase {
                 'created_at'          => '2026-08-03 10:00:00',
             ],
             [
+                'id'                  => 11,
+                'scout_id'            => 30004,
+                'unit_id'             => 10,
+                'unit_name'           => 'BO-Kelso',
+                'district'            => 'Borders',
+                'explorer_first_name' => 'Unsynced',
+                'explorer_last_name'  => 'Scout',
+                'dofe_level'          => 'bronze',
+                'signup_status'       => 'submitted',
+                'is_synced_osm'       => 0,
+                'created_at'          => '2026-08-04 10:00:00',
+            ],
+            [
                 'id'                  => 99,
                 'scout_id'            => 30009,
                 'unit_id'             => 10,
@@ -461,18 +474,25 @@ class Portal_ControllerTest extends EMSTestCase {
         $data = $response->get_data();
 
         // Archived signup 99 should be excluded
-        $this->assertCount( 2, $data );
+        $this->assertCount( 3, $data );
         $this->assertEquals( 'participant', $data[0]['type'] );
         $this->assertEquals( 'Zack', $data[0]['explorer_first_name'] );
         $this->assertEquals( 'Borders', $data[0]['district'] );
+        $this->assertTrue( $data[0]['is_synced_osm'] );
         $this->assertArrayNotHasKey( 'explorer_email', $data[0] );
         $this->assertArrayNotHasKey( 'parent_email', $data[0] );
 
-        $this->assertEquals( 'expedition', $data[1]['type'] );
-        $this->assertEquals( 'Hillwalking', $data[1]['expedition_preferences']['exped_type'] );
-        $this->assertArrayNotHasKey( 'additional_support_needs', $data[1] );
-        $this->assertArrayNotHasKey( 'explorer_email', $data[1] );
-        $this->assertArrayNotHasKey( 'parent_email', $data[1] );
+        // Explorer with a scout_id who has not been synced from OSM must report is_synced_osm = false
+        $this->assertEquals( 'Unsynced', $data[1]['explorer_first_name'] );
+        $this->assertEquals( 30004, $data[1]['scout_id'] );
+        $this->assertFalse( $data[1]['is_synced_osm'] );
+
+        $this->assertEquals( 'expedition', $data[2]['type'] );
+        $this->assertEquals( 'Hillwalking', $data[2]['expedition_preferences']['exped_type'] );
+        $this->assertTrue( $data[2]['is_synced_osm'] );
+        $this->assertArrayNotHasKey( 'additional_support_needs', $data[2] );
+        $this->assertArrayNotHasKey( 'explorer_email', $data[2] );
+        $this->assertArrayNotHasKey( 'parent_email', $data[2] );
     }
 
     public function test_check_admin_permission(): void {

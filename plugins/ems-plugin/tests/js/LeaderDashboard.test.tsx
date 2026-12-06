@@ -9,6 +9,7 @@ const mockSignupsPayload = [
         id: 10,
         type: 'participant',
         scout_id: 30003,
+        is_synced_osm: true,
         explorer_first_name: 'Zack',
         explorer_last_name: 'Adams',
         dofe_level: 'bronze',
@@ -22,6 +23,7 @@ const mockSignupsPayload = [
         id: 20,
         type: 'expedition',
         scout_id: 30003,
+        is_synced_osm: true,
         explorer_first_name: 'Zack',
         explorer_last_name: 'Adams',
         dofe_level: 'bronze',
@@ -35,6 +37,7 @@ const mockSignupsPayload = [
         id: 30,
         type: 'participant',
         scout_id: 30003,
+        is_synced_osm: true,
         explorer_first_name: 'Zack',
         explorer_last_name: 'Adams',
         dofe_level: 'silver',
@@ -48,6 +51,7 @@ const mockSignupsPayload = [
         id: 11,
         type: 'participant',
         scout_id: 0,
+        is_synced_osm: false,
         explorer_first_name: 'Alice',
         explorer_last_name: 'Zimmerman',
         dofe_level: 'silver',
@@ -61,6 +65,7 @@ const mockSignupsPayload = [
         id: 12,
         type: 'expedition',
         scout_id: 30002,
+        is_synced_osm: false,
         explorer_first_name: 'Bob',
         explorer_last_name: 'Smith',
         dofe_level: 'gold',
@@ -183,10 +188,12 @@ describe('LeaderDashboard Component', () => {
         expect(zackSilverCells[2].textContent?.trim()).toBe('✓');
         expect(zackSilverCells[3].textContent?.trim()).toBe('');
 
-        // Bob Smith row: Expedition Signup submitted without Participant Place -> Participant Place cell is blank
+        // Bob Smith row: Expedition Signup submitted without Participant Place -> Participant Place cell is blank,
+        // and despite having scout_id 30002 in his profile, is_synced_osm is false -> OSM Sync cell is blank
         const bobCells = within(bobRow).getAllByRole('cell');
         expect(bobCells[2].textContent?.trim()).toBe('');
         expect(bobCells[3].textContent?.trim()).toBe('✓');
+        expect(bobCells[5].textContent?.trim()).toBe('');
 
         // Switching Group By to DofE Level reveals the Unit column
         const groupBySelect = screen.getByLabelText(/Group By:/i);

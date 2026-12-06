@@ -321,7 +321,9 @@ export const LeaderDashboard: React.FC = () => {
 
                 const primary = entries[0] || bucket.items[0];
                 const expedWithPrefs = expeditionEntries.find((e: any) => e.expedition_preferences?.exped_type);
-                const isSyncedOsm = !entries.some((e: any) => e.is_synced_osm === false || e.is_synced_osm === 0);
+                const isSyncedOsm =
+                    bucket.scoutId !== 0 &&
+                    entries.every((e: any) => e.is_synced_osm === true || Number(e.is_synced_osm) === 1);
 
                 const baseKey = bucket.scoutId !== 0 ? `scout_${bucket.scoutId}` : `explorer_${primary.type}_${primary.id}_${idx}`;
                 rows.push({
@@ -469,17 +471,7 @@ export const LeaderDashboard: React.FC = () => {
     };
 
     const renderOsmSyncStatus = (row: any) => {
-        if (row.scout_id !== 0) {
-            if (row.is_synced_osm === false || row.is_synced_osm === 0) {
-                return (
-                    <span
-                        className="ems-status-pill ems-status-pill--pending"
-                        title="Linked to OSM, sync pending"
-                    >
-                        Pending
-                    </span>
-                );
-            }
+        if (row.is_synced_osm) {
             return (
                 <span
                     className="ems-status-pill ems-status-pill--synced"
@@ -1394,7 +1386,7 @@ export const LeaderDashboard: React.FC = () => {
                             <ul>
                                 <li><strong>✓</strong> confirms a form has been submitted; a blank cell means that form has not yet been submitted.</li>
                                 <li><strong>Duplicate (N)</strong> flags multiple submissions for the same award level so leaders can follow up.</li>
-                                <li><strong>OSM Sync</strong> shows <strong>Synced</strong> when matched to an OSM member record, <strong>Pending</strong> when awaiting sync, or blank if not yet linked.</li>
+                                <li><strong>OSM Sync</strong> shows <strong>Synced</strong> only when the explorer has been synced from OSM; otherwise the cell is left blank.</li>
                             </ul>
                         </div>
                         <div className="ems-summary-note-card__col">

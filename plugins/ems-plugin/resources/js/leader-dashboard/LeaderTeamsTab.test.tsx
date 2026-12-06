@@ -87,8 +87,17 @@ describe('LeaderTeamsTab', () => {
       expect(screen.queryByText(/ASN/i)).toBeNull();
     });
 
+    const byEventBtn = screen.getByRole('button', { name: /By Event/i });
+    const matchedBtn = screen.getByRole('button', { name: /Matched Teams/i });
+    expect(byEventBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(byEventBtn).toHaveClass('ems-teams-toggle-btn--active');
+    expect(matchedBtn).toHaveAttribute('aria-pressed', 'false');
+
     // Switch to Matched Teams view
-    fireEvent.click(screen.getByRole('button', { name: /Matched Teams/i }));
+    fireEvent.click(matchedBtn);
+    expect(matchedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(matchedBtn).toHaveClass('ems-teams-toggle-btn--active');
+    expect(byEventBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('H-SP2-2')).toBeTruthy();
     expect(screen.getByText('H-SQ3-2')).toBeTruthy();
   });

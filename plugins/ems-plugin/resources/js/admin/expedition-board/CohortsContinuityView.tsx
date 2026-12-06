@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
+  faCalendarDays,
   faCheck,
   faCopy,
   faLink,
@@ -85,15 +86,15 @@ function extractAvailCodesFromPrefs(prefsJson: string | null, stage: 'practice' 
   }
 }
 
-const PAIR_LINKED_STAGES_STORAGE_KEY = 'ems_team_builder_pair_linked_stages';
+const TEAM_VIEW_MODE_STORAGE_KEY = 'ems_team_builder_view_mode';
 
-function readStoredPairLinkedStages(): boolean {
+function readStoredViewMode(): 'by_event' | 'matched' {
   try {
-    const stored = localStorage.getItem(PAIR_LINKED_STAGES_STORAGE_KEY);
-    if (stored === null) return true;
-    return stored === '1';
+    const stored = localStorage.getItem(TEAM_VIEW_MODE_STORAGE_KEY);
+    if (stored === 'matched') return 'matched';
+    return 'by_event';
   } catch {
-    return true;
+    return 'by_event';
   }
 }
 
@@ -126,11 +127,11 @@ export default function CohortsContinuityView({
   const [stageFilter, setStageFilter] = useState<'all' | 'practice' | 'qualifier'>('all');
   const [groupByUnit, setGroupByUnit] = useState(false);
   const [hideAllocated, setHideAllocated] = useState(true);
-  const [pairLinkedStages, setPairLinkedStagesState] = useState<boolean>(readStoredPairLinkedStages);
-  const setPairLinkedStages = (next: boolean) => {
-    setPairLinkedStagesState(next);
+  const [viewMode, setViewModeState] = useState<'by_event' | 'matched'>(readStoredViewMode);
+  const setViewMode = (next: 'by_event' | 'matched') => {
+    setViewModeState(next);
     try {
-      localStorage.setItem(PAIR_LINKED_STAGES_STORAGE_KEY, next ? '1' : '0');
+      localStorage.setItem(TEAM_VIEW_MODE_STORAGE_KEY, next);
     } catch {
       // Ignore if localStorage is unavailable
     }
@@ -896,29 +897,47 @@ export default function CohortsContinuityView({
           </div>
 
           <div className="ems-flex-center ems-gap-8 ems-wrap">
+            <div className="ems-btn-group" role="group" aria-label="Team grouping view">
+              <button
+                type="button"
+                className={`button button-small ${viewMode === 'by_event' ? 'button-primary' : ''}`}
+                aria-pressed={viewMode === 'by_event'}
+                onClick={() => setViewMode('by_event')}
+              >
+                <FontAwesomeIcon icon={faCalendarDays} style={{ marginRight: '4px' }} />
+                By Event
+              </button>
+              <button
+                type="button"
+                className={`button button-small ${viewMode === 'matched' ? 'button-primary' : ''}`}
+                aria-pressed={viewMode === 'matched'}
+                onClick={() => {
+                  setViewMode('matched');
+                  if (stageFilter !== 'all') setStageFilter('all');
+                }}
+              >
+                <FontAwesomeIcon icon={faLink} style={{ marginRight: '4px' }} />
+                Matched Teams
+              </button>
+            </div>
+
             <div className="ems-btn-group" role="group" aria-label="Stage Filter">
               {(['all', 'practice', 'qualifier'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   className={`button button-small ${stageFilter === st ? 'button-primary' : ''}`}
-                  onClick={() => setStageFilter(st)}
+                  onClick={() => {
+                    setStageFilter(st);
+                    if (st !== 'all' && viewMode === 'matched') {
+                      setViewMode('by_event');
+                    }
+                  }}
                 >
                   {st === 'all' ? 'All Stages' : st === 'practice' ? 'Practice' : 'Qualifier'}
                 </button>
               ))}
             </div>
-
-            {stageFilter === 'all' && (
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={pairLinkedStages}
-                  onChange={(e) => setPairLinkedStages(e.target.checked)}
-                />
-                <span>Pair linked stages</span>
-              </label>
-            )}
           </div>
         </div>
 
@@ -1512,7 +1531,7 @@ export default function CohortsContinuityView({
             );
           }
 
-          if (stageFilter === 'all' && pairLinkedStages) {
+          if (stageFilter === 'all' && viewMode === 'matched') {
             const practiceList = visibleTeams.filter((t) => t.stage === 'practice');
             const qualifierList = visibleTeams.filter((t) => t.stage === 'qualifier');
             const usedQualIds = new Set<number>();
@@ -1600,9 +1619,137 @@ export default function CohortsContinuityView({
             );
           }
 
+          const eventLookup = new Map<number, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
+          const eventByCode = new Map<string, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
+          for (const ev of allEvents) {
+            eventLookup.set(ev.id, ev);
+            if (ev.event_code) {
+              eventByCode.set(`${ev.stage}_${ev.event_code}`, ev);
+            }
+          }
+
+          const eventGroupsMap = new Map<
+            string,
+            {
+              key: string;
+              expedition_id: number;
+              event_code: string;
+              event_title: string;
+              start_date: string;
+              end_date: string;
+              stage: 'practice' | 'qualifier';
+              teams: any[];
+            }
+          >();
+
+          for (const team of visibleTeams) {
+            const stageVal: 'practice' | 'qualifier' = team.stage === 'qualifier' ? 'qualifier' : 'practice';
+            const expId = Number(team.expedition_id || 0);
+            const evMeta =
+              (expId > 0 ? eventLookup.get(expId) : undefined) ||
+              (team.expedition_code ? eventByCode.get(`${stageVal}_${team.expedition_code}`) : undefined);
+            const eventCode = team.expedition_code || evMeta?.event_code || 'Unassigned Event';
+            const groupKey = `${stageVal}_${expId || eventCode}`;
+            let group = eventGroupsMap.get(groupKey);
+            if (!group) {
+              group = {
+                key: groupKey,
+                expedition_id: expId || evMeta?.id || 0,
+                event_code: eventCode,
+                event_title: team.expedition_title || evMeta?.title || eventCode,
+                start_date: team.start_date || evMeta?.start_date || '',
+                end_date: team.end_date || evMeta?.end_date || '',
+                stage: stageVal,
+                teams: [],
+              };
+              eventGroupsMap.set(groupKey, group);
+            }
+            group.teams.push(team);
+          }
+
+          const eventGroups = Array.from(eventGroupsMap.values()).sort((a, b) => {
+            if (a.stage !== b.stage) return a.stage === 'practice' ? -1 : 1;
+            const dateCmp = a.start_date.localeCompare(b.start_date);
+            if (dateCmp !== 0) return dateCmp;
+            return a.event_code.localeCompare(b.event_code);
+          });
+
+          for (const g of eventGroups) {
+            g.teams.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+          }
+
           return (
-            <div className="ems-teams-compact-grid">
-              {visibleTeams.map((team) => renderTeamCard(team))}
+            <div className="ems-teams-by-event-list" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {eventGroups.map((group) => {
+                const isPractice = group.stage === 'practice';
+                const totalExplorers = group.teams.reduce((sum, t) => sum + (t.members?.length || 0), 0);
+                const dateLabel = group.start_date
+                  ? group.end_date && group.end_date !== group.start_date
+                    ? `${formatDateShort(group.start_date)} – ${formatDateShort(group.end_date)}`
+                    : formatDateShort(group.start_date)
+                  : '';
+
+                return (
+                  <section key={group.key} className="ems-event-team-group" data-testid={`event-group-${group.event_code}`}>
+                    <h3
+                      style={{
+                        margin: '0 0 10px 0',
+                        paddingBottom: '6px',
+                        borderBottom: '2px solid #e2e8f0',
+                        fontSize: '14.5px',
+                        color: '#0f172a',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            background: isPractice ? '#dbeafe' : '#ede9fe',
+                            color: isPractice ? '#1e40af' : '#5b21b6',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {isPractice ? 'Practice' : 'Qualifier'}
+                        </span>
+                        {onOpenEvent && group.expedition_id > 0 ? (
+                          <button
+                            type="button"
+                            className="button-link"
+                            style={{ fontWeight: 700, fontSize: '14.5px', padding: 0, textDecoration: 'none' }}
+                            onClick={() => onOpenEvent(group.expedition_id)}
+                          >
+                            {group.event_code}
+                          </button>
+                        ) : (
+                          <span>{group.event_code}</span>
+                        )}
+                        {group.event_title && group.event_title !== group.event_code && (
+                          <span style={{ fontWeight: 400, color: '#475569' }}>— {group.event_title}</span>
+                        )}
+                        {dateLabel && (
+                          <span style={{ fontWeight: 500, color: '#64748b', fontSize: '12.5px' }}>
+                            ({dateLabel})
+                          </span>
+                        )}
+                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
+                        {group.teams.length} team{group.teams.length === 1 ? '' : 's'} · {totalExplorers} explorer{totalExplorers === 1 ? '' : 's'}
+                      </span>
+                    </h3>
+                    <div className="ems-teams-compact-grid">
+                      {group.teams.map((team) => renderTeamCard(team))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           );
         })()}

@@ -106,15 +106,17 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
     try {
       localStorage.removeItem('ems_team_builder_view_density');
       localStorage.removeItem('ems_team_builder_pair_linked_stages');
+      localStorage.removeItem('ems_team_builder_view_mode');
     } catch {
       // Ignore if localStorage unavailable
     }
   });
 
-  it('renders paired stages by default without a density toggle and switches to compact grid when unchecked', () => {
-    const sixTeams = [1, 2, 3, 4, 5, 6].map((n) =>
+  it('renders By Event by default grouped by expedition event and switches to Matched Teams', () => {
+    const practiceTeams = [1, 2].map((n) =>
       makeTeam(10 + n, `H-SP1-${n}`, 'practice', [makeMember(n, `Exp${n}`, 'Test')])
     );
+    const qualifierTeam = makeTeam(21, 'H-SQ3-1', 'qualifier', [makeMember(1, 'Exp1', 'Test')]);
 
     const { container } = render(
       <CohortsContinuityView
@@ -123,27 +125,38 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
         rootUrl="/wp-json/ems/v1"
         nonce="test-nonce"
         units={[]}
-        cohorts={sixTeams}
+        cohorts={[...practiceTeams, qualifierTeam]}
         practiceEvents={practiceEvents}
         qualifierEvents={qualifierEvents}
         practiceExplorers={poolExplorers}
-        qualifierExplorers={[]}
+        qualifierExplorers={poolExplorers}
         onRefreshAll={vi.fn()}
         onFeedback={vi.fn()}
       />
     );
 
-    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).toBeChecked();
-    expect(container.querySelector('.ems-teams-paired-list')).toBeInTheDocument();
+    const matchedBtn = screen.getByRole('button', { name: /Matched Teams/i });
+    const byEventBtn = screen.getByRole('button', { name: /By Event/i });
+    expect(byEventBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(matchedBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(container.querySelector('.ems-teams-by-event-list')).toBeInTheDocument();
+    expect(screen.getByTestId('event-group-H-SP1')).toBeInTheDocument();
+    expect(screen.getByTestId('event-group-H-SQ3')).toBeInTheDocument();
+    expect(container.querySelector('.ems-teams-compact-grid')).toBeInTheDocument();
     expect(container.querySelector('.ems-compact-member-row')).toBeInTheDocument();
     expect(container.querySelector('table.ems-table')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'View Density' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pair linked stages/i }));
-    expect(container.querySelector('.ems-teams-compact-grid')).toBeInTheDocument();
+    fireEvent.click(matchedBtn);
+    expect(matchedBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('.ems-teams-paired-list')).toBeInTheDocument();
+
+    // Flipping back to By Event restores event-grouped view
+    fireEvent.click(byEventBtn);
+    expect(container.querySelector('.ems-teams-by-event-list')).toBeInTheDocument();
   });
 
-  it('pairs Practice & Qualifier teams side-by-side by default', () => {
+  it('pairs Practice & Qualifier teams side-by-side when Matched Teams is selected', () => {
     const pTeam = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith'), makeMember(2, 'Ben', 'Jones')]);
     const qTeam = makeTeam(20, 'H-SQ3-1', 'qualifier', [makeMember(1, 'Alice', 'Smith')]);
 
@@ -164,6 +177,7 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       />
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Matched Teams/i }));
     expect(container.querySelector('.ems-paired-card')).toBeInTheDocument();
     expect(screen.getByText(/1 split-date member/i)).toBeInTheDocument();
     expect(screen.getByText('Split date')).toBeInTheDocument();
@@ -309,7 +323,7 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
     });
   });
 
-  it('persists Pair linked stages in localStorage across remounts', () => {
+  it('persists By Event / Matched Teams view mode in localStorage across remounts', () => {
     const pTeam = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
     const qTeam = makeTeam(20, 'H-SQ3-1', 'qualifier', [makeMember(1, 'Alice', 'Smith')]);
 
@@ -330,9 +344,9 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       />
     );
 
-    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: /Pair linked stages/i }));
-    expect(localStorage.getItem('ems_team_builder_pair_linked_stages')).toBe('0');
+    expect(screen.getByRole('button', { name: /By Event/i })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /Matched Teams/i }));
+    expect(localStorage.getItem('ems_team_builder_view_mode')).toBe('matched');
     unmount();
 
     render(
@@ -352,6 +366,7 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       />
     );
 
-    expect(screen.getByRole('checkbox', { name: /Pair linked stages/i })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /Matched Teams/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /By Event/i })).toHaveAttribute('aria-pressed', 'false');
   });
 });
