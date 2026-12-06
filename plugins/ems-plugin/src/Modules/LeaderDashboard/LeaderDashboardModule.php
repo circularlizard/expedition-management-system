@@ -25,5 +25,8 @@ class LeaderDashboardModule implements ModuleInterface {
 	public function register_routes(): void {
 		$controller = new Unit_Leader_Controller();
 		$controller->register_routes();
+
+		$teams_controller = new Leader_Dashboard_Teams_Controller();
+		$teams_controller->register_routes();
 	}
 }

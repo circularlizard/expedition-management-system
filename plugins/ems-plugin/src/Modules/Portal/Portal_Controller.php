@@ -159,7 +159,18 @@ class Portal_Controller {
 	}
 
 	public function check_leader_dashboard_permission(): bool {
-		return current_user_can( 'access_ems_leader_portal' ) || current_user_can( 'manage_options' );
+		if (
+			current_user_can( 'access_ems_leader_portal' )
+			|| current_user_can( 'view_all_ems_units' )
+			|| current_user_can( 'manage_options' )
+		) {
+			return true;
+		}
+		if ( function_exists( 'is_user_logged_in' ) && is_user_logged_in() ) {
+			$scope = ( new \EMS\Services\LeaderAccessScopeService() )->resolve( (int) get_current_user_id() );
+			return ! empty( $scope['has_any_scope'] );
+		}
+		return false;
 	}
 
 	public function get_leader_dashboard_signups( \WP_REST_Request $request ): \WP_REST_Response {
@@ -167,8 +178,8 @@ class Portal_Controller {
 		$participants = $repo->get_participant_signups( 'all' );
 		$expeditions  = $repo->get_expedition_signups( 'all' );
 
-		$is_admin            = current_user_can( 'manage_options' );
-		$authorized_unit_ids = $is_admin ? array() : $this->get_authorized_leader_unit_ids( get_current_user_id() );
+		$scope_service = new \EMS\Services\LeaderAccessScopeService();
+		$scope         = $scope_service->resolve( (int) get_current_user_id() );
 
 		$results = array();
 
@@ -176,8 +187,9 @@ class Portal_Controller {
 			if ( ( $row['signup_status'] ?? '' ) === 'archived' ) {
 				continue;
 			}
-			$row_unit_id = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
-			if ( ! $is_admin && ( $row_unit_id === null || ! in_array( $row_unit_id, $authorized_unit_ids, true ) ) ) {
+			$row_unit_id   = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
+			$row_unit_name = ! empty( $row['unit_name'] ) ? (string) $row['unit_name'] : 'Unassigned';
+			if ( ! $scope_service->can_view_signup( $scope, $row_unit_id, $row_unit_name ) ) {
 				continue;
 			}
 			$results[] = array(
@@ -185,7 +197,7 @@ class Portal_Controller {
 				'type'                   => 'participant',
 				'scout_id'               => (int) ( $row['scout_id'] ?? 0 ),
 				'unit_id'                => $row_unit_id,
-				'unit_name'              => ! empty( $row['unit_name'] ) ? $row['unit_name'] : 'Unassigned',
+				'unit_name'              => $row_unit_name,
 				'district'               => $row['district'] ?? '',
 				'explorer_first_name'    => $row['explorer_first_name'] ?? '',
 				'explorer_last_name'     => $row['explorer_last_name'] ?? '',
@@ -200,8 +212,9 @@ class Portal_Controller {
 			if ( ( $row['signup_status'] ?? '' ) === 'archived' ) {
 				continue;
 			}
-			$row_unit_id = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
-			if ( ! $is_admin && ( $row_unit_id === null || ! in_array( $row_unit_id, $authorized_unit_ids, true ) ) ) {
+			$row_unit_id   = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
+			$row_unit_name = ! empty( $row['unit_name'] ) ? (string) $row['unit_name'] : 'Unassigned';
+			if ( ! $scope_service->can_view_signup( $scope, $row_unit_id, $row_unit_name ) ) {
 				continue;
 			}
 			$prefs     = ! empty( $row['expedition_preferences'] ) ? json_decode( (string) $row['expedition_preferences'], true ) : null;
@@ -222,49 +235,6 @@ class Portal_Controller {
 		}
 
 		return new \WP_REST_Response( $results, 200 );
-	}
-
-	/**
-	 * Resolves the unit IDs a non-admin Unit Leader is authorized to view.
-	 *
-	 * @return int[]
-	 */
-	private function get_authorized_leader_unit_ids( int $user_id ): array {
-		if ( $user_id <= 0 ) {
-			return array();
-		}
-
-		$unit_ids = array();
-		$sections = get_user_meta( $user_id, 'ems_section_ids', true );
-		if ( is_array( $sections ) ) {
-			foreach ( $sections as $sid ) {
-				$sid_int = (int) $sid;
-				if ( $sid_int > 0 ) {
-					$unit_ids[] = $sid_int;
-				}
-			}
-		}
-
-		$user  = wp_get_current_user();
-		$email = ( $user instanceof \WP_User && ! empty( $user->user_email ) ) ? strtolower( trim( (string) $user->user_email ) ) : '';
-
-		global $wpdb;
-		if ( $email !== '' && isset( $wpdb ) && is_object( $wpdb ) ) {
-			$matched = $wpdb->get_col(
-				$wpdb->prepare(
-					"SELECT unit_id FROM {$wpdb->prefix}ems_units WHERE LOWER(leader_email) = %s",
-					$email
-				)
-			);
-			foreach ( (array) $matched as $uid ) {
-				$uid_int = (int) $uid;
-				if ( $uid_int > 0 ) {
-					$unit_ids[] = $uid_int;
-				}
-			}
-		}
-
-		return array_values( array_unique( $unit_ids ) );
 	}
 
 	public function get_me( \WP_REST_Request $request ): \WP_REST_Response {

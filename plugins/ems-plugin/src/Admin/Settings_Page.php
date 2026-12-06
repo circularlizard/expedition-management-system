@@ -80,6 +80,12 @@ class Settings_Page {
 		$query_email_raw = trim( (string) ( $post_data['ems_offer_query_email'] ?? '' ) );
 		$query_email     = $query_email_raw !== '' ? sanitize_email( $query_email_raw ) : '';
 		update_option( 'ems_offer_query_email', $query_email );
+
+		$teams_vis = strtolower( trim( (string) ( $post_data['ems_leader_teams_visibility'] ?? 'hidden' ) ) );
+		if ( ! in_array( $teams_vis, array( 'hidden', 'review', 'confirmed' ), true ) ) {
+			$teams_vis = 'hidden';
+		}
+		update_option( 'ems_leader_teams_visibility', $teams_vis );
 	}
 
 	public function save_connection( array $post_data ): void {
@@ -297,6 +303,22 @@ class Settings_Page {
 						/>
 						<p class="description">
 							<?php esc_html_e( 'Destination email for Place Offer queries submitted from the Participant Portal. Defaults to the WordPress Admin Email if left blank.', 'ems-plugin' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="ems_leader_teams_visibility"><?php esc_html_e( 'Leader Dashboard Teams Visibility', 'ems-plugin' ); ?></label>
+					</th>
+					<td>
+						<?php $teams_vis = (string) get_option( 'ems_leader_teams_visibility', 'hidden' ); ?>
+						<select name="ems_leader_teams_visibility" id="ems_leader_teams_visibility">
+							<option value="hidden"    <?php selected( $teams_vis, 'hidden' ); ?>><?php esc_html_e( 'Hidden (leaders cannot view teams yet)', 'ems-plugin' ); ?></option>
+							<option value="review"    <?php selected( $teams_vis, 'review' ); ?>><?php esc_html_e( 'Open for Review (draft & confirmed teams visible)', 'ems-plugin' ); ?></option>
+							<option value="confirmed" <?php selected( $teams_vis, 'confirmed' ); ?>><?php esc_html_e( 'Confirmed Teams Only (notified / accepted)', 'ems-plugin' ); ?></option>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Controls whether unit leaders and all-units leaders can view the read-only Teams tab on the Leader Dashboard.', 'ems-plugin' ); ?>
 						</p>
 					</td>
 				</tr>

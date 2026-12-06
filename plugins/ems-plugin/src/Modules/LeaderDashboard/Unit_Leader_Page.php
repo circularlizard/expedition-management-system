@@ -88,6 +88,10 @@ class Unit_Leader_Page {
 			$this->handle_invite_leader_by_email( sanitize_email( wp_unslash( (string) $_POST['ems_invite_leader_email'] ) ) );
 		} elseif ( isset( $_POST['ems_invite_single_unit'] ) && check_admin_referer( 'ems_settings_unit_leaders' ) ) {
 			$this->handle_invite_single_unit( (int) $_POST['ems_invite_single_unit'], $_POST );
+		} elseif ( isset( $_POST['ems_add_all_units_leader'] ) && check_admin_referer( 'ems_settings_unit_leaders' ) ) {
+			$this->handle_add_all_units_leader( sanitize_email( wp_unslash( (string) ( $_POST['ems_all_units_leader_email'] ?? '' ) ) ) );
+		} elseif ( isset( $_POST['ems_remove_all_units_leader'] ) && check_admin_referer( 'ems_settings_unit_leaders' ) ) {
+			$this->handle_remove_all_units_leader( sanitize_email( wp_unslash( (string) $_POST['ems_remove_all_units_leader'] ) ) );
 		}
 	}
 
@@ -316,26 +320,28 @@ class Unit_Leader_Page {
 							<table class="wp-list-table widefat striped ems-district-units-table" style="margin-top: 10px;">
 								<thead>
 									<tr>
-										<th style="width: 22%;"><?php esc_html_e( 'Unit Name', 'ems-plugin' ); ?></th>
-										<th style="width: 10%;"><?php esc_html_e( 'Unit ID', 'ems-plugin' ); ?></th>
-										<th style="width: 14%;"><?php esc_html_e( 'Short Code', 'ems-plugin' ); ?></th>
-										<th style="width: 28%;"><?php esc_html_e( 'Leader Email', 'ems-plugin' ); ?></th>
-										<th style="width: 18%;"><?php esc_html_e( 'Move District', 'ems-plugin' ); ?></th>
-										<th style="width: 8%; text-align: center;"><?php esc_html_e( 'Actions', 'ems-plugin' ); ?></th>
+										<th style="width: 18%;"><?php esc_html_e( 'Unit Name', 'ems-plugin' ); ?></th>
+										<th style="width: 8%;"><?php esc_html_e( 'Unit ID', 'ems-plugin' ); ?></th>
+										<th style="width: 12%;"><?php esc_html_e( 'Short Code', 'ems-plugin' ); ?></th>
+										<th style="width: 20%;"><?php esc_html_e( 'Primary Email (Notifications)', 'ems-plugin' ); ?></th>
+										<th style="width: 22%;"><?php esc_html_e( 'Secondary Access Emails', 'ems-plugin' ); ?></th>
+										<th style="width: 13%;"><?php esc_html_e( 'Move District', 'ems-plugin' ); ?></th>
+										<th style="width: 7%; text-align: center;"><?php esc_html_e( 'Actions', 'ems-plugin' ); ?></th>
 									</tr>
 								</thead>
 								<tbody>
 									<?php if ( empty( $group_units ) ) : ?>
 										<tr>
-											<td colspan="6" style="padding: 16px; text-align: center; color: #646970; font-style: italic;">
+											<td colspan="7" style="padding: 16px; text-align: center; color: #646970; font-style: italic;">
 												<?php echo sprintf( esc_html__( 'No units in %s yet. Click "Add Unit to %s" above or use "Move District" on existing units to assign them here.', 'ems-plugin' ), esc_html( $group_key ), esc_html( $group_key ) ); ?>
 											</td>
 										</tr>
 									<?php else : ?>
 										<?php foreach ( $group_units as $u ) :
-											$row_id       = (int) $u['id'];
-											$cur_dist     = $u['district'] ?? '';
-											$leader_email = $u['leader_email'] ?? '';
+											$row_id           = (int) $u['id'];
+											$cur_dist         = $u['district'] ?? '';
+											$leader_email     = $u['leader_email'] ?? '';
+											$secondary_emails = $u['secondary_leader_emails'] ?? '';
 											?>
 											<tr class="ems-unit-row" data-unit-row-id="<?php echo $row_id; ?>">
 												<input type="hidden" class="ems-unit-district-hidden" 
@@ -356,6 +362,11 @@ class Unit_Leader_Page {
 												<td>
 													<input type="email" name="unit_leaders[<?php echo $row_id; ?>][email]" 
 															value="<?php echo esc_attr( $leader_email ); ?>" />
+												</td>
+												<td>
+													<input type="text" name="unit_leaders[<?php echo $row_id; ?>][secondary_emails]" 
+															value="<?php echo esc_attr( $secondary_emails ); ?>"
+															placeholder="co-leader@unit.org, assistant@unit.org" />
 												</td>
 												<td>
 													<select class="ems-move-district-select" style="width: 100%; height: 30px; font-size: 12px; line-height: 1; padding: 2px 4px;">
@@ -565,7 +576,36 @@ class Unit_Leader_Page {
 				++$logged_in_count;
 			}
 		}
-		?>
+			$all_units_emails = get_option( 'ems_leader_all_units_emails', array() );
+			if ( ! is_array( $all_units_emails ) ) {
+				$all_units_emails = array();
+			}
+			?>
+		<div class="card" style="padding: 16px 20px; margin-top: 15px; margin-bottom: 20px; max-width: 100%; background: #fcfcfc; border-top: 3px solid #0f766e;">
+			<h3 style="margin: 0 0 6px 0;"><?php esc_html_e( 'All-Units Leader Dashboard Access', 'ems-plugin' ); ?></h3>
+			<p class="description" style="margin: 0 0 12px 0;">
+				<?php esc_html_e( 'Grant specific leaders read access to all units and teams on the Leader Dashboard without adding them to every individual unit.', 'ems-plugin' ); ?>
+			</p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
+				<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+				<input type="email" name="ems_all_units_leader_email" placeholder="regional-leader@scouts.org" required style="min-width: 260px;" />
+				<button type="submit" name="ems_add_all_units_leader" value="1" class="button button-secondary">
+					<?php esc_html_e( 'Grant All-Units Access', 'ems-plugin' ); ?>
+				</button>
+			</form>
+			<?php if ( ! empty( $all_units_emails ) ) : ?>
+				<div style="display: flex; flex-wrap: wrap; gap: 8px;">
+					<?php foreach ( $all_units_emails as $au_email ) : ?>
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="display: inline-flex; align-items: center; gap: 6px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 999px; padding: 3px 10px; font-size: 12.5px;">
+							<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+							<span><strong><?php echo esc_html( (string) $au_email ); ?></strong></span>
+							<button type="submit" name="ems_remove_all_units_leader" value="<?php echo esc_attr( (string) $au_email ); ?>" class="button-link" style="color: #b32d2e; text-decoration: none;" title="<?php esc_attr_e( 'Revoke All-Units Access', 'ems-plugin' ); ?>">&times;</button>
+						</form>
+					<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+		</div>
+
 		<div class="card" style="padding: 16px 20px; margin-top: 15px; margin-bottom: 20px; max-width: 100%; background: #fcfcfc; border-top: 3px solid #2271b1;">
 			<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
 				<div>
@@ -760,6 +800,9 @@ class Unit_Leader_Page {
 				'short_code'   => $short_code,
 				'leader_email' => $email,
 			);
+			if ( array_key_exists( 'secondary_emails', $fields ) ) {
+				$data['secondary_leader_emails'] = sanitize_text_field( (string) $fields['secondary_emails'] );
+			}
 			if ( isset( $fields['name'] ) ) {
 				$data['name'] = sanitize_text_field( $fields['name'] );
 			}
@@ -775,6 +818,41 @@ class Unit_Leader_Page {
 		update_option( 'ems_districts', $districts );
 
 		echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Unit lookup configurations saved.', 'ems-plugin' ) . '</p></div>';
+	}
+
+	private function handle_add_all_units_leader( string $email ): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Unauthorized.', 'ems-plugin' ) );
+		}
+		$clean = strtolower( trim( $email ) );
+		if ( $clean === '' || ! is_email( $clean ) ) {
+			echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'Please enter a valid email address.', 'ems-plugin' ) . '</p></div>';
+			return;
+		}
+		$list = get_option( 'ems_leader_all_units_emails', array() );
+		if ( ! is_array( $list ) ) {
+			$list = array();
+		}
+		if ( ! in_array( $clean, $list, true ) ) {
+			$list[] = $clean;
+			sort( $list );
+			update_option( 'ems_leader_all_units_emails', $list );
+		}
+		echo '<div class="notice notice-success is-dismissible"><p>' . sprintf( esc_html__( 'Granted All-Units Leader Dashboard access to %s.', 'ems-plugin' ), esc_html( $clean ) ) . '</p></div>';
+	}
+
+	private function handle_remove_all_units_leader( string $email ): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Unauthorized.', 'ems-plugin' ) );
+		}
+		$clean = strtolower( trim( $email ) );
+		$list  = get_option( 'ems_leader_all_units_emails', array() );
+		if ( ! is_array( $list ) ) {
+			$list = array();
+		}
+		$next = array_values( array_filter( $list, static fn( $e ): bool => strtolower( trim( (string) $e ) ) !== $clean ) );
+		update_option( 'ems_leader_all_units_emails', $next );
+		echo '<div class="notice notice-success is-dismissible"><p>' . sprintf( esc_html__( 'Revoked All-Units Leader Dashboard access for %s.', 'ems-plugin' ), esc_html( $clean ) ) . '</p></div>';
 	}
 
 	/**

@@ -717,14 +717,37 @@ class Plugin {
 			wp_enqueue_style( 'ems-portal' );
 			wp_enqueue_script( 'ems-leader-dashboard' );
 
-			$current_user = wp_get_current_user();
-			$logged_in    = $current_user->exists();
-			$can_access   = $logged_in && ( current_user_can( 'access_ems_leader_portal' ) || current_user_can( 'manage_options' ) );
+			$current_user  = wp_get_current_user();
+			$logged_in     = $current_user->exists();
+			$scope_service = new \EMS\Services\LeaderAccessScopeService();
+			$scope         = $logged_in ? $scope_service->resolve( (int) $current_user->ID ) : array(
+				'is_all'        => false,
+				'unit_ids'      => array(),
+				'unit_names'    => array(),
+				'scope_labels'  => array(),
+				'has_any_scope' => false,
+			);
+			$is_admin      = $logged_in && current_user_can( 'manage_options' );
+			$can_access    = $logged_in && (
+				current_user_can( 'access_ems_leader_portal' )
+				|| current_user_can( 'view_all_ems_units' )
+				|| $is_admin
+				|| ! empty( $scope['has_any_scope'] )
+			);
+
+			$teams_visibility = strtolower( trim( (string) get_option( 'ems_leader_teams_visibility', 'hidden' ) ) );
+			if ( ! in_array( $teams_visibility, array( 'hidden', 'review', 'confirmed' ), true ) ) {
+				$teams_visibility = 'hidden';
+			}
 
 			$user_data = array(
-				'logged_in'    => $logged_in,
-				'display_name' => $logged_in ? ( $current_user->display_name ?: $current_user->user_email ) : '',
-				'can_access'   => $can_access,
+				'logged_in'        => $logged_in,
+				'display_name'     => $logged_in ? ( $current_user->display_name ?: $current_user->user_email ) : '',
+				'can_access'       => $can_access,
+				'is_admin'         => $is_admin,
+				'is_all_units'     => ! empty( $scope['is_all'] ),
+				'scope_labels'     => $scope['scope_labels'],
+				'teams_visibility' => $teams_visibility,
 			);
 
 			$current_url = home_url( add_query_arg( array(), $GLOBALS['wp']->request ?? '' ) );
@@ -732,23 +755,15 @@ class Plugin {
 			global $wpdb;
 			$units = array();
 			if ( $can_access && isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_results' ) ) {
-				$all_units    = ( new \EMS\Data\Unit_Repository( $wpdb ) )->list_active_units();
-				$is_admin     = current_user_can( 'manage_options' );
-				$leader_email = strtolower( trim( (string) ( $current_user->user_email ?? '' ) ) );
-				$section_ids  = array_map( 'intval', (array) ( get_user_meta( (int) $current_user->ID, 'ems_section_ids', true ) ?: array() ) );
+				$all_units = ( new \EMS\Data\Unit_Repository( $wpdb ) )->list_active_units();
 
 				foreach ( $all_units as $unit ) {
-					$unit_id         = (int) ( $unit['unit_id'] ?? 0 );
-					$unit_email      = strtolower( trim( (string) ( $unit['leader_email'] ?? '' ) ) );
-					$leader_matches  = ( $leader_email !== '' && $unit_email === $leader_email )
-						|| ( $unit_id > 0 && in_array( $unit_id, $section_ids, true ) );
-
-					if ( ! $is_admin && ! $leader_matches ) {
+					if ( ! $scope_service->can_view_unit( $scope, $unit ) ) {
 						continue;
 					}
 
 					// Never expose adult leader emails in client-localized HTML payloads.
-					unset( $unit['leader_email'] );
+					unset( $unit['leader_email'], $unit['secondary_leader_emails'] );
 					$units[] = $unit;
 				}
 			}

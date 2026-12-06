@@ -395,6 +395,7 @@ class Portal_ControllerTest extends EMSTestCase {
         $this->assertTrue( $controller->check_leader_dashboard_permission() );
 
         Functions\when( 'current_user_can' )->justReturn( false );
+        Functions\when( 'is_user_logged_in' )->justReturn( false );
         $this->assertFalse( $controller->check_leader_dashboard_permission() );
     }
 
@@ -451,6 +452,7 @@ class Portal_ControllerTest extends EMSTestCase {
 
         Functions\when( 'current_user_can' )->justReturn( true );
 
+        Functions\when( 'get_option' )->justReturn( array() );
         $controller = new Portal_Controller( $this->explorer_repo, $this->tutor_client, $signup_repo );
         $request    = new \WP_REST_Request( 'GET', '/ems/v1/leader-dashboard/signups' );
         $response   = $controller->get_leader_dashboard_signups( $request );
@@ -690,8 +692,24 @@ class Portal_ControllerTest extends EMSTestCase {
         global $wpdb;
         $wpdb         = \Mockery::mock( 'wpdb' );
         $wpdb->prefix = 'wp_';
-        $wpdb->shouldReceive( 'prepare' )->andReturn( 'SQL' );
-        $wpdb->shouldReceive( 'get_col' )->once()->andReturn( [ 10 ] );
+        $wpdb->shouldReceive( 'get_results' )->andReturn( [
+            [
+                'id'                      => 1,
+                'unit_id'                 => 10,
+                'name'                    => 'Unit A',
+                'short_code'              => 'Unit A',
+                'leader_email'            => 'leader-unit-a@example.org',
+                'secondary_leader_emails' => '',
+            ],
+            [
+                'id'                      => 2,
+                'unit_id'                 => 20,
+                'name'                    => 'Unit B',
+                'short_code'              => 'Unit B',
+                'leader_email'            => 'other@example.org',
+                'secondary_leader_emails' => '',
+            ],
+        ] );
 
         $leader = \Mockery::mock( 'WP_User' );
         $leader->ID = 88;
@@ -735,6 +753,7 @@ class Portal_ControllerTest extends EMSTestCase {
             ],
         ] );
 
+        Functions\when( 'get_option' )->justReturn( array() );
         $controller = new Portal_Controller( $this->explorer_repo, $this->tutor_client, $signup_repo );
         $response   = $controller->get_leader_dashboard_signups( new \WP_REST_Request( 'GET', '/ems/v1/leader-dashboard/signups' ) );
 

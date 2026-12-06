@@ -45,6 +45,30 @@ class Unit_Repository {
 			$update_data['leader_email'] = sanitize_text_field( $data['leader_email'] );
 			$format[]                    = '%s';
 		}
+		if ( array_key_exists( 'secondary_leader_emails', $data ) ) {
+			$raw_secondary = trim( (string) ( $data['secondary_leader_emails'] ?? '' ) );
+			if ( $raw_secondary === '' ) {
+				$update_data['secondary_leader_emails'] = '';
+				$format[]                               = '%s';
+			} else {
+				$parts = preg_split( '/[,;\n]+/', $raw_secondary ) ?: array();
+				$clean = array();
+				foreach ( $parts as $part ) {
+					$addr = strtolower( trim( sanitize_text_field( $part ) ) );
+					if ( $addr === '' ) {
+						continue;
+					}
+					if ( ! is_email( $addr ) ) {
+						throw new \InvalidArgumentException( sprintf( 'Invalid secondary leader email format: %s', $addr ) );
+					}
+					if ( ! in_array( $addr, $clean, true ) ) {
+						$clean[] = $addr;
+					}
+				}
+				$update_data['secondary_leader_emails'] = implode( ', ', $clean );
+				$format[]                               = '%s';
+			}
+		}
 
 		$updated = $this->wpdb->update(
 			$this->wpdb->prefix . 'ems_units',

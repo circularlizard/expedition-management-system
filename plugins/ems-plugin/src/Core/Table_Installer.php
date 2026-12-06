@@ -324,6 +324,10 @@ class Table_Installer {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "ALTER TABLE {$units_table} ADD COLUMN created_at DATETIME NOT NULL AFTER leader_email" );
 		}
+		if ( ! $this->column_exists( $wpdb, $units_table, 'secondary_leader_emails' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$units_table} ADD COLUMN secondary_leader_emails TEXT DEFAULT NULL AFTER leader_email" );
+		}
 
 		$this->migrate_season_deprecation( $wpdb );
 		$this->migrate_units_table( $wpdb );
@@ -680,8 +684,9 @@ class Table_Installer {
             district          VARCHAR(100)    NOT NULL DEFAULT '',
             name              VARCHAR(100)    NOT NULL DEFAULT '',
             short_code        VARCHAR(100)             DEFAULT NULL,
-            leader_email      VARCHAR(100)    NOT NULL DEFAULT '',
-            created_at        DATETIME        NOT NULL,
+            leader_email            VARCHAR(100)    NOT NULL DEFAULT '',
+            secondary_leader_emails TEXT                     DEFAULT NULL,
+            created_at              DATETIME        NOT NULL,
             updated_at        DATETIME                 DEFAULT NULL,
             PRIMARY KEY (id),
             UNIQUE KEY idx_unit_id (unit_id),

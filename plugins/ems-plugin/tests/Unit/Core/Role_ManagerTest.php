@@ -34,15 +34,20 @@ class Role_ManagerTest extends EMSTestCase {
         $this->assertArrayHasKey( 'ems_leader', $added_roles );
         $this->assertTrue( $added_roles['ems_leader']['caps']['access_ems_leader_portal'] );
         $this->assertTrue( $added_roles['ems_leader']['caps']['edit_posts'] );
+
+        $this->assertArrayHasKey( 'ems_all_units_leader', $added_roles );
+        $this->assertTrue( $added_roles['ems_all_units_leader']['caps']['access_ems_leader_portal'] );
+        $this->assertTrue( $added_roles['ems_all_units_leader']['caps']['view_all_ems_units'] );
     }
 
     public function test_register_roles_updates_capabilities_if_role_exists(): void {
         $wp_role = Mockery::mock( 'WP_Role' );
-        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 4 );
+        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 5 );
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_parent_portal' )->once();
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_explorer_portal' )->twice();
-        $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_leader_portal' )->once();
+        $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_leader_portal' )->twice();
         $wp_role->shouldReceive( 'add_cap' )->with( 'edit_posts' )->once();
+        $wp_role->shouldReceive( 'add_cap' )->with( 'view_all_ems_units' )->twice();
 
         Functions\when( 'get_role' )->justReturn( $wp_role );
         Functions\expect( 'add_role' )->never();

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleErrorBoundary } from '../shared/ModuleErrorBoundary';
+import { LeaderTeamsTab } from './LeaderTeamsTab';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
     faAward,
@@ -33,6 +34,10 @@ declare global {
                 logged_in: boolean;
                 display_name: string;
                 can_access: boolean;
+                is_admin?: boolean;
+                is_all_units?: boolean;
+                scope_labels?: string[];
+                teams_visibility?: 'hidden' | 'review' | 'confirmed' | string;
             };
             units?: any[];
         };
@@ -57,7 +62,10 @@ export const LeaderDashboard: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>('');
 
-    const [activeTab, setActiveTab] = useState<'explorers' | 'summary'>('explorers');
+    const [activeTab, setActiveTab] = useState<'explorers' | 'summary' | 'teams'>('explorers');
+    const showTeamsTab =
+        Boolean(config.user_data.is_admin) ||
+        (config.user_data.teams_visibility !== undefined && config.user_data.teams_visibility !== 'hidden');
     const [summaryDistrictFilter, setSummaryDistrictFilter] = useState<string>('all');
     const [summarySearchQuery, setSummarySearchQuery] = useState<string>('');
     const [summaryTypeFilter, setSummaryTypeFilter] = useState<'all' | 'expedition' | 'participant'>('all');
@@ -366,9 +374,22 @@ export const LeaderDashboard: React.FC = () => {
                 >
                     Unit Summary
                 </button>
+                {showTeamsTab && (
+                    <button
+                        type="button"
+                        className={`nav-tab ${activeTab === 'teams' ? 'nav-tab-active' : ''}`}
+                        onClick={() => setActiveTab('teams')}
+                    >
+                        Teams
+                    </button>
+                )}
             </nav>
 
-            {activeTab === 'summary' ? (
+            {activeTab === 'teams' && showTeamsTab ? (
+                <ModuleErrorBoundary moduleName="Leader Dashboard Teams">
+                    <LeaderTeamsTab rootUrl={config.root_url} nonce={config.nonce} />
+                </ModuleErrorBoundary>
+            ) : activeTab === 'summary' ? (
                 <ModuleErrorBoundary moduleName="Leader Dashboard Summary">
                     <div>
                     <div className="ems-leader-dashboard__filters ems-mb-20">

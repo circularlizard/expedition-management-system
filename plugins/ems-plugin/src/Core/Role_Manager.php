@@ -37,7 +37,20 @@ class Role_Manager {
 					'access_ems_leader_portal' => true,
 				),
 			),
+			'ems_all_units_leader' => array(
+				'display_name' => 'EMS All-Units Leader',
+				'capabilities' => array(
+					'read'                     => true,
+					'access_ems_leader_portal' => true,
+					'view_all_ems_units'       => true,
+				),
+			),
 		);
+
+		$admin_role = get_role( 'administrator' );
+		if ( $admin_role ) {
+			$admin_role->add_cap( 'view_all_ems_units' );
+		}
 
 		foreach ( $roles as $role_slug => $role_info ) {
 			$role = get_role( $role_slug );
