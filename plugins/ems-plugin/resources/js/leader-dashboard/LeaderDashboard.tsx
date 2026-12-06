@@ -39,7 +39,6 @@ declare global {
             build_info?: {
                 plugin_version?: string;
                 server_build?: string;
-                manifest_url?: string;
                 bundle_build?: string;
             };
         };
@@ -76,7 +75,6 @@ export const LeaderDashboard: React.FC = () => {
     const [signups, setSignups] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>('');
-    const [liveBuildId, setLiveBuildId] = useState<string | null>(null);
 
     const buildInfo = config.build_info;
     const bundleBuildId =
@@ -85,33 +83,6 @@ export const LeaderDashboard: React.FC = () => {
             : typeof __EMS_BUILD_ID__ !== 'undefined'
             ? __EMS_BUILD_ID__
             : '';
-
-    useEffect(() => {
-        const manifestUrl = buildInfo?.manifest_url;
-        if (!manifestUrl) return;
-
-        let cancelled = false;
-        const checkLatestBuild = async () => {
-            try {
-                const separator = manifestUrl.includes('?') ? '&' : '?';
-                const res = await fetch(`${manifestUrl}${separator}_=${Date.now()}`, {
-                    cache: 'no-store',
-                });
-                if (!res.ok) return;
-                const data = await res.json();
-                if (!cancelled && data && typeof data.built_at === 'string' && data.built_at) {
-                    setLiveBuildId(data.built_at);
-                }
-            } catch {
-                // Non-critical diagnostic check; ignore network errors
-            }
-        };
-
-        checkLatestBuild();
-        return () => {
-            cancelled = true;
-        };
-    }, [buildInfo?.manifest_url]);
 
     const [activeTab, setActiveTab] = useState<'explorers' | 'summary' | 'teams'>('explorers');
     const showTeamsTab =
@@ -1404,15 +1375,14 @@ export const LeaderDashboard: React.FC = () => {
 
             {(buildInfo?.plugin_version || buildInfo?.server_build || bundleBuildId) && (() => {
                 const serverBuildId = buildInfo?.server_build || '';
-                const latestBuildId = liveBuildId || serverBuildId;
                 const hasMismatch =
                     Boolean(bundleBuildId) &&
-                    ((Boolean(serverBuildId) && bundleBuildId !== serverBuildId) ||
-                        (Boolean(liveBuildId) && bundleBuildId !== liveBuildId));
+                    Boolean(serverBuildId) &&
+                    bundleBuildId !== serverBuildId;
                 const isUpToDate =
-                    !hasMismatch && Boolean(bundleBuildId) && Boolean(latestBuildId);
-                const displayedBuild = formatBuildTimestamp(bundleBuildId || latestBuildId);
-                const latestFormatted = formatBuildTimestamp(latestBuildId);
+                    !hasMismatch && Boolean(bundleBuildId) && Boolean(serverBuildId);
+                const displayedBuild = formatBuildTimestamp(bundleBuildId || serverBuildId);
+                const latestFormatted = formatBuildTimestamp(serverBuildId);
 
                 return (
                     <footer className="ems-dashboard-footer" data-testid="leader-dashboard-footer">

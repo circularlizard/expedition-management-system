@@ -177,9 +177,6 @@ class Portal_Controller {
 		$participants = $repo->get_participant_signups( 'all' );
 		$expeditions  = $repo->get_expedition_signups( 'all' );
 
-		$scope_service = new \EMS\Services\LeaderAccessScopeService();
-		$scope         = $scope_service->resolve( (int) get_current_user_id() );
-
 		$results = array();
 
 		foreach ( $participants as $row ) {
@@ -188,10 +185,7 @@ class Portal_Controller {
 			}
 			$row_unit_id   = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
 			$row_unit_name = ! empty( $row['unit_name'] ) ? (string) $row['unit_name'] : 'Unassigned';
-			if ( ! $scope_service->can_view_signup( $scope, $row_unit_id, $row_unit_name ) ) {
-				continue;
-			}
-			$results[] = array(
+			$results[]     = array(
 				'id'                     => (int) $row['id'],
 				'type'                   => 'participant',
 				'scout_id'               => (int) ( $row['scout_id'] ?? 0 ),
@@ -214,10 +208,7 @@ class Portal_Controller {
 			}
 			$row_unit_id   = ! empty( $row['unit_id'] ) ? (int) $row['unit_id'] : null;
 			$row_unit_name = ! empty( $row['unit_name'] ) ? (string) $row['unit_name'] : 'Unassigned';
-			if ( ! $scope_service->can_view_signup( $scope, $row_unit_id, $row_unit_name ) ) {
-				continue;
-			}
-			$prefs     = ! empty( $row['expedition_preferences'] ) ? json_decode( (string) $row['expedition_preferences'], true ) : null;
+			$prefs         = ! empty( $row['expedition_preferences'] ) ? json_decode( (string) $row['expedition_preferences'], true ) : null;
 			$results[] = array(
 				'id'                     => (int) $row['id'],
 				'type'                   => 'expedition',

@@ -708,29 +708,7 @@ class Portal_ControllerTest extends EMSTestCase {
         $this->assertSame( 99991, $data['profiles'][0]['scout_id'] );
     }
 
-    public function test_leader_dashboard_signups_filters_out_of_unit_explorers_for_non_admin_leader(): void {
-        global $wpdb;
-        $wpdb         = \Mockery::mock( 'wpdb' );
-        $wpdb->prefix = 'wp_';
-        $wpdb->shouldReceive( 'get_results' )->andReturn( [
-            [
-                'id'                      => 1,
-                'unit_id'                 => 10,
-                'name'                    => 'Unit A',
-                'short_code'              => 'Unit A',
-                'leader_email'            => 'leader-unit-a@example.org',
-                'secondary_leader_emails' => '',
-            ],
-            [
-                'id'                      => 2,
-                'unit_id'                 => 20,
-                'name'                    => 'Unit B',
-                'short_code'              => 'Unit B',
-                'leader_email'            => 'other@example.org',
-                'secondary_leader_emails' => '',
-            ],
-        ] );
-
+    public function test_leader_dashboard_signups_returns_all_units_for_non_admin_leader(): void {
         $leader = \Mockery::mock( 'WP_User' );
         $leader->ID = 88;
         $leader->user_email = 'leader-unit-a@example.org';
@@ -773,14 +751,14 @@ class Portal_ControllerTest extends EMSTestCase {
             ],
         ] );
 
-        Functions\when( 'get_option' )->justReturn( array() );
         $controller = new Portal_Controller( $this->explorer_repo, $this->tutor_client, $signup_repo );
         $response   = $controller->get_leader_dashboard_signups( new \WP_REST_Request( 'GET', '/ems/v1/leader-dashboard/signups' ) );
 
         $this->assertSame( 200, $response->get_status() );
         $rows = $response->get_data();
-        $this->assertCount( 1, $rows );
+        $this->assertCount( 3, $rows );
         $this->assertSame( 1001, $rows[0]['scout_id'] );
-        $this->assertSame( 10, $rows[0]['unit_id'] );
+        $this->assertSame( 2002, $rows[1]['scout_id'] );
+        $this->assertSame( 2002, $rows[2]['scout_id'] );
     }
 }

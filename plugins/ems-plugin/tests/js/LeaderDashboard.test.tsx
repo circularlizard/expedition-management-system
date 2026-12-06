@@ -633,26 +633,19 @@ describe('LeaderDashboard Component', () => {
         expect(within(liamCells[3]).getByText('Duplicate (2)')).toHaveClass('ems-status-pill--warning');
     });
 
-    it('renders discreet build version footer showing Latest scripts when cache matches and Stale cache when manifest is newer', async () => {
+    it('renders discreet build version footer showing Latest scripts when cache matches and Stale cache when server_build is newer', async () => {
         (window as any).emsLeaderDashboard.build_info = {
             plugin_version: '1.0.58',
             server_build: '2026-12-06T15:20:00.000Z',
             bundle_build: '2026-12-06T15:20:00.000Z',
-            manifest_url: 'http://localhost/wp-content/plugins/ems-plugin/assets/build-manifest.json',
         };
 
-        global.fetch = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('build-manifest.json')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ built_at: '2026-12-06T15:20:00.000Z' }),
-                });
-            }
-            return Promise.resolve({
+        global.fetch = vi.fn().mockImplementation(() =>
+            Promise.resolve({
                 ok: true,
                 json: () => Promise.resolve(mockSignupsPayload),
-            });
-        });
+            })
+        );
 
         const { unmount } = render(<LeaderDashboard />);
 
@@ -661,29 +654,16 @@ describe('LeaderDashboard Component', () => {
         expect(footer.textContent).toContain('Build 6 Dec 2026 15:20 UTC');
         expect(within(footer).getByText('Latest scripts')).toBeInTheDocument();
         expect(within(footer).queryByText(/Stale cache/i)).toBeNull();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
 
         unmount();
 
-        // Simulate stale cached bundle (14:00) vs newer live server manifest (15:35)
+        // Simulate stale cached bundle (14:00) vs newer server_build (15:35)
         (window as any).emsLeaderDashboard.build_info = {
             plugin_version: '1.0.58',
-            server_build: '2026-12-06T14:00:00.000Z',
+            server_build: '2026-12-06T15:35:00.000Z',
             bundle_build: '2026-12-06T14:00:00.000Z',
-            manifest_url: 'http://localhost/wp-content/plugins/ems-plugin/assets/build-manifest.json',
         };
-
-        global.fetch = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('build-manifest.json')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ built_at: '2026-12-06T15:35:00.000Z' }),
-                });
-            }
-            return Promise.resolve({
-                ok: true,
-                json: () => Promise.resolve(mockSignupsPayload),
-            });
-        });
 
         render(<LeaderDashboard />);
 

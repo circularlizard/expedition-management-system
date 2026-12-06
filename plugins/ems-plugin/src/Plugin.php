@@ -766,10 +766,6 @@ class Plugin {
 				$all_units = ( new \EMS\Data\Unit_Repository( $wpdb ) )->list_active_units();
 
 				foreach ( $all_units as $unit ) {
-					if ( ! $scope_service->can_view_unit( $scope, $unit ) ) {
-						continue;
-					}
-
 					// Never expose adult leader emails in client-localized HTML payloads.
 					unset( $unit['leader_email'], $unit['secondary_leader_emails'] );
 					$units[] = $unit;
@@ -802,7 +798,6 @@ class Plugin {
 					'build_info' => array(
 						'plugin_version' => defined( 'EMS_VERSION' ) ? EMS_VERSION : '',
 						'server_build'   => $server_build,
-						'manifest_url'   => plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/build-manifest.json',
 					),
 				)
 			);
