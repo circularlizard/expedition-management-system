@@ -11,6 +11,7 @@ import { EventForm } from './EventForm';
 import { ManualNotifyModal } from './ManualNotifyModal';
 import { AutoProposeTeamsModal } from './AutoProposeTeamsModal';
 import { DateConflictResolverModal } from './DateConflictResolverModal';
+import { ResyncQualifierModal } from './ResyncQualifierModal';
 import Explorer360Drawer from '../shared/Explorer360Drawer';
 import { PlanningLevel, TeamScopeBar } from './TeamScopeBar';
 import { useTeamPlanningData } from './useTeamPlanningData';
@@ -54,6 +55,7 @@ const ExpeditionBoard: React.FC = () => {
     const [planningTransport, setPlanningTransport] = useState<string>('hillwalking');
     const [notifyModalOpts, setNotifyModalOpts] = useState<NotifyModalOptions | null>(null);
     const [autoProposeOpen, setAutoProposeOpen] = useState<boolean>(false);
+    const [resyncQualifiersOpen, setResyncQualifiersOpen] = useState<boolean>(false);
     const [conflictModalState, setConflictModalState] = useState<{ open: boolean; focusSignupId: number | null }>({
         open: false,
         focusSignupId: null,
@@ -322,6 +324,11 @@ const ExpeditionBoard: React.FC = () => {
                                     ? () => setConflictModalState({ open: true, focusSignupId: null })
                                     : undefined
                             }
+                            onOpenResyncQualifiers={
+                                activeTab === 'team-builder'
+                                    ? () => setResyncQualifiersOpen(true)
+                                    : undefined
+                            }
                             onExportPdf={activeTab === 'team-builder' ? () => void handleExportReviewPdf() : undefined}
                             exportingPdf={exportingPdf}
                             onOpenAutoPropose={activeTab === 'team-builder' ? () => setAutoProposeOpen(true) : undefined}
@@ -409,6 +416,21 @@ const ExpeditionBoard: React.FC = () => {
                                     nonce={config.nonce}
                                     focusSignupId={conflictModalState.focusSignupId}
                                     onResolved={planningData.fetchAllData}
+                                    onFeedback={planningData.setFeedback}
+                                />
+                            </ModuleErrorBoundary>
+                        )}
+
+                        {resyncQualifiersOpen && (
+                            <ModuleErrorBoundary moduleName="Sync Qualifiers to Practice">
+                                <ResyncQualifierModal
+                                    isOpen={true}
+                                    onClose={() => setResyncQualifiersOpen(false)}
+                                    cohorts={planningData.cohorts}
+                                    qualifierExplorers={planningData.qualifierExplorers}
+                                    rootUrl={config.root_url}
+                                    nonce={config.nonce}
+                                    onSynced={planningData.fetchAllData}
                                     onFeedback={planningData.setFeedback}
                                 />
                             </ModuleErrorBoundary>

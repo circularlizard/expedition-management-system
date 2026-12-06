@@ -163,6 +163,8 @@ export default function CohortsContinuityView({
   const [newTeamCode, setNewTeamCode] = useState<string>('');
   const [copyingTeamId, setCopyingTeamId] = useState<number | null>(null);
   const [copyTargetExpId, setCopyTargetExpId] = useState<string>('');
+  const [movingTeamId, setMovingTeamId] = useState<number | null>(null);
+  const [moveTeamTargetExpId, setMoveTeamTargetExpId] = useState<string>('');
   const [movingMember, setMovingMember] = useState<{
     teamId: number;
     signupId: number;
@@ -629,6 +631,39 @@ export default function CohortsContinuityView({
       await onRefreshAll();
     } catch (err: any) {
       onFeedback({ ok: false, msg: err?.message || 'Failed to copy team.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMoveTeamToEvent = async (teamPostId: number, currentName: string) => {
+    if (!moveTeamTargetExpId) return;
+    setBusy(true);
+    onFeedback(null);
+    try {
+      const targetId = Number(moveTeamTargetExpId);
+      const res = await fetch(`${rootUrl}/teams/${teamPostId}/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
+        body: JSON.stringify({ target_event_id: targetId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || 'Failed to move team.');
+      const targetEv = allEvents.find((ev) => Number(ev.id) === targetId);
+      const targetLabel = targetEv ? targetEv.event_code : `Event #${targetId}`;
+      const reNotifyNote =
+        data?.re_notify_count > 0
+          ? ` (${data.re_notify_count} member(s) marked for re-notification)`
+          : '';
+      setMovingTeamId(null);
+      setMoveTeamTargetExpId('');
+      onFeedback({
+        ok: true,
+        msg: `Moved team "${currentName}" to ${targetLabel} as "${data.name}"${reNotifyNote}.`,
+      });
+      await onRefreshAll();
+    } catch (err: any) {
+      onFeedback({ ok: false, msg: err?.message || 'Failed to move team.' });
     } finally {
       setBusy(false);
     }
@@ -1117,7 +1152,11 @@ export default function CohortsContinuityView({
 
           const renderTeamCard = (team: any, partnerMemberIds?: Set<number>) => {
             const teamId = Number(team.team_post_id || team.id);
-            const members: any[] = team.members || [];
+            const members: any[] = [...(team.members || [])].sort((a, b) =>
+              `${a.first_name || ''} ${a.last_name || ''}`.trim().localeCompare(
+                `${b.first_name || ''} ${b.last_name || ''}`.trim()
+              )
+            );
             const sizeOk = members.length >= 4 && members.length <= 7;
             const faCount = members.filter((m) =>
               hasValidFirstAid(m.first_aid_level, m.first_aid_status, m.first_aid_expiry)
@@ -1126,6 +1165,15 @@ export default function CohortsContinuityView({
             const teamLevel = resolveTeamLevel(team);
             const isPractice = team.stage === 'practice';
             const teamStage: 'practice' | 'qualifier' = isPractice ? 'practice' : 'qualifier';
+            const moveTargetEvents = (isPractice ? practiceEvents : qualifierEvents).filter((ev) => {
+              if (Number(ev.id) === Number(team.expedition_id)) return false;
+              const evLevel = String(ev.level || '').toLowerCase();
+              const tLevel = String(teamLevel || '').toLowerCase();
+              if (tLevel && evLevel && evLevel !== 'multiple' && tLevel !== 'multiple' && evLevel !== tLevel) {
+                return false;
+              }
+              return true;
+            });
             const canAcceptDrop =
               draggedMember !== null &&
               draggedMember.fromTeamId !== teamId &&
@@ -1271,14 +1319,35 @@ export default function CohortsContinuityView({
                         Send Offer Emails
                       </button>
                     )}
+                    {moveTargetEvents.length > 0 && (
+                      <button
+                        type="button"
+                        className="button button-small"
+                        disabled={busy}
+                        onClick={() => {
+                          const nextOpen = movingTeamId === teamId ? null : teamId;
+                          setMovingTeamId(nextOpen);
+                          setMoveTeamTargetExpId(String(moveTargetEvents[0]?.id || ''));
+                          if (nextOpen !== null) {
+                            setCopyingTeamId(null);
+                          }
+                        }}
+                      >
+                        <FontAwesomeIcon icon={faRightLeft} /> Move to Event…
+                      </button>
+                    )}
                     {isPractice && qualifierEvents.length > 0 && (
                       <button
                         type="button"
                         className="button button-small"
                         disabled={busy}
                         onClick={() => {
-                          setCopyingTeamId(copyingTeamId === team.team_post_id ? null : team.team_post_id);
+                          const nextOpen = copyingTeamId === team.team_post_id ? null : team.team_post_id;
+                          setCopyingTeamId(nextOpen);
                           setCopyTargetExpId(String(qualifierEvents[0]?.id || ''));
+                          if (nextOpen !== null) {
+                            setMovingTeamId(null);
+                          }
                         }}
                       >
                         <FontAwesomeIcon icon={faCopy} /> Copy to Qualifier…
@@ -1296,6 +1365,66 @@ export default function CohortsContinuityView({
                     </button>
                   </div>
                 </div>
+
+                {movingTeamId === teamId && (() => {
+                  const teamPoolMembers = members
+                    .map((m) => mergedExplorers.find((ex) => ex.expedition_signup_id === m.expedition_signup_id))
+                    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+                  const selectedTarget = moveTargetEvents.find((ev) => String(ev.id) === moveTeamTargetExpId);
+                  const selectedScore =
+                    selectedTarget && teamPoolMembers.length > 0
+                      ? scoreEventForExplorers(selectedTarget.event_code, teamStage, teamPoolMembers)
+                      : null;
+                  const hasNotifiedMembers = members.some((m) => m.notification_status === 'notified');
+
+                  return (
+                    <div className="ems-mb-12" style={{ padding: '8px', background: '#f8fafc', borderRadius: '6px' }}>
+                      <div className="ems-flex-center ems-gap-8 ems-wrap">
+                        <span style={{ fontSize: '12px', fontWeight: 600 }}>Move team to event:</span>
+                        <select
+                          className="ems-select ems-select-sm"
+                          aria-label={`Target event for moving ${team.name}`}
+                          value={moveTeamTargetExpId}
+                          onChange={(e) => setMoveTeamTargetExpId(e.target.value)}
+                        >
+                          {moveTargetEvents.map((ev) => {
+                            const score =
+                              teamPoolMembers.length > 0
+                                ? scoreEventForExplorers(ev.event_code, teamStage, teamPoolMembers)
+                                : null;
+                            return (
+                              <option key={ev.id} value={String(ev.id)}>
+                                {ev.event_code} — {ev.title} ({formatDateShort(ev.start_date)})
+                                {score ? ` · ${score.availableCount}/${score.total} avail` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <button
+                          type="button"
+                          className="button button-small button-primary"
+                          disabled={busy || !moveTeamTargetExpId}
+                          onClick={() => handleMoveTeamToEvent(teamId, team.name)}
+                        >
+                          Move Team
+                        </button>
+                        <button type="button" className="button button-small" onClick={() => setMovingTeamId(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                      {selectedScore && selectedScore.unavailableNames.length > 0 && (
+                        <div style={{ fontSize: '11.5px', color: '#92400e', marginTop: '6px' }}>
+                          Unavailable for {selectedTarget?.event_code}: {selectedScore.unavailableNames.join(', ')}
+                        </div>
+                      )}
+                      {hasNotifiedMembers && (
+                        <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '4px' }}>
+                          Notified members will be marked for re-notification.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {copyingTeamId === team.team_post_id && (() => {
                   const teamPoolMembers = members

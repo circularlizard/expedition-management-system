@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import CohortsContinuityView from './CohortsContinuityView';
 import { MatrixEvent, MatrixExplorer } from './cohortTypes';
 
@@ -454,5 +454,132 @@ describe('Team Builder Compact Grid, Paired Stages, and Collapsible Pool', () =>
       'award-level-group-silver',
       'award-level-group-gold',
     ]);
+  });
+
+  it('moves a whole team to another compatible same-stage event via Move to Event picker', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        moved: true,
+        team_post_id: 10,
+        name: 'H-SP2-1',
+        ems_team_code: 'H-SP2-1',
+        from_event_id: 101,
+        to_event_id: 102,
+        re_notify_count: 0,
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onFeedback = vi.fn();
+
+    const twoPracticeEvents: MatrixEvent[] = [
+      ...practiceEvents,
+      {
+        id: 102,
+        event_code: 'H-SP2',
+        title: 'Silver Practice 2',
+        level: 'silver',
+        type: 'practice',
+        transport: 'hillwalking',
+        start_date: '2027-06-20',
+        end_date: '2027-06-21',
+        teams: [],
+      },
+      {
+        id: 103,
+        event_code: 'H-BP1',
+        title: 'Bronze Practice 1',
+        level: 'bronze',
+        type: 'practice',
+        transport: 'hillwalking',
+        start_date: '2027-05-01',
+        end_date: '2027-05-02',
+        teams: [],
+      },
+    ];
+
+    const teamA = makeTeam(10, 'H-SP1-1', 'practice', [makeMember(1, 'Alice', 'Smith')]);
+
+    render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[teamA]}
+        practiceEvents={twoPracticeEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={poolExplorers}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Move to Event/i }));
+
+    const select = screen.getByLabelText('Target event for moving H-SP1-1') as HTMLSelectElement;
+    const optionTexts = Array.from(select.options).map((o) => o.textContent || '');
+    expect(optionTexts.some((t) => t.includes('H-SP2'))).toBe(true);
+    expect(optionTexts.some((t) => t.includes('H-SP1'))).toBe(false);
+    expect(optionTexts.some((t) => t.includes('H-SQ1'))).toBe(false);
+    expect(optionTexts.some((t) => t.includes('H-BP1'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move Team' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/wp-json/ems/v1/teams/10/move',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ target_event_id: 102 }),
+        })
+      );
+      expect(onRefreshAll).toHaveBeenCalled();
+      expect(onFeedback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ok: true,
+          msg: expect.stringContaining('Moved team "H-SP1-1" to H-SP2 as "H-SP2-1"'),
+        })
+      );
+    });
+
+    vi.unstubAllGlobals();
+  });
+
+  it('sorts member cards on each team alphabetically by first name', () => {
+    const teamWithUnsortedMembers = makeTeam(10, 'H-SP1-1', 'practice', [
+      makeMember(3, 'Zara', 'Adams'),
+      makeMember(1, 'Alice', 'Zimmer'),
+      makeMember(2, 'Ben', 'Miller'),
+    ]);
+
+    const { container } = render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[teamWithUnsortedMembers]}
+        practiceEvents={practiceEvents}
+        qualifierEvents={qualifierEvents}
+        practiceExplorers={poolExplorers}
+        qualifierExplorers={poolExplorers}
+        onRefreshAll={vi.fn()}
+        onFeedback={vi.fn()}
+      />
+    );
+
+    const rowTexts = Array.from(container.querySelectorAll('.ems-compact-member-row')).map(
+      (el) => el.textContent || ''
+    );
+    expect(rowTexts).toHaveLength(3);
+    expect(rowTexts[0]).toContain('Alice Zimmer');
+    expect(rowTexts[1]).toContain('Ben Miller');
+    expect(rowTexts[2]).toContain('Zara Adams');
   });
 });

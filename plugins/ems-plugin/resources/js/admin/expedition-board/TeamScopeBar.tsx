@@ -23,6 +23,7 @@ export interface TeamScopeBarProps {
   onOpenNotify: () => void;
   onOpenAutoPropose?: () => void;
   onOpenConflictResolver?: () => void;
+  onOpenResyncQualifiers?: () => void;
   onExportPdf?: () => void;
   exportingPdf?: boolean;
 }
@@ -42,6 +43,7 @@ export const TeamScopeBar: React.FC<TeamScopeBarProps> = ({
   onOpenNotify,
   onOpenAutoPropose,
   onOpenConflictResolver,
+  onOpenResyncQualifiers,
   onExportPdf,
   exportingPdf = false,
 }) => {
@@ -114,6 +116,11 @@ export const TeamScopeBar: React.FC<TeamScopeBarProps> = ({
       {onOpenConflictResolver && (
         <button type="button" className="button button-secondary" onClick={onOpenConflictResolver}>
           <FontAwesomeIcon icon={faRightLeft} /> Resolve Conflicts
+        </button>
+      )}
+      {onOpenResyncQualifiers && (
+        <button type="button" className="button button-secondary" onClick={onOpenResyncQualifiers}>
+          <FontAwesomeIcon icon={faRightLeft} /> Sync Qualifiers…
         </button>
       )}
       {onExportPdf && (

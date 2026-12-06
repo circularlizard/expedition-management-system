@@ -179,6 +179,28 @@ class TeamController {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/teams/(?P<id>\d+)/move',
+			array(
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => array( $this, 'move_team' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+				'args'                => array( 'id' => $this->id_arg() ),
+			),
+			true
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/teams/resync-qualifier',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'resync_qualifier' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/teams/resolve-query',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
@@ -706,6 +728,132 @@ class TeamController {
 		$expedition_signup_id = absint( $body['expedition_signup_id'] ?? 0 );
 		$scout_id             = absint( $body['scout_id'] ?? 0 );
 
+		$result = $this->execute_member_move( $source_team_id, $target_team_id, $expedition_signup_id, $scout_id );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new \WP_REST_Response( $result, 200 );
+	}
+
+	/**
+	 * Batch-apply selected Qualifier sync actions (move / assign) to align Qualifier teams with Practice.
+	 */
+	public function resync_qualifier( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$body    = $this->get_request_body( $request );
+		$actions = $body['actions'] ?? null;
+
+		if ( ! is_array( $actions ) || empty( $actions ) ) {
+			return $this->error( 'ems_missing_actions', 'actions array is required.', 400 );
+		}
+
+		global $wpdb;
+		$tm_table        = $wpdb->prefix . 'ems_team_members';
+		$applied_count   = 0;
+		$skipped_count   = 0;
+		$re_notify_count = 0;
+		$errors          = array();
+
+		foreach ( $actions as $idx => $action ) {
+			if ( ! is_array( $action ) ) {
+				++$skipped_count;
+				continue;
+			}
+
+			$type      = strtolower( trim( (string) ( $action['type'] ?? '' ) ) );
+			$to_id     = absint( $action['to_team_id'] ?? 0 );
+			$signup_id = absint( $action['expedition_signup_id'] ?? 0 );
+			$scout_id  = absint( $action['scout_id'] ?? 0 );
+
+			if ( $type === 'move' ) {
+				$from_id = absint( $action['from_team_id'] ?? 0 );
+				$res     = $this->execute_member_move( $from_id, $to_id, $signup_id, $scout_id );
+				if ( is_wp_error( $res ) ) {
+					$errors[] = array(
+						'index'   => $idx,
+						'code'    => $res->get_error_code(),
+						'message' => $res->get_error_message(),
+					);
+					continue;
+				}
+				++$applied_count;
+				if ( ( $res['notification_status'] ?? '' ) === 're_notify_needed' ) {
+					++$re_notify_count;
+				}
+			} elseif ( $type === 'assign' ) {
+				$target_post = get_post( $to_id );
+				if ( ! $target_post || $target_post->post_type !== 'team' || ( $signup_id <= 0 && $scout_id <= 0 ) ) {
+					$errors[] = array(
+						'index'   => $idx,
+						'code'    => 'ems_invalid_assign',
+						'message' => 'Valid target team and member ID are required.',
+					);
+					continue;
+				}
+
+				$resolved_scout_id = $scout_id;
+				if ( $resolved_scout_id <= 0 && $signup_id > 0 ) {
+					$resolved_scout_id = (int) $wpdb->get_var(
+						$wpdb->prepare(
+							"SELECT scout_id FROM {$wpdb->prefix}ems_expedition_signups WHERE id = %d LIMIT 1",
+							$signup_id
+						)
+					);
+				}
+
+				$exists = $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT id FROM {$tm_table} WHERE team_post_id = %d AND ((%d > 0 AND expedition_signup_id = %d) OR (%d > 0 AND scout_id = %d)) LIMIT 1",
+						$to_id,
+						$signup_id,
+						$signup_id,
+						$resolved_scout_id,
+						$resolved_scout_id
+					)
+				);
+
+				if ( $exists ) {
+					++$skipped_count;
+					continue;
+				}
+
+				$wpdb->insert(
+					$tm_table,
+					array(
+						'team_post_id'         => $to_id,
+						'scout_id'             => $resolved_scout_id,
+						'user_id'              => 0,
+						'expedition_signup_id' => $signup_id > 0 ? $signup_id : null,
+						'notification_status'  => 'draft',
+						'added_by'             => (int) get_current_user_id(),
+						'added_at'             => current_time( 'mysql', true ),
+					),
+					array( '%d', '%d', '%d', '%d', '%s', '%d', '%s' )
+				);
+				$this->get_transitions()->on_team_member_added( $to_id, $signup_id, $resolved_scout_id );
+				++$applied_count;
+			} else {
+				++$skipped_count;
+			}
+		}
+
+		return new \WP_REST_Response(
+			array(
+				'applied_count'   => $applied_count,
+				'skipped_count'   => $skipped_count,
+				're_notify_count' => $re_notify_count,
+				'errors'          => $errors,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Move a single member between two teams and preserve/update notification status.
+	 *
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private function execute_member_move( int $source_team_id, int $target_team_id, int $expedition_signup_id = 0, int $scout_id = 0 ): array|\WP_Error {
 		if ( $source_team_id <= 0 || $target_team_id <= 0 ) {
 			return $this->error( 'ems_invalid_team', 'Valid source and target team IDs are required.', 400 );
 		}
@@ -787,14 +935,11 @@ class TeamController {
 
 		$this->get_transitions()->on_team_member_added( $target_team_id, $resolved_signup_id, $resolved_scout_id );
 
-		return new \WP_REST_Response(
-			array(
-				'moved'               => true,
-				'from_team_id'        => $source_team_id,
-				'to_team_id'          => $target_team_id,
-				'notification_status' => $new_notif,
-			),
-			200
+		return array(
+			'moved'               => true,
+			'from_team_id'        => $source_team_id,
+			'to_team_id'          => $target_team_id,
+			'notification_status' => $new_notif,
 		);
 	}
 
@@ -858,6 +1003,103 @@ class TeamController {
 				'copied_count' => $copied,
 			),
 			201
+		);
+	}
+
+	/**
+	 * Move a whole team (with its members) to another compatible expedition event.
+	 */
+	public function move_team( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$team_id         = absint( $request->get_param( 'id' ) );
+		$body            = $this->get_request_body( $request );
+		$target_event_id = absint( $body['target_event_id'] ?? $body['target_expedition_id'] ?? 0 );
+
+		if ( $team_id <= 0 || $target_event_id <= 0 ) {
+			return $this->error( 'ems_invalid_request', 'Valid team ID and target_event_id are required.', 400 );
+		}
+
+		$team = $this->teams->get_by_id( $team_id );
+		if ( ! $team ) {
+			return $this->error( 'ems_team_not_found', 'Team not found.', 404 );
+		}
+
+		if ( strtoupper( trim( (string) ( $team['ems_team_code'] ?? '' ) ) ) === 'UNALLOCATED' ) {
+			return $this->error( 'ems_cannot_move_unallocated', 'Cannot move the Unallocated pool.', 400 );
+		}
+
+		$target = $this->expeditions->get_by_id( $target_event_id );
+		if ( ! $target ) {
+			return $this->error( 'ems_event_not_found', 'Target expedition not found.', 404 );
+		}
+
+		$source_event_id = (int) ( $team['event_id'] ?? 0 );
+		$source          = $source_event_id > 0 ? $this->expeditions->get_by_id( $source_event_id ) : null;
+
+		$normalize_stage = static function ( string $raw ): string {
+			$t = strtolower( trim( $raw ) );
+			if ( $t === 'qualifier' || $t === 'qualifying' ) {
+				return 'qualifying';
+			}
+			return $t;
+		};
+
+		if ( $source ) {
+			$src_stage = $normalize_stage( (string) ( $source['ems_type'] ?? '' ) );
+			$tgt_stage = $normalize_stage( (string) ( $target['ems_type'] ?? '' ) );
+			if ( $src_stage !== '' && $tgt_stage !== '' && $src_stage !== $tgt_stage ) {
+				return $this->error( 'ems_incompatible_event_type', 'Cannot move between different event types.', 422 );
+			}
+
+			$src_level = strtolower( trim( (string) ( $source['ems_level'] ?? '' ) ) );
+			$tgt_level = strtolower( trim( (string) ( $target['ems_level'] ?? '' ) ) );
+			if ( $src_level !== '' && $tgt_level !== '' && $src_level !== 'multiple' && $tgt_level !== 'multiple' && $src_level !== $tgt_level ) {
+				return $this->error( 'ems_incompatible_event_level', 'Cannot move a team to an event with a different award level.', 422 );
+			}
+
+			$src_transport = $this->normalize_transport( (string) ( $source['ems_transport'] ?? '' ) );
+			$tgt_transport = $this->normalize_transport( (string) ( $target['ems_transport'] ?? '' ) );
+			if ( $src_transport !== '' && $tgt_transport !== '' && $src_transport !== $tgt_transport ) {
+				return $this->error( 'ems_incompatible_event_transport', 'Cannot move a team to an event with a different mode of transport.', 422 );
+			}
+		}
+
+		$target_event_code = (string) ( $target['ems_event_code'] ?? $target['ems_expedition_code'] ?? '' );
+
+		try {
+			$this->teams->move( $team_id, $target_event_id, $target_event_code );
+		} catch ( \InvalidArgumentException $e ) {
+			return $this->error( 'ems_team_already_in_event', $e->getMessage(), 409 );
+		}
+
+		global $wpdb;
+		$tm_table = $wpdb->prefix . 'ems_team_members';
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$tm_table} SET notification_status = 're_notify_needed' WHERE team_post_id = %d AND notification_status = 'notified'",
+				$team_id
+			)
+		);
+		$re_notify_count = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$tm_table} WHERE team_post_id = %d AND notification_status = 're_notify_needed'",
+				$team_id
+			)
+		);
+
+		$updated  = $this->teams->get_by_id( $team_id );
+		$new_code = (string) ( $updated['ems_team_code'] ?? $updated['post_title'] ?? '' );
+
+		return new \WP_REST_Response(
+			array(
+				'moved'           => true,
+				'team_post_id'    => $team_id,
+				'name'            => $new_code,
+				'ems_team_code'   => $new_code,
+				'from_event_id'   => $source_event_id,
+				'to_event_id'     => $target_event_id,
+				're_notify_count' => $re_notify_count,
+			),
+			200
 		);
 	}
 
