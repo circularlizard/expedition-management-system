@@ -76,4 +76,55 @@ describe('LeaderTeamsTab', () => {
       expect(screen.getByText(/H-SP1, H-SP3/)).toBeTruthy();
     });
   });
+
+  it('renders all teams for admin even when visibility is hidden', async () => {
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        visibility: 'hidden',
+        is_admin: true,
+        scope_labels: ['All Units'],
+        is_all_units: true,
+        events_legend: [],
+        paired_rows: [
+          {
+            practice: {
+              team_post_id: 101,
+              name: 'H-SP2-2',
+              expedition_code: 'H-SP2',
+              date_label: '4–6 Jun',
+              stage: 'practice',
+              dofe_level: 'silver',
+              member_count: 1,
+              size_ok: false,
+              fa_count: 0,
+              fa_ok: false,
+            },
+            qualifier: null,
+            split_count: 0,
+            unified_members: [
+              {
+                explorer_name: 'Kara Lear',
+                unit_name: 'PE-Wildfire',
+                membership: 'practice_only',
+                is_own_scope: true,
+              },
+            ],
+          },
+        ],
+        unpaired_qualifiers: [],
+      }),
+    }));
+
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    render(<LeaderTeamsTab rootUrl="/wp-json/ems/v1" nonce="test-nonce" />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Admin View/)).toBeTruthy();
+      expect(screen.getByText('H-SP2-2')).toBeTruthy();
+      expect(screen.getByText('Kara Lear')).toBeTruthy();
+    });
+  });
 });

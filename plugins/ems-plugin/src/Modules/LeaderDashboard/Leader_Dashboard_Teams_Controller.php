@@ -71,6 +71,7 @@ class Leader_Dashboard_Teams_Controller {
 			return new \WP_REST_Response(
 				array(
 					'visibility'          => 'unavailable',
+					'is_admin'            => $is_admin,
 					'scope_labels'        => $scope['scope_labels'],
 					'is_all_units'        => $scope['is_all'],
 					'events_legend'       => array(),
@@ -85,6 +86,7 @@ class Leader_Dashboard_Teams_Controller {
 			return new \WP_REST_Response(
 				array(
 					'visibility'          => 'hidden',
+					'is_admin'            => false,
 					'scope_labels'        => $scope['scope_labels'],
 					'is_all_units'        => $scope['is_all'],
 					'events_legend'       => array(),
@@ -170,6 +172,7 @@ class Leader_Dashboard_Teams_Controller {
 		return new \WP_REST_Response(
 			array(
 				'visibility'          => $visibility,
+				'is_admin'            => $is_admin,
 				'scope_labels'        => $scope['scope_labels'],
 				'is_all_units'        => $scope['is_all'],
 				'events_legend'       => $report['events_legend'] ?? array(),

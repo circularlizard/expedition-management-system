@@ -40,6 +40,7 @@ export interface LeaderTeamPair {
 
 export interface LeaderTeamsResponse {
   visibility: 'hidden' | 'review' | 'confirmed' | 'unavailable' | string;
+  is_admin?: boolean;
   scope_labels: string[];
   is_all_units: boolean;
   events_legend: Array<{ event_code: string; stage: string; date_label: string }>;
@@ -130,6 +131,21 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
                 ? data.scope_labels.join(', ')
                 : 'No assigned units'}
           </div>
+          {data.is_admin && data.visibility === 'hidden' && (
+            <span
+              style={{
+                background: '#ede9fe',
+                color: '#5b21b6',
+                border: '1px solid #c4b5fd',
+                padding: '2px 8px',
+                borderRadius: '4px',
+                fontSize: '12px',
+                fontWeight: 600,
+              }}
+            >
+              Admin View — Teams are currently hidden from unit leaders (change in EMS Settings)
+            </span>
+          )}
           {data.visibility === 'review' && (
             <span
               style={{
@@ -210,7 +226,7 @@ export const LeaderTeamsTab: React.FC<LeaderTeamsTabProps> = ({ rootUrl, nonce }
 
       {loading ? (
         <p style={{ color: '#64748b' }}>Loading teams…</p>
-      ) : data?.visibility === 'hidden' ? (
+      ) : data?.visibility === 'hidden' && !data?.is_admin ? (
         <div className="ems-panel" style={{ padding: '20px', color: '#475569' }}>
           Team allocations are not yet open for leader review.
         </div>

@@ -210,4 +210,41 @@ class LeaderDashboardTeamsControllerTest extends EMSTestCase {
 		$this->assertSame( 'unavailable', $data['visibility'] );
 		$this->assertEmpty( $data['paired_rows'] );
 	}
+
+	public function test_admin_sees_all_teams_even_when_visibility_is_hidden(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, $default = false ) {
+				if ( $key === 'ems_leader_teams_visibility' ) {
+					return 'hidden';
+				}
+				if ( $key === 'ems_feature_flags' ) {
+					return array( 'expeditions' => true );
+				}
+				return $default;
+			}
+		);
+
+		$scopeSvc = \Mockery::mock( LeaderAccessScopeService::class )->makePartial();
+		$scopeSvc->shouldReceive( 'resolve' )->once()->andReturn(
+			array(
+				'is_all'        => true,
+				'unit_ids'      => array(),
+				'unit_names'    => array(),
+				'scope_labels'  => array( 'All Units' ),
+				'has_any_scope' => true,
+			)
+		);
+
+		$reportSvc = \Mockery::mock( TeamReportService::class );
+		$reportSvc->shouldReceive( 'build_report_data' )->once()->andReturn( $this->sampleReport() );
+
+		$controller = new Leader_Dashboard_Teams_Controller( $scopeSvc, $reportSvc );
+		$res        = $controller->get_teams( new \WP_REST_Request() );
+		$data       = $res->get_data();
+
+		$this->assertTrue( $data['is_admin'] );
+		$this->assertTrue( $data['is_all_units'] );
+		$this->assertCount( 1, $data['paired_rows'] );
+	}
 }
