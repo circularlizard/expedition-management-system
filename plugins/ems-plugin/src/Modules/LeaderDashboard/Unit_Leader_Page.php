@@ -214,10 +214,10 @@ class Unit_Leader_Page {
 			.ems-unit-leaders-table-container { margin-top: 12px; margin-bottom: 20px; }
 			.ems-units-toolbar { display: flex; justify-content: space-between; align-items: center; margin-top: 15px; margin-bottom: 12px; flex-wrap: wrap; gap: 10px; }
 			.ems-units-toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-			.ems-new-district-wrap { position: relative; display: inline-flex; align-items: center; }
-			.ems-new-district-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; background: #fff; border: 1px solid #c3c4c7; border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); padding: 10px 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-			.ems-new-district-popover[hidden] { display: none !important; }
-			.ems-new-district-popover input[type="text"] { width: 240px; margin: 0; }
+			.ems-units-manage-grid { display: grid; grid-template-columns: minmax(320px, 1.35fr) minmax(280px, 1fr); gap: 20px; margin-top: 28px; align-items: start; }
+			@media (max-width: 960px) { .ems-units-manage-grid { grid-template-columns: 1fr; } }
+			.ems-units-manage-grid .card { margin: 0; max-width: 100%; padding: 20px; }
+			.ems-manage-divider { border: 0; border-top: 1px solid #e5e7eb; margin: 18px 0; }
 			.ems-district-card { margin-top: 14px; padding: 14px 18px; max-width: 100%; border-left: 4px solid #2271b1; box-shadow: 0 1px 3px rgba(0,0,0,0.05); transition: box-shadow 0.15s ease-in-out; overflow: visible; }
 			.ems-district-card.ems-unassigned-card { border-left-color: #c3c4c7; }
 			.ems-district-header { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; cursor: pointer; user-select: none; flex-wrap: wrap; gap: 10px; }
@@ -267,68 +267,28 @@ class Unit_Leader_Page {
 			.ems-kebab-divider { height: 1px; background: #e5e7eb; margin: 4px 0; }
 		</style>
 
-		<form id="ems_add_district_form" method="post" style="display: none;">
-			<?php wp_nonce_field( 'ems_add_district' ); ?>
-			<input type="hidden" name="ems_action" value="add_district" />
-		</form>
-
 		<form method="post" id="ems_units_leaders_form">
 			<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
 			<div class="ems-unit-leaders-table-container">
-				<div class="ems-units-toolbar">
-					<p class="description" style="margin: 0;">
-						<?php
-						if ( ! empty( $grouped_units ) ) {
-							esc_html_e( 'Units are grouped by District. Click any district header to collapse or expand it.', 'ems-plugin' );
-						}
-						?>
-					</p>
-					<div class="ems-units-toolbar-actions">
-						<div class="ems-new-district-wrap">
-							<button type="button" class="button" id="ems_new_district_toggle" aria-expanded="false" aria-controls="ems_new_district_popover">
-								<?php esc_html_e( '+ New District', 'ems-plugin' ); ?>
-							</button>
-							<div id="ems_new_district_popover" class="ems-new-district-popover" hidden>
-								<input type="text"
-									id="ems_new_district_name"
-									name="ems_new_district_name"
-									form="ems_add_district_form"
-									placeholder="<?php esc_attr_e( 'District name (e.g. Borders, Braid)', 'ems-plugin' ); ?>"
-									aria-label="<?php esc_attr_e( 'New district name', 'ems-plugin' ); ?>"
-									required />
-								<button type="submit" name="ems_action" value="add_district" form="ems_add_district_form" class="button button-primary">
-									<?php esc_html_e( 'Create District', 'ems-plugin' ); ?>
-								</button>
-								<button type="button" class="button ems-new-district-cancel">
-									<?php esc_html_e( 'Cancel', 'ems-plugin' ); ?>
-								</button>
-							</div>
-						</div>
-						<?php if ( ! empty( $grouped_units ) ) : ?>
-							<button type="button" class="button" id="ems_toggle_all_districts">
-								<?php esc_html_e( 'Toggle All', 'ems-plugin' ); ?>
-							</button>
-							<button type="submit" name="ems_consolidate_units" value="1" class="button button-secondary" onclick="return confirm('<?php echo esc_attr( __( 'Consolidate duplicate units? This will merge duplicate master units with the same name, combine all their matched patrols into one unit, and remove duplicate rows.', 'ems-plugin' ) ); ?>');">
-								<?php esc_html_e( 'Consolidate Duplicate Units', 'ems-plugin' ); ?>
-							</button>
-						<?php endif; ?>
-						<button type="button" class="button button-secondary" onclick="var el = document.getElementById('custom_unit_district'); if (el) { el.value = ''; el.focus(); el.scrollIntoView({behavior: 'smooth', block: 'center'}); }">
-							<?php esc_html_e( '+ Add Master Unit', 'ems-plugin' ); ?>
-						</button>
-						<?php if ( ! empty( $grouped_units ) ) : ?>
-							<input type="submit" name="ems_save_unit_leaders" class="button button-primary" value="<?php esc_attr_e( 'Save All Units', 'ems-plugin' ); ?>" />
-						<?php endif; ?>
-					</div>
-				</div>
-
 				<?php if ( empty( $grouped_units ) ) : ?>
 					<div class="card" style="padding: 24px; text-align: center; max-width: 100%;">
 						<h3 style="margin-top: 0;"><?php esc_html_e( 'No Districts Created Yet', 'ems-plugin' ); ?></h3>
 						<p class="description" style="max-width: 600px; margin: 0 auto 15px;">
-							<?php esc_html_e( 'Click "+ New District" above to create your first district, or add a master unit with a district name below.', 'ems-plugin' ); ?>
+							<?php esc_html_e( 'Use "Add District" or "Add Unit" below to get started.', 'ems-plugin' ); ?>
 						</p>
 					</div>
 				<?php else : ?>
+					<div class="ems-units-toolbar">
+						<p class="description" style="margin: 0;">
+							<?php esc_html_e( 'Units are grouped by District. Click any district header to collapse or expand it.', 'ems-plugin' ); ?>
+						</p>
+						<div class="ems-units-toolbar-actions">
+							<button type="button" class="button" id="ems_toggle_all_districts">
+								<?php esc_html_e( 'Collapse All', 'ems-plugin' ); ?>
+							</button>
+							<input type="submit" name="ems_save_unit_leaders" class="button button-primary" value="<?php esc_attr_e( 'Save All Units', 'ems-plugin' ); ?>" />
+						</div>
+					</div>
 					<?php foreach ( $grouped_units as $group_key => $group_units ) :
 						$is_unassigned = ( $group_key === '__unassigned__' );
 						$card_class    = $is_unassigned ? 'card ems-district-card ems-unassigned-card' : 'card ems-district-card';
@@ -541,40 +501,10 @@ class Unit_Leader_Page {
 				});
 			}
 
-			// 0. Toolbar "+ New District" popover
-			var newDistToggle = document.getElementById('ems_new_district_toggle');
-			var newDistPopover = document.getElementById('ems_new_district_popover');
-			var newDistInput = document.getElementById('ems_new_district_name');
-			function closeNewDistrictPopover() {
-				if (!newDistPopover || !newDistToggle) return;
-				newDistPopover.hidden = true;
-				newDistToggle.setAttribute('aria-expanded', 'false');
-			}
-			if (newDistToggle && newDistPopover) {
-				newDistToggle.addEventListener('click', function(e) {
-					e.stopPropagation();
-					closeAllMenus();
-					var willOpen = newDistPopover.hidden;
-					newDistPopover.hidden = !willOpen;
-					newDistToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-					if (willOpen && newDistInput) {
-						newDistInput.focus();
-					}
-				});
-				var cancelNewDist = newDistPopover.querySelector('.ems-new-district-cancel');
-				if (cancelNewDist) {
-					cancelNewDist.addEventListener('click', function() {
-						closeNewDistrictPopover();
-						newDistToggle.focus();
-					});
-				}
-			}
-
 			// Compact kebab menus (district & row)
 			document.querySelectorAll('.ems-kebab-btn').forEach(function(btn) {
 				btn.addEventListener('click', function(e) {
 					e.stopPropagation();
-					closeNewDistrictPopover();
 					var menu = btn.parentNode ? btn.parentNode.querySelector('.ems-kebab-menu') : null;
 					if (!menu) return;
 					var willOpen = menu.hidden;
@@ -588,15 +518,11 @@ class Unit_Leader_Page {
 				if (!e.target.closest('.ems-kebab-wrap')) {
 					closeAllMenus();
 				}
-				if (newDistPopover && !newDistPopover.hidden && !e.target.closest('.ems-new-district-wrap')) {
-					closeNewDistrictPopover();
-				}
 			});
 
 			document.addEventListener('keydown', function(e) {
 				if (e.key === 'Escape') {
 					closeAllMenus();
-					closeNewDistrictPopover();
 				}
 			});
 
@@ -678,12 +604,13 @@ class Unit_Leader_Page {
 				});
 			}
 
-			// 2. Toggle All button
+			// 2. Expand / Collapse All button
 			var toggleAllBtn = document.getElementById('ems_toggle_all_districts');
 			if (toggleAllBtn) {
 				var allCollapsed = false;
 				toggleAllBtn.addEventListener('click', function() {
 					allCollapsed = !allCollapsed;
+					toggleAllBtn.textContent = allCollapsed ? 'Expand All' : 'Collapse All';
 					document.querySelectorAll('.ems-district-card').forEach(function(card) {
 						if (allCollapsed) {
 							card.classList.add('is-collapsed');
@@ -885,7 +812,7 @@ class Unit_Leader_Page {
 				});
 			});
 
-			// 6. Quick Add button pre-fills District and scrolls to Add Master Unit
+			// 6. Quick Add button pre-fills District and scrolls to Add Unit
 			document.querySelectorAll('.ems-quick-add-btn').forEach(function(btn) {
 				btn.addEventListener('click', function() {
 					var dist = this.getAttribute('data-district');
@@ -903,43 +830,83 @@ class Unit_Leader_Page {
 		});
 		</script>
 
-		<div class="card" style="margin-top: 30px; padding: 20px; max-width: 800px;">
-			<h3><?php esc_html_e( 'Add Master Unit', 'ems-plugin' ); ?></h3>
-			<form method="post">
-				<?php wp_nonce_field( 'ems_add_custom_unit' ); ?>
-				<table class="form-table" role="presentation" style="margin-top: 0;">
-					<tr>
-						<th scope="row"><label for="custom_unit_district"><?php esc_html_e( 'District', 'ems-plugin' ); ?></label></th>
-						<td>
-							<input type="text" name="custom_unit_district" id="custom_unit_district" list="ems_existing_districts" class="regular-text" placeholder="<?php esc_attr_e( 'e.g. Borders, Braid, Pentland', 'ems-plugin' ); ?>" />
-							<datalist id="ems_existing_districts">
-								<?php foreach ( $all_districts as $d ) : ?>
-									<option value="<?php echo esc_attr( $d ); ?>"></option>
-								<?php endforeach; ?>
-							</datalist>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="custom_unit_name"><?php esc_html_e( 'Unit Name', 'ems-plugin' ); ?></label></th>
-						<td><input type="text" name="custom_unit_name" id="custom_unit_name" class="regular-text" required /></td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="custom_unit_id"><?php esc_html_e( 'Unit ID (numeric)', 'ems-plugin' ); ?></label></th>
-						<td><input type="number" name="custom_unit_id" id="custom_unit_id" class="regular-text" required /></td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="custom_unit_short_code"><?php esc_html_e( 'Short Code', 'ems-plugin' ); ?></label></th>
-						<td><input type="text" name="custom_unit_short_code" id="custom_unit_short_code" class="regular-text" /></td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="custom_unit_email"><?php esc_html_e( 'Leader Email', 'ems-plugin' ); ?></label></th>
-						<td><input type="email" name="custom_unit_email" id="custom_unit_email" class="regular-text" /></td>
-					</tr>
-				</table>
-				<p class="submit" style="margin-bottom: 0;">
-					<input type="submit" name="ems_add_custom_unit" class="button button-primary" value="<?php esc_attr_e( 'Add Unit', 'ems-plugin' ); ?>" />
+		<div class="ems-units-manage-grid">
+			<div class="card">
+				<h3 style="margin-top: 0;"><?php esc_html_e( 'Add Unit', 'ems-plugin' ); ?></h3>
+				<form method="post">
+					<?php wp_nonce_field( 'ems_add_custom_unit' ); ?>
+					<table class="form-table" role="presentation" style="margin-top: 0;">
+						<tr>
+							<th scope="row"><label for="custom_unit_district"><?php esc_html_e( 'District', 'ems-plugin' ); ?></label></th>
+							<td>
+								<input type="text" name="custom_unit_district" id="custom_unit_district" list="ems_existing_districts" class="regular-text" placeholder="<?php esc_attr_e( 'e.g. Borders, Braid, Pentland', 'ems-plugin' ); ?>" />
+								<datalist id="ems_existing_districts">
+									<?php foreach ( $all_districts as $d ) : ?>
+										<option value="<?php echo esc_attr( $d ); ?>"></option>
+									<?php endforeach; ?>
+								</datalist>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="custom_unit_name"><?php esc_html_e( 'Unit Name', 'ems-plugin' ); ?></label></th>
+							<td><input type="text" name="custom_unit_name" id="custom_unit_name" class="regular-text" required /></td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="custom_unit_id"><?php esc_html_e( 'Unit ID (numeric)', 'ems-plugin' ); ?></label></th>
+							<td><input type="number" name="custom_unit_id" id="custom_unit_id" class="regular-text" required /></td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="custom_unit_short_code"><?php esc_html_e( 'Short Code', 'ems-plugin' ); ?></label></th>
+							<td><input type="text" name="custom_unit_short_code" id="custom_unit_short_code" class="regular-text" /></td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="custom_unit_email"><?php esc_html_e( 'Leader Email', 'ems-plugin' ); ?></label></th>
+							<td><input type="email" name="custom_unit_email" id="custom_unit_email" class="regular-text" /></td>
+						</tr>
+					</table>
+					<p class="submit" style="margin-bottom: 0;">
+						<input type="submit" name="ems_add_custom_unit" class="button button-primary" value="<?php esc_attr_e( 'Add Unit', 'ems-plugin' ); ?>" />
+					</p>
+				</form>
+			</div>
+
+			<div class="card">
+				<h3 style="margin-top: 0;"><?php esc_html_e( 'Add District', 'ems-plugin' ); ?></h3>
+				<p class="description" style="margin-top: 0;">
+					<?php esc_html_e( 'Create an empty district group to organize your units.', 'ems-plugin' ); ?>
 				</p>
-			</form>
+				<form method="post" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+					<?php wp_nonce_field( 'ems_add_district' ); ?>
+					<input type="text"
+						id="ems_new_district_name"
+						name="ems_new_district_name"
+						placeholder="<?php esc_attr_e( 'District name (e.g. Borders, Braid)', 'ems-plugin' ); ?>"
+						aria-label="<?php esc_attr_e( 'New district name', 'ems-plugin' ); ?>"
+						style="flex: 1; min-width: 180px;"
+						required />
+					<button type="submit" name="ems_action" value="add_district" class="button button-secondary">
+						<?php esc_html_e( 'Create District', 'ems-plugin' ); ?>
+					</button>
+				</form>
+
+				<?php if ( ! empty( $grouped_units ) ) : ?>
+					<hr class="ems-manage-divider" />
+					<h3 style="margin-top: 0;"><?php esc_html_e( 'Maintenance', 'ems-plugin' ); ?></h3>
+					<p class="description" style="margin-top: 0;">
+						<?php esc_html_e( 'Merge duplicate units with the same name and combine their matched patrols into a single record.', 'ems-plugin' ); ?>
+					</p>
+					<form method="post" style="margin-top: 10px;">
+						<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+						<button type="submit"
+							name="ems_consolidate_units"
+							value="1"
+							class="button button-secondary"
+							onclick="return confirm('<?php echo esc_attr( __( 'Consolidate duplicate units? This will merge duplicate units with the same name, combine all their matched patrols into one unit, and remove duplicate rows.', 'ems-plugin' ) ); ?>');">
+							<?php esc_html_e( 'Consolidate Duplicate Units', 'ems-plugin' ); ?>
+						</button>
+					</form>
+				<?php endif; ?>
+			</div>
 		</div>
 
 		<div style="display: flex; gap: 20px; margin-top: 30px;">

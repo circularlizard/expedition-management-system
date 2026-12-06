@@ -1861,8 +1861,8 @@
 }
 
 .ems-leader-dashboard-root .ems-matrix-table-wrap {
-    max-height: 70vh;
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: visible;
     border: 1px solid #cbd5e1;
     border-radius: 8px;
     background: #ffffff;
