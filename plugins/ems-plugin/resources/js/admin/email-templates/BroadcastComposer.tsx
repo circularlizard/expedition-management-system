@@ -118,13 +118,21 @@ export const BroadcastComposer: React.FC<BroadcastComposerProps> = ({
     useEffect(() => {
         if (audienceScope !== 'event_teams' || expeditions.length > 0) return;
         let cancelled = false;
-        fetch(`${rootUrl}/expeditions?per_page=100`, {
+        fetch(`${rootUrl}/events?tab=all`, {
             headers: { 'X-WP-Nonce': nonce },
         })
             .then((r) => (r.ok ? r.json() : []))
             .then((data) => {
                 if (cancelled) return;
-                const list = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+                const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+                const list: ExpeditionOption[] = rawList
+                    .map((item: any) => ({
+                        id: Number(item?.id ?? item?.ID ?? 0),
+                        event_code: item?.event_code ?? item?.ems_event_code ?? undefined,
+                        title: String(item?.title ?? item?.post_title ?? ''),
+                        stage: item?.stage ?? item?.ems_type ?? undefined,
+                    }))
+                    .filter((item: ExpeditionOption) => item.id > 0);
                 setExpeditions(list);
             })
             .catch(() => {
@@ -143,13 +151,20 @@ export const BroadcastComposer: React.FC<BroadcastComposerProps> = ({
             return;
         }
         let cancelled = false;
-        fetch(`${rootUrl}/expeditions/${selectedExpeditionId}/teams`, {
+        fetch(`${rootUrl}/events/${selectedExpeditionId}/teams`, {
             headers: { 'X-WP-Nonce': nonce },
         })
             .then((r) => (r.ok ? r.json() : []))
             .then((data) => {
                 if (cancelled) return;
-                const list = Array.isArray(data) ? data : Array.isArray(data?.teams) ? data.teams : [];
+                const rawList = Array.isArray(data) ? data : Array.isArray(data?.teams) ? data.teams : [];
+                const list: TeamOption[] = rawList
+                    .map((item: any) => ({
+                        id: Number(item?.id ?? item?.ID ?? 0),
+                        team_code: String(item?.team_code ?? item?.ems_team_code ?? ''),
+                        team_name: item?.team_name ?? item?.post_title ?? undefined,
+                    }))
+                    .filter((item: TeamOption) => item.id > 0 && item.team_code.toUpperCase() !== 'UNALLOCATED');
                 setTeams(list);
             })
             .catch(() => {

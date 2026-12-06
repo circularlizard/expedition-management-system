@@ -19,7 +19,7 @@ class Audit_Log_Controller {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function get_audit_logs( \WP_REST_Request $request ) {
+	public function get_audit_logs( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! $this->check_permission() ) {
 			return new \WP_Error(
 				'ems_forbidden',

@@ -43,12 +43,12 @@ class Unit_Leader_Controller {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function list_leaders(): \WP_REST_Response {
+	public function list_leaders(): \WP_REST_Response|\WP_Error {
 		$units = $this->repository->list_active_units();
 		return new \WP_REST_Response( $units, 200 );
 	}
 
-	public function update_leader( \WP_REST_Request $request ) {
+	public function update_leader( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$id     = (int) $request->get_param( 'id' );
 		$params = $request->get_json_params() ?: array();
 

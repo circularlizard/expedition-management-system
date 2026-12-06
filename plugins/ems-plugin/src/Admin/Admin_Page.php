@@ -53,29 +53,6 @@ class Admin_Page {
 	}
 
 	/**
-	 * Registers the Explorer List submenu.
-	 */
-	public function register_explorers_menu(): void {
-		$explorers_hook = add_submenu_page(
-			'ems',
-			__( 'Explorers', 'ems-plugin' ),
-			__( 'Explorers', 'ems-plugin' ),
-			'manage_options',
-			'ems-explorers',
-			array( $this, 'render_explorers_page' )
-		);
-
-		add_action(
-			'admin_enqueue_scripts',
-			function ( $hook ) use ( $explorers_hook ) {
-				if ( $hook === $explorers_hook ) {
-					$this->enqueue_dashboard_assets();
-				}
-			}
-		);
-	}
-
-	/**
 	 * Registers the Emails & Notifications submenu.
 	 */
 	public function register_email_templates_menu(): void {
@@ -310,29 +287,6 @@ class Admin_Page {
 		echo '</div>';
 	}
 
-	/**
-	 * Registers the OSM Reference Data submenu.
-	 */
-	public function register_reference_menu(): void {
-		$reference_hook = add_submenu_page(
-			'ems',
-			__( 'OSM Sync', 'ems-plugin' ),
-			__( 'OSM Sync', 'ems-plugin' ),
-			'manage_options',
-			'ems-reference',
-			array( $this, 'render_reference_page' )
-		);
-
-		add_action(
-			'admin_enqueue_scripts',
-			function ( $hook ) use ( $reference_hook ) {
-				if ( $hook === $reference_hook ) {
-					$this->enqueue_dashboard_assets();
-				}
-			}
-		);
-	}
-
 	private function enqueue_dashboard_assets(): void {
 		wp_enqueue_editor();
 		$this->enqueue_admin_script( 'ems-expedition-board', 'assets/js/expedition-board.js' );
@@ -493,7 +447,7 @@ class Admin_Page {
 			echo '</form>';
 			echo '</div>';
 		} else {
-			echo '<div id="ems-pushback-root" data-token="' . esc_attr( $cached_token ) . '"></div>';
+			echo '<div id="ems-pushback-root" data-authenticated="1"></div>';
 		}
 	}
 

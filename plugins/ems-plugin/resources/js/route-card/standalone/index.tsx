@@ -6,6 +6,7 @@ import '../../../css/ems-route-card.css';
 import { DEMTileManager } from '../components/DEMTileManager';
 import { RouteCardBuilder } from '../components/RouteCardBuilder';
 import { SettingsManager } from '../components/SettingsManager';
+import { ModuleErrorBoundary } from '../../shared/ModuleErrorBoundary';
 
 interface StudioConfig {
     root_url: string;
@@ -16,7 +17,6 @@ interface StudioConfig {
     is_shortcode?: boolean;
     dofe_level?: 'bronze' | 'silver' | 'gold' | string;
     os_maps_api_key?: string;
-    os_maps_api_secret?: string;
 }
 
 declare global {
@@ -74,23 +74,31 @@ export function RouteCardStudio({
                 </div>
             )}
 
-            {activeTab === 'dem_manager' && !isShortcode && <DEMTileManager />}
+            {activeTab === 'dem_manager' && !isShortcode && (
+                <ModuleErrorBoundary moduleName="DEM Tile Manager">
+                    <DEMTileManager />
+                </ModuleErrorBoundary>
+            )}
 
             {activeTab === 'settings' && !isShortcode && (
-                <SettingsManager
-                    onUpdateApiKey={(newKey) => setCurrentApiKey(newKey)}
-                />
+                <ModuleErrorBoundary moduleName="Map & API Settings">
+                    <SettingsManager
+                        onUpdateApiKey={(newKey) => setCurrentApiKey(newKey)}
+                    />
+                </ModuleErrorBoundary>
             )}
 
             {activeTab === 'sandbox' && (
-                <RouteCardBuilder
-                    expeditionId={expeditionId}
-                    teamId={teamId}
-                    initialDay={dayNumber}
-                    totalDays={3}
-                    dofeLevel={dofeLevel}
-                    osMapsApiKey={currentApiKey}
-                />
+                <ModuleErrorBoundary moduleName="Route Card Builder">
+                    <RouteCardBuilder
+                        expeditionId={expeditionId}
+                        teamId={teamId}
+                        initialDay={dayNumber}
+                        totalDays={3}
+                        dofeLevel={dofeLevel}
+                        osMapsApiKey={currentApiKey}
+                    />
+                </ModuleErrorBoundary>
             )}
         </div>
     );
@@ -106,13 +114,15 @@ if (rootEl) {
     const rawLevel = (rootEl.dataset.level || config?.dofe_level || 'silver').toLowerCase() as 'bronze' | 'silver' | 'gold';
 
     createRoot(rootEl).render(
-        <RouteCardStudio
-            expeditionId={expId}
-            teamId={teamId}
-            dayNumber={day}
-            isShortcode={isShortcode}
-            dofeLevel={rawLevel}
-            osMapsApiKey={config?.os_maps_api_key}
-        />
+        <ModuleErrorBoundary moduleName="Route Card Studio">
+            <RouteCardStudio
+                expeditionId={expId}
+                teamId={teamId}
+                dayNumber={day}
+                isShortcode={isShortcode}
+                dofeLevel={rawLevel}
+                osMapsApiKey={config?.os_maps_api_key}
+            />
+        </ModuleErrorBoundary>
     );
 }

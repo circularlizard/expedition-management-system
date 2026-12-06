@@ -94,13 +94,10 @@ export const PushbackDashboard: React.FC = () => {
 		setError(null);
 		try {
 			fetchSyncStatus();
-			const pushbackEl = document.getElementById('ems-pushback-root');
-			const token = pushbackEl?.getAttribute('data-token') || '';
-			const tokenParam = token ? `&access_token=${encodeURIComponent(token)}` : '';
 			const offerParam = includeUnaccepted ? '&include_unaccepted=1' : '';
 
 			const response = await fetch(
-				`${config.root_url}/admin/sync-preview?section_id=${sectionId}${tokenParam}${offerParam}`,
+				`${config.root_url}/admin/sync-preview?section_id=${sectionId}${offerParam}`,
 				{
 					headers: {
 						'X-WP-Nonce': config.nonce,
@@ -127,13 +124,10 @@ export const PushbackDashboard: React.FC = () => {
 		setError(null);
 		setSuccessMessage(null);
 		try {
-			const pushbackEl = document.getElementById('ems-pushback-root');
-			const token = pushbackEl?.getAttribute('data-token') || '';
-			const tokenParam = token ? `&access_token=${encodeURIComponent(token)}` : '';
 			const offerParam = includeUnaccepted ? '&include_unaccepted=1' : '';
 
 			const response = await fetch(
-				`${config.root_url}/admin/sync-push?section_id=${selectedSection}${tokenParam}${offerParam}`,
+				`${config.root_url}/admin/sync-push?section_id=${selectedSection}${offerParam}`,
 				{
 					method: 'POST',
 					headers: {

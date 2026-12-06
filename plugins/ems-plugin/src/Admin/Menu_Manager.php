@@ -17,8 +17,7 @@ class Menu_Manager {
 	public function __construct(
 		Admin_Page $admin_page,
 		Unit_Leader_Page $unit_leader_page,
-		Settings_Page $settings_page,
-		?Training_Report_Page $report_page = null
+		Settings_Page $settings_page
 	) {
 		$this->admin_page       = $admin_page;
 		$this->unit_leader_page = $unit_leader_page;

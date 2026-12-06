@@ -71,7 +71,7 @@ class Volunteer_Controller {
 		);
 	}
 
-	public function get_public_events( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_public_events( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$expeditions_repo = new \EMS\Data\Expedition_Repository();
 		$raw_events       = $expeditions_repo->list_all_chronological();
 		$events           = array();
@@ -92,7 +92,7 @@ class Volunteer_Controller {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function get_volunteers( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_volunteers( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$data = $this->repo->get_volunteers();
 		return new \WP_REST_Response( $data, 200 );
 	}

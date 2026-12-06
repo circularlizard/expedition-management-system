@@ -78,7 +78,7 @@ class DEM_Management_Controller {
     /**
      * Returns all UK tiles and overall storage statistics.
      */
-    public function get_tiles( WP_REST_Request $request ): WP_REST_Response {
+    public function get_tiles( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $tiles = $this->storageManager->listTiles();
 
         $installedCount = 0;
@@ -110,21 +110,23 @@ class DEM_Management_Controller {
     /**
      * Handles upload of a .bin file or a .zip file containing .bin files.
      */
-    public function upload_tile( WP_REST_Request $request ): WP_REST_Response {
+    public function upload_tile( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $files = $request->get_file_params();
         if ( empty( $files['file'] ) ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'No file was provided in the upload request.',
-            ], 400 );
+            return new \WP_Error(
+                'ems_dem_missing_file',
+                'No file was provided in the upload request.',
+                [ 'status' => 400 ]
+            );
         }
 
         $fileEntry = $files['file'];
         if ( ! empty( $fileEntry['error'] ) ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'PHP file upload error code: ' . $fileEntry['error'],
-            ], 400 );
+            return new \WP_Error(
+                'ems_dem_upload_error',
+                'PHP file upload error code: ' . $fileEntry['error'],
+                [ 'status' => 400 ]
+            );
         }
 
         $tmpPath        = $fileEntry['tmp_name'];
@@ -144,25 +146,27 @@ class DEM_Management_Controller {
                 'saved_tiles' => $savedTiles,
             ], 200 );
         } catch ( Throwable $e ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 400 );
+            return new \WP_Error(
+                'ems_dem_save_failed',
+                $e->getMessage(),
+                [ 'status' => 400 ]
+            );
         }
     }
 
     /**
      * Deletes a tile.
      */
-    public function delete_tile( WP_REST_Request $request ): WP_REST_Response {
+    public function delete_tile( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $square = (string) $request->get_param( 'square' );
 
         $deleted = $this->storageManager->deleteTile( $square );
         if ( ! $deleted ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => "Tile for square {$square} was not found or could not be deleted.",
-            ], 404 );
+            return new \WP_Error(
+                'ems_dem_tile_not_found',
+                "Tile for square {$square} was not found or could not be deleted.",
+                [ 'status' => 404 ]
+            );
         }
 
         return new WP_REST_Response( [
@@ -175,17 +179,18 @@ class DEM_Management_Controller {
     /**
      * Runs benchmark on demand for a tile.
      */
-    public function run_benchmark( WP_REST_Request $request ): WP_REST_Response {
+    public function run_benchmark( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $square = (string) $request->get_param( 'square' );
 
         try {
             $info = $this->storageManager->getTileInfo( $square );
 
             if ( ! $info['installed'] ) {
-                return new WP_REST_Response( [
-                    'success' => false,
-                    'message' => "Tile {$square}.bin is not installed.",
-                ], 404 );
+                return new \WP_Error(
+                    'ems_dem_tile_not_installed',
+                    "Tile {$square}.bin is not installed.",
+                    [ 'status' => 404 ]
+                );
             }
 
             return new WP_REST_Response( [
@@ -193,10 +198,11 @@ class DEM_Management_Controller {
                 'tile_info' => $info,
             ], 200 );
         } catch ( Throwable $e ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 400 );
+            return new \WP_Error(
+                'ems_dem_benchmark_failed',
+                $e->getMessage(),
+                [ 'status' => 400 ]
+            );
         }
     }
 }

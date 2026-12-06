@@ -271,6 +271,55 @@ class Signup_RepositoryTest extends EMSTestCase {
         $this->assertContains( 'START TRANSACTION', $wpdb->queries );
         $this->assertContains( 'COMMIT', $wpdb->queries );
         $this->assertContains( 'UPDATE wp_ems_team_members SET scout_id = 55555 WHERE expedition_signup_id = 701', $wpdb->queries );
+        $this->assertContains( 'UPDATE wp_ems_cohort_members SET scout_id = 55555 WHERE expedition_signup_id = 701', $wpdb->queries );
+    }
+
+    public function test_scout_id_zero_guards_prevent_cross_contamination_and_bulk_updates(): void {
+        $wpdb = new class {
+            public $prefix = 'wp_';
+            public $base_prefix = 'wp_';
+            public $queries = [];
+            public $updated = false;
+
+            public function prepare( string $sql, ...$args ): string {
+                return $sql;
+            }
+
+            public function get_row( string $sql, string $output = ARRAY_A ) {
+                $this->queries[] = $sql;
+                return null;
+            }
+
+            public function get_results( string $sql, string $output = ARRAY_A ) {
+                $this->queries[] = $sql;
+                return [];
+            }
+
+            public function get_var( string $sql ) {
+                $this->queries[] = $sql;
+                return 'Has ASN';
+            }
+
+            public function update( string $table, array $data, array $where, array $format = [], array $where_format = [] ) {
+                $this->updated = true;
+                return 1;
+            }
+        };
+
+        $repo = new Signup_Repository( $wpdb );
+
+        $this->assertFalse( $repo->has_additional_support_needs( 0 ) );
+        $this->assertFalse( $repo->update_scout_asn_validation( 0, 1 ) );
+        $this->assertFalse( $wpdb->updated, 'update_scout_asn_validation(0) must not issue a DB update' );
+        $this->assertEmpty( $wpdb->queries, 'Zero scout_id guards must short-circuit before querying DB' );
+
+        $repo->get_expedition_signup( 10 );
+        $repo->get_expedition_signups( 'all' );
+        $repo->get_participant_signups_for_export( 'all', 'all' );
+
+        $this->assertStringContainsString( 'ON (e.scout_id > 0 AND e.scout_id = p.scout_id)', $wpdb->queries[0] );
+        $this->assertStringContainsString( 'ON (e.scout_id > 0 AND e.scout_id = p.scout_id)', $wpdb->queries[1] );
+        $this->assertStringContainsString( 'ON (p.scout_id > 0 AND p.scout_id = o.scout_id)', $wpdb->queries[2] );
     }
 
     public function test_auto_heal_paired_scout_ids_propagates_scout_id_bidirectionally(): void {

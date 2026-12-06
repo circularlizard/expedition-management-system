@@ -26,6 +26,7 @@ class TeamController {
 
 	private Expedition_Repository $expeditions;
 	private Team_Repository $teams;
+	private Team_Member_Repository $team_members;
 	private ?SignupStatusTransitionService $transitions;
 	private ?WishlistPreferenceRepository $preference_repo;
 	private ?WishlistMatcherService $wishlist_matcher;
@@ -44,6 +45,7 @@ class TeamController {
 	) {
 		$this->expeditions      = $expeditions ?? new Expedition_Repository();
 		$this->teams            = $teams ?? new Team_Repository();
+		$this->team_members     = $team_members ?? new Team_Member_Repository();
 		$this->transitions      = $transitions;
 		$this->preference_repo  = $preference_repo;
 		$this->wishlist_matcher = $wishlist_matcher;
@@ -580,7 +582,27 @@ class TeamController {
 		}
 
 		$body       = $this->get_request_body( $request );
-		$signup_ids = array_values( array_unique( array_filter( array_map( 'absint', (array) ( $body['expedition_signup_ids'] ?? array() ) ) ) ) );
+		$raw_ids    = (array) ( $body['expedition_signup_ids'] ?? array() );
+		if ( empty( $raw_ids ) && ! empty( $body['expedition_signup_id'] ) ) {
+			$raw_ids = array( $body['expedition_signup_id'] );
+		}
+		$signup_ids = array_values( array_unique( array_filter( array_map( 'absint', $raw_ids ) ) ) );
+
+		// Support legacy { scout_id } payloads as a fallback.
+		if ( empty( $signup_ids ) && ! empty( $body['scout_id'] ) ) {
+			$legacy_scout_id = absint( $body['scout_id'] );
+			if ( $legacy_scout_id <= 0 ) {
+				return $this->error( 'ems_invalid_scout_id', 'Cannot allocate unmatched explorer without a Scout ID.', 400 );
+			}
+			try {
+				$this->team_members->assign( $team_post_id, $legacy_scout_id, (int) get_current_user_id(), 0 );
+				$this->get_transitions()->on_team_member_added( $team_post_id, 0, $legacy_scout_id );
+				return new \WP_REST_Response( array( 'added' => 1 ), 201 );
+			} catch ( \InvalidArgumentException $e ) {
+				return $this->error( 'ems_member_already_in_team', $e->getMessage(), 409 );
+			}
+		}
+
 		if ( empty( $signup_ids ) ) {
 			return $this->error( 'ems_missing_members', 'expedition_signup_ids is required.', 400 );
 		}
@@ -638,12 +660,17 @@ class TeamController {
 		$team_post_id         = absint( $request->get_param( 'id' ) );
 		$expedition_signup_id = absint( $request->get_param( 'expedition_signup_id' ) );
 
+		if ( $expedition_signup_id <= 0 ) {
+			return $this->error( 'ems_invalid_member', 'A valid expedition_signup_id or scout_id is required.', 400 );
+		}
+
 		global $wpdb;
 		$tm_table = $wpdb->prefix . 'ems_team_members';
 		$removed  = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT scout_id, expedition_signup_id FROM {$tm_table} WHERE team_post_id = %d AND (expedition_signup_id = %d OR scout_id = %d)",
+				"SELECT scout_id, expedition_signup_id FROM {$tm_table} WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))",
 				$team_post_id,
+				$expedition_signup_id,
 				$expedition_signup_id,
 				$expedition_signup_id
 			),
@@ -652,8 +679,9 @@ class TeamController {
 
 		$deleted = $wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM {$tm_table} WHERE team_post_id = %d AND (expedition_signup_id = %d OR scout_id = %d)",
+				"DELETE FROM {$tm_table} WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))",
 				$team_post_id,
+				$expedition_signup_id,
 				$expedition_signup_id,
 				$expedition_signup_id
 			)

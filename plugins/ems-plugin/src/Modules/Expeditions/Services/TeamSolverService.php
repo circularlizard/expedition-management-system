@@ -1498,7 +1498,7 @@ class TeamSolverService {
 	}
 
 	private function resolveMaxTeams( int $expeditionId ): ?int {
-		foreach ( array( '_ems_max_teams', '_ems_capacity_teams', 'ems_max_teams', 'ems_capacity_teams' ) as $key ) {
+		foreach ( array( 'ems_max_teams', '_ems_max_teams', '_ems_capacity_teams', 'ems_capacity_teams' ) as $key ) {
 			$val = get_post_meta( $expeditionId, $key, true );
 			if ( $val !== '' && $val !== null && (int) $val > 0 ) {
 				return (int) $val;

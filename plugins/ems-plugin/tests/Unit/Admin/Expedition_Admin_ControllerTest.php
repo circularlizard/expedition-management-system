@@ -2,7 +2,6 @@
 namespace EMS\Tests\Unit\Admin;
 
 use EMS\Admin\Expedition_Admin_Controller;
-use EMS\Data\Season_Repository;
 use EMS\Data\Expedition_Repository;
 use EMS\Data\Team_Repository;
 use EMS\Data\Team_Member_Repository;
@@ -20,7 +19,7 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
     }
 
     private function create_controller(
-        ?Season_Repository $seasons = null,
+        ?object $seasons = null,
         ?Expedition_Repository $expeditions = null,
         ?Team_Repository $teams = null,
         ?Team_Member_Repository $team_members = null,
@@ -249,7 +248,7 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         Functions\when( 'current_user_can' )->justReturn( true );
         Functions\when( 'get_option' )->justReturn( '2026-06-13 20:00:00' );
 
-        $seasons = \Mockery::mock( Season_Repository::class );
+        $seasons = null;
 
         $expeditions = \Mockery::mock( Expedition_Repository::class );
         $expeditions->shouldReceive( 'list_all_chronological' )->andReturn( [ [ 'ID' => 20, 'ems_event_code' => 'H-SP1' ] ] );
@@ -316,7 +315,7 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         Functions\when( 'current_user_can' )->justReturn( true );
         Functions\when( 'get_option' )->justReturn( null );
 
-        $seasons = \Mockery::mock( Season_Repository::class );
+        $seasons = null;
 
         $expeditions = \Mockery::mock( Expedition_Repository::class );
         $expeditions->shouldReceive( 'list_all_chronological' )->andReturn( [] );

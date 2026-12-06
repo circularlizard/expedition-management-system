@@ -126,6 +126,7 @@ class Sync_Preview_ControllerTest extends EMSTestCase {
 	public function test_execute_sync_push_returns_409_when_locked(): void {
 		$controller = new Sync_Preview_Controller( $this->api_client, $this->sync_manager );
 		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'get_transient' )->alias( function( $key ) {
 			if ( $key === 'ems_pushback_sync_lock' ) return true;
 			return false;

@@ -263,6 +263,7 @@ export const EmailTemplatesInner: React.FC = () => {
             </nav>
 
             {activeTab === 'templates' && (
+                <ModuleErrorBoundary moduleName="Email Templates Editor">
                 <div className="ems-email-templates-layout">
                     <aside className="ems-email-templates-sidebar ems-panel">
                         <div className="ems-mb-12">
@@ -438,22 +439,29 @@ export const EmailTemplatesInner: React.FC = () => {
                         )}
                     </section>
                 </div>
+                </ModuleErrorBoundary>
             )}
 
             {activeTab === 'broadcast' && (
-                <BroadcastComposer
-                    rootUrl={config.root_url}
-                    nonce={config.nonce}
-                    templates={templates}
-                />
+                <ModuleErrorBoundary moduleName="Send Broadcast">
+                    <BroadcastComposer
+                        rootUrl={config.root_url}
+                        nonce={config.nonce}
+                        templates={templates}
+                    />
+                </ModuleErrorBoundary>
             )}
 
             {activeTab === 'archive' && (
-                <DispatchArchiveTab rootUrl={config.root_url} nonce={config.nonce} />
+                <ModuleErrorBoundary moduleName="Dispatch Archive">
+                    <DispatchArchiveTab rootUrl={config.root_url} nonce={config.nonce} />
+                </ModuleErrorBoundary>
             )}
 
             {activeTab === 'cron' && (
-                <CronRulesTab templates={templates} onEditTemplate={handleEditTemplateFromCron} />
+                <ModuleErrorBoundary moduleName="Automated Cron Rules">
+                    <CronRulesTab templates={templates} onEditTemplate={handleEditTemplateFromCron} />
+                </ModuleErrorBoundary>
             )}
         </div>
     );

@@ -5,8 +5,6 @@ use EMS\Admin\Admin_Page;
 use EMS\Admin\Diagnostic_Panel;
 use EMS\Admin\Menu_Manager;
 use EMS\Admin\Settings_Page;
-use EMS\Admin\Training_Report_Page;
-use EMS\Integrations\TutorLMS_Client;
 use EMS\Modules\LeaderDashboard\Unit_Leader_Page;
 use EMS\Tests\EMSTestCase;
 use Brain\Monkey\Functions;
@@ -23,13 +21,11 @@ class Menu_ManagerTest extends EMSTestCase {
 		$admin_page        = Mockery::mock( Admin_Page::class );
 		$unit_leader_page  = Mockery::mock( Unit_Leader_Page::class );
 		$settings_page     = Mockery::mock( Settings_Page::class );
-		$report_page       = Mockery::mock( Training_Report_Page::class );
 
 		$manager = new Menu_Manager(
 			$admin_page,
 			$unit_leader_page,
-			$settings_page,
-			$report_page
+			$settings_page
 		);
 
 		$manager->init();
@@ -41,7 +37,6 @@ class Menu_ManagerTest extends EMSTestCase {
 		$admin_page        = Mockery::mock( Admin_Page::class );
 		$unit_leader_page  = Mockery::mock( Unit_Leader_Page::class );
 		$settings_page     = Mockery::mock( Settings_Page::class );
-		$report_page       = Mockery::mock( Training_Report_Page::class );
 
 		// Strict sequence expectation for 7 consolidated hubs
 		$admin_page->shouldReceive( 'register' )->once()->ordered();
@@ -55,8 +50,7 @@ class Menu_ManagerTest extends EMSTestCase {
 		$manager = new Menu_Manager(
 			$admin_page,
 			$unit_leader_page,
-			$settings_page,
-			$report_page
+			$settings_page
 		);
 
 		$manager->register_all_menus();
@@ -80,17 +74,14 @@ class Menu_ManagerTest extends EMSTestCase {
 		);
 
 		$diagnostic        = Mockery::mock( Diagnostic_Panel::class );
-		$tutor_client      = Mockery::mock( TutorLMS_Client::class );
 		$admin_page        = new Admin_Page( $diagnostic );
 		$unit_leader_page  = new Unit_Leader_Page();
 		$settings_page     = new Settings_Page();
-		$report_page       = new Training_Report_Page( $tutor_client );
 
 		$manager = new Menu_Manager(
 			$admin_page,
 			$unit_leader_page,
-			$settings_page,
-			$report_page
+			$settings_page
 		);
 
 		$manager->register_all_menus();

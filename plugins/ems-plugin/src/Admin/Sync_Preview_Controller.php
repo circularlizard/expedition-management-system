@@ -16,8 +16,8 @@ class Sync_Preview_Controller {
 
 	public function register_routes(): void {
 		register_rest_route(
-			'ems/v1/admin',
-			'/sync-preview',
+			'ems/v1',
+			'/admin/sync-preview',
 			array(
 				'methods'             => \WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_sync_preview' ),
@@ -26,8 +26,8 @@ class Sync_Preview_Controller {
 		);
 
 		register_rest_route(
-			'ems/v1/admin',
-			'/sync-push',
+			'ems/v1',
+			'/admin/sync-push',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'execute_sync_push' ),
@@ -36,8 +36,8 @@ class Sync_Preview_Controller {
 		);
 
 		register_rest_route(
-			'ems/v1/admin',
-			'/sync-status',
+			'ems/v1',
+			'/admin/sync-status',
 			array(
 				array(
 					'methods'             => \WP_REST_Server::READABLE,
@@ -57,7 +57,7 @@ class Sync_Preview_Controller {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function get_sync_preview( \WP_REST_Request $request ) {
+	public function get_sync_preview( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! $this->check_permission() ) {
 			return new \WP_Error(
 				'ems_forbidden',
@@ -76,8 +76,11 @@ class Sync_Preview_Controller {
 		}
 
 		$token = $request->get_param( 'access_token' );
-		if ( $token ) {
-			$this->api_client->set_access_token( $token );
+		if ( empty( $token ) ) {
+			$token = ( new OSM_Sync_Auth_Handler() )->get_cached_token();
+		}
+		if ( ! empty( $token ) ) {
+			$this->api_client->set_access_token( (string) $token );
 		}
 
 		$include_unaccepted = filter_var( $request->get_param( 'include_unaccepted' ), FILTER_VALIDATE_BOOLEAN );
@@ -86,7 +89,7 @@ class Sync_Preview_Controller {
 		return new \WP_REST_Response( $preview, 200 );
 	}
 
-	public function execute_sync_push( \WP_REST_Request $request ) {
+	public function execute_sync_push( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! $this->check_permission() ) {
 			return new \WP_Error(
 				'ems_forbidden',
@@ -105,8 +108,11 @@ class Sync_Preview_Controller {
 		}
 
 		$token = $request->get_param( 'access_token' );
-		if ( $token ) {
-			$this->api_client->set_access_token( $token );
+		if ( empty( $token ) ) {
+			$token = ( new OSM_Sync_Auth_Handler() )->get_cached_token();
+		}
+		if ( ! empty( $token ) ) {
+			$this->api_client->set_access_token( (string) $token );
 		}
 
 		if ( get_transient( 'ems_pushback_sync_lock' ) ) {
@@ -169,7 +175,7 @@ class Sync_Preview_Controller {
 		}
 	}
 
-	public function get_sync_status( \WP_REST_Request $request ) {
+	public function get_sync_status( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! $this->check_permission() ) {
 			return new \WP_Error(
 				'ems_forbidden',
@@ -190,7 +196,7 @@ class Sync_Preview_Controller {
 		);
 	}
 
-	public function clear_sync_status( \WP_REST_Request $request ) {
+	public function clear_sync_status( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! $this->check_permission() ) {
 			return new \WP_Error(
 				'ems_forbidden',

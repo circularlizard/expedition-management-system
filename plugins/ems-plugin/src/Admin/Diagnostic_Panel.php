@@ -73,7 +73,7 @@ class Diagnostic_Panel {
 		}
 
 		$section_ids = (array) get_user_meta( $user_id, 'ems_section_ids', true );
-		$scout_ids   = (array) get_user_meta( $user_id, 'ems_scout_ids', true );
+		$scout_ids   = \EMS\Core\ExplorerUserResolver::getScoutIdsForUser( $user_id );
 
 		$html  = '<dl class="ems-diagnostic">';
 		$html .= '<dt>' . esc_html__( 'Access Type', 'ems-plugin' ) . '</dt>';

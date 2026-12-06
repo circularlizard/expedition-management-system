@@ -25,7 +25,8 @@ export function SettingsManager({ onUpdateApiKey }: SettingsManagerProps) {
     const nonce = config?.nonce ?? '';
 
     const [apiKey, setApiKey] = useState(config?.os_maps_api_key ?? '');
-    const [apiSecret, setApiSecret] = useState(config?.os_maps_api_secret ?? '');
+    const [apiSecret, setApiSecret] = useState('');
+    const [hasStoredSecret, setHasStoredSecret] = useState(false);
     const [showKey, setShowKey] = useState(false);
     const [showSecret, setShowSecret] = useState(false);
 
@@ -47,7 +48,7 @@ export function SettingsManager({ onUpdateApiKey }: SettingsManagerProps) {
                 const data = await res.json();
                 if (isMounted && data.success && data.settings) {
                     setApiKey(data.settings.os_maps_api_key || '');
-                    setApiSecret(data.settings.os_maps_api_secret || '');
+                    setHasStoredSecret(Boolean(data.settings.has_os_maps_api_secret));
                     setHasConstantOverride(Boolean(data.settings.has_constant_override));
                 }
             } catch {
@@ -70,16 +71,20 @@ export function SettingsManager({ onUpdateApiKey }: SettingsManagerProps) {
         setStatusMessage(null);
 
         try {
+            const payload: Record<string, string> = {
+                os_maps_api_key: apiKey.trim(),
+            };
+            if (apiSecret.trim() !== '') {
+                payload.os_maps_api_secret = apiSecret.trim();
+            }
+
             const res = await fetch(`${rootUrl}/settings`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-WP-Nonce': nonce,
                 },
-                body: JSON.stringify({
-                    os_maps_api_key: apiKey.trim(),
-                    os_maps_api_secret: apiSecret.trim(),
-                }),
+                body: JSON.stringify(payload),
             });
 
             const data = await res.json();
@@ -87,10 +92,14 @@ export function SettingsManager({ onUpdateApiKey }: SettingsManagerProps) {
                 throw new Error(data.message || 'Failed to save settings');
             }
 
+            if (data.settings) {
+                setHasStoredSecret(Boolean(data.settings.has_os_maps_api_secret));
+            }
+            setApiSecret('');
+
             // Update in-memory global config and inform parent
             if (window.emsRouteCardStudioConfig) {
                 window.emsRouteCardStudioConfig.os_maps_api_key = apiKey.trim();
-                window.emsRouteCardStudioConfig.os_maps_api_secret = apiSecret.trim();
             }
 
             if (onUpdateApiKey) {
@@ -231,7 +240,11 @@ export function SettingsManager({ onUpdateApiKey }: SettingsManagerProps) {
                                 className="ems-settings-input"
                                 value={apiSecret}
                                 onChange={(e) => setApiSecret(e.target.value)}
-                                placeholder="Paste your OS Data Hub API Secret..."
+                                placeholder={
+                                    hasStoredSecret
+                                        ? '•••••••• (configured — leave blank to keep existing)'
+                                        : 'Paste your OS Data Hub API Secret...'
+                                }
                                 disabled={isLoading || isSaving}
                                 autoComplete="off"
                                 spellCheck={false}

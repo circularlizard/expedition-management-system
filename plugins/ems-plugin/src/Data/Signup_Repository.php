@@ -173,7 +173,7 @@ class Signup_Repository {
                         WHERE dofe_number IS NOT NULL AND dofe_number != ''
                         GROUP BY scout_id
                     ) p2 ON p1.id = p2.max_id
-                ) p ON e.scout_id = p.scout_id
+                ) p ON (e.scout_id > 0 AND e.scout_id = p.scout_id)
                 WHERE e.id = %d";
 		$row = $this->wpdb->get_row( $this->wpdb->prepare( $sql, $id ), ARRAY_A );
 		return $row ?: null;
@@ -237,7 +237,7 @@ class Signup_Repository {
                 WHERE dofe_number IS NOT NULL AND dofe_number != ''
                 GROUP BY scout_id
             ) p2 ON p1.id = p2.max_id
-        ) p ON e.scout_id = p.scout_id
+        ) p ON (e.scout_id > 0 AND e.scout_id = p.scout_id)
         LEFT JOIN {$this->wpdb->prefix}ems_osm_explorers o ON (e.scout_id > 0 AND e.scout_id = o.scout_id)";
 
 		$osm_cols = 'o.email1 AS osm_email1, o.email2 AS osm_email2, o.p1_email1 AS osm_p1_email1, o.p1_email2 AS osm_p1_email2, o.p2_email1 AS osm_p2_email1, o.p2_email2 AS osm_p2_email2';
@@ -587,11 +587,18 @@ class Signup_Repository {
 		);
 		$this->wpdb->query( $e_sql );
 
-		// Atomically propagate scout_id to team_members anchored on expedition_signup_id.
+		// Atomically propagate scout_id to team_members and cohort_members anchored on expedition_signup_id.
 		if ( $signup_type !== 'participant' ) {
 			$this->wpdb->query(
 				$this->wpdb->prepare(
 					"UPDATE {$this->wpdb->prefix}ems_team_members SET scout_id = %d WHERE expedition_signup_id = %d",
+					$scout_id,
+					$signup_id
+				)
+			);
+			$this->wpdb->query(
+				$this->wpdb->prepare(
+					"UPDATE {$this->wpdb->prefix}ems_cohort_members SET scout_id = %d WHERE expedition_signup_id = %d",
 					$scout_id,
 					$signup_id
 				)
@@ -604,6 +611,16 @@ class Signup_Repository {
 				INNER JOIN {$this->wpdb->prefix}ems_expedition_signups s ON s.id = tm.expedition_signup_id
 				SET tm.scout_id = s.scout_id
 				WHERE tm.scout_id = 0 AND s.scout_id = %d",
+				$scout_id
+			)
+		);
+
+		$this->wpdb->query(
+			$this->wpdb->prepare(
+				"UPDATE {$this->wpdb->prefix}ems_cohort_members cm
+				INNER JOIN {$this->wpdb->prefix}ems_expedition_signups s ON s.id = cm.expedition_signup_id
+				SET cm.scout_id = s.scout_id
+				WHERE cm.scout_id = 0 AND s.scout_id = %d",
 				$scout_id
 			)
 		);
@@ -648,9 +665,15 @@ class Signup_Repository {
 			SET tm.scout_id = s.scout_id
 			WHERE tm.scout_id = 0 AND s.scout_id > 0";
 
+		$cm_sql = "UPDATE {$this->wpdb->prefix}ems_cohort_members cm
+			INNER JOIN {$this->wpdb->prefix}ems_expedition_signups s ON s.id = cm.expedition_signup_id
+			SET cm.scout_id = s.scout_id
+			WHERE cm.scout_id = 0 AND s.scout_id > 0";
+
 		$this->wpdb->query( $p_sql );
 		$this->wpdb->query( $e_sql );
 		$this->wpdb->query( $tm_sql );
+		$this->wpdb->query( $cm_sql );
 	}
 
 	/**
@@ -937,6 +960,9 @@ class Signup_Repository {
 	}
 
 	public function has_additional_support_needs( int $scout_id ): bool {
+		if ( $scout_id <= 0 ) {
+			return false;
+		}
 		$exp_asn = $this->wpdb->get_var(
 			$this->wpdb->prepare(
 				"SELECT additional_support_needs FROM {$this->wpdb->prefix}ems_expedition_signups WHERE scout_id = %d AND additional_support_needs != '' LIMIT 1",
@@ -973,7 +999,7 @@ class Signup_Repository {
                        CASE WHEN o.scout_id IS NOT NULL THEN 1 ELSE 0 END AS has_osm_record
                 FROM {$this->wpdb->prefix}ems_participant_signups p
                 LEFT JOIN {$this->wpdb->base_prefix}users u1 ON p.processed_by = u1.ID
-                LEFT JOIN {$this->wpdb->prefix}ems_osm_explorers o ON p.scout_id = o.scout_id
+                LEFT JOIN {$this->wpdb->prefix}ems_osm_explorers o ON (p.scout_id > 0 AND p.scout_id = o.scout_id)
                 {$where}
                 ORDER BY p.created_at DESC";
 
@@ -1094,6 +1120,9 @@ class Signup_Repository {
 	 * @param int|null $validated 1 for validated, 0 for not validated, null for unreviewed.
 	 */
 	public function update_scout_asn_validation( int $scout_id, ?int $validated ): bool {
+		if ( $scout_id <= 0 ) {
+			return false;
+		}
 		$now = current_time( 'mysql' );
 
 		$update_data = array(

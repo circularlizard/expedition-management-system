@@ -54,9 +54,9 @@ erDiagram
 | Table | Primary Key | Key Columns | Indexes |
 | :--- | :--- | :--- | :--- |
 | **`wp_ems_participant_signups`** | `id` | `scout_id`, `parent_user_id`, `unit_id`, `unit_name`, `explorer_first_name`, `explorer_last_name`, `explorer_email`, `parent_email`, `leader_email`, `dofe_level`, `dob`, `dofe_registered`, `dofe_number`, `dofe_org`, `bronze_completion`, `silver_completion`, `signup_status`, `kanban_stage`, `processing_notes`, `payment_status`, `processed_by`, `processed_at`, `form_submission_id`, `created_at`, `updated_at` | `idx_scout_id`, `idx_parent_user_id`, `idx_unit_id`, `idx_kanban_stage` |
-| **`wp_ems_expedition_signups`** | `id` | `scout_id`, `parent_user_id`, `unit_id`, `unit_name`, `explorer_first_name`, `explorer_last_name`, `explorer_email`, `parent_email`, `leader_email`, `dofe_level`, `dob`, `dofe_registered`, `dofe_number`, `expedition_preferences`, `additional_support_needs`, `asn_validated`, `first_aid_status`, `first_aid_expiry`, `signup_status`, `kanban_stage`, `processing_notes`, `participant_place_allocated`, `participant_signup_id`, `form_submission_id`, `created_at`, `updated_at` | `idx_scout_id`, `idx_parent_user_id`, `idx_unit_id`, `idx_kanban_stage` |
-| **`wp_ems_osm_explorers`** | `id` | `scout_id`, `wp_user_id`, `section_id`, `first_name`, `last_name`, `email`, `parent_email`, `email1`, `email2`, `p1_email1`, `p1_email2`, `p2_email1`, `p2_email2`, `patrol`, `first_aid_level`, `dofe_number`, `additional_support_needs`, `last_local_update_at`, `last_ems_push_at`, `synced_at` | `UNIQUE idx_scout_id`, `idx_section_id`, `idx_wp_user_id` |
-| **`wp_ems_units`** | `id` | `unit_id`, `district`, `name`, `short_code`, `leader_email`, `created_at`, `updated_at` | `UNIQUE idx_unit_id`, `UNIQUE idx_short_code` |
+| **`wp_ems_expedition_signups`** | `id` | `scout_id`, `parent_user_id`, `unit_id`, `unit_name`, `explorer_first_name`, `explorer_last_name`, `explorer_email`, `parent_email`, `leader_email`, `dofe_level`, `dob`, `gender`, `dofe_registered`, `dofe_number`, `expedition_preferences`, `additional_support_needs`, `asn_validated`, `first_aid_status`, `first_aid_expiry`, `signup_status`, `kanban_stage`, `processing_notes`, `participant_place_allocated`, `participant_signup_id`, `form_submission_id`, `created_at`, `updated_at` | `idx_scout_id`, `idx_parent_user_id`, `idx_unit_id`, `idx_kanban_stage` |
+| **`wp_ems_osm_explorers`** | `id` | `scout_id`, `wp_user_id`, `section_id`, `first_name`, `last_name`, `gender`, `email`, `parent_email`, `email1`, `email2`, `p1_email1`, `p1_email2`, `p2_email1`, `p2_email2`, `patrol`, `first_aid_level`, `dofe_number`, `additional_support_needs`, `last_local_update_at`, `last_ems_push_at`, `synced_at` | `UNIQUE idx_scout_id`, `idx_section_id`, `idx_wp_user_id` |
+| **`wp_ems_units`** | `id` | `unit_id`, `district`, `name`, `short_code`, `leader_email`, `secondary_leader_emails`, `created_at`, `updated_at` | `UNIQUE idx_unit_id`, `UNIQUE idx_short_code` |
 
 ### Expeditions, Cohorts, Teams & Preferences
 
@@ -157,7 +157,7 @@ erDiagram
 Defined in `packages/contracts/src/index.ts` and shared across the monorepo:
 
 - **Route Cards:** `RouteContextDTO`, `RouteCardSubmissionDTO`, `ApprovalStatus`.
-- **Cohorts & Readiness:** `NotificationStatus`, `MemberResolutionAction`, `DateIntersectionSummary`, `CohortMemberDTO`, `CohortDTO`, `TeamReadinessRowDTO`.
-- **Notifications:** `NotificationPreviewRecipientDTO`, `NotificationPreviewDTO`.
-- **Teammate Preferences:** `TeammatePreferenceType`, `TeammateMatchStatus`, `ExplorerGender`, `PreferenceCandidateDTO`, `PreferenceTokenDTO`, `PreferenceQueueItemDTO`, `PreferenceQueueResponseDTO`, `PreferenceDecisionItemDTO`.
+- **Cohorts & Readiness:** `NotificationStatus`, `OfferStatus`, `MemberResolutionAction`, `DateIntersectionSummary`, `CohortMemberDTO`, `CohortDTO`, `TeamReadinessRowDTO`.
+- **Notifications & Broadcasts:** `NotificationPreviewRecipientDTO`, `NotificationPreviewDTO`, `AddressingPolicyPrimaryTo`, `AddressingPolicyLeaderCopyMode`, `AddressingPolicy`, `BroadcastPreviewWarningDTO`, `BroadcastPreviewRecipientDTO`, `BroadcastPreviewDTO`, `BroadcastDispatchResultDTO`, `BatchProgressDTO`, `PublicOfferTokenDTO`.
+- **Teammate Preferences:** `TeammatePreferenceType`, `TeammateMatchStatus`, `ExplorerGender`, `PreferenceCandidateDTO`, `PreferenceTokenDTO`, `PreferenceQueueItemDTO`, `SelectableExpeditionDTO`, `DuplicateSignupWarningDTO`, `PreferenceQueueResponseDTO`, `PreferenceDecisionItemDTO`.
 - **Team Solver:** `SolverWeightsDTO`, `ProposedTeamMemberDTO`, `ProposedTeamDTO`, `ExpeditionCapacitySummaryDTO`, `SolverCompromisesDTO`, `SolverProposalDTO`, `SolverApplyRequestDTO`, `SolverApplyResponseDTO`.

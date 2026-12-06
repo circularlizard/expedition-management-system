@@ -1,7 +1,6 @@
 <?php
 namespace EMS\Modules\Expeditions;
 
-use EMS\Data\Season_Repository;
 use EMS\Data\Expedition_Repository;
 use EMS\Data\Team_Repository;
 use EMS\Data\Team_Member_Repository;
@@ -150,23 +149,6 @@ class Expedition_Admin_Controller {
 
 		register_rest_route(
 			'ems/v1',
-			'/teams/(?P<id>\d+)',
-			array(
-				'methods'             => \WP_REST_Server::DELETABLE,
-				'callback'            => array( $this, 'delete_team' ),
-				'permission_callback' => array( $this, 'check_permission' ),
-				'args'                => array(
-					'id' => array(
-						'type'              => 'integer',
-						'required'          => true,
-						'sanitize_callback' => 'absint',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			'ems/v1',
 			'/teams/(?P<id>\d+)/move',
 			array(
 				'methods'             => \WP_REST_Server::EDITABLE,
@@ -201,45 +183,7 @@ class Expedition_Admin_Controller {
 	}
 
 	private function register_member_routes(): void {
-		register_rest_route(
-			'ems/v1',
-			'/teams/(?P<team_id>\d+)/members',
-			array(
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => array( $this, 'add_member' ),
-				'permission_callback' => array( $this, 'check_permission' ),
-				'args'                => array(
-					'team_id' => array(
-						'type'              => 'integer',
-						'required'          => true,
-						'sanitize_callback' => 'absint',
-					),
-				),
-			)
-		);
-
-		register_rest_route(
-			'ems/v1',
-			'/teams/(?P<team_id>\d+)/members/(?P<scout_id>\d+)',
-			array(
-				'methods'             => \WP_REST_Server::DELETABLE,
-				'callback'            => array( $this, 'remove_member' ),
-				'permission_callback' => array( $this, 'check_permission' ),
-				'args'                => array(
-					'team_id'  => array(
-						'type'              => 'integer',
-						'required'          => true,
-						'sanitize_callback' => 'absint',
-					),
-					'scout_id' => array(
-						'type'              => 'integer',
-						'required'          => true,
-						'sanitize_callback' => 'absint',
-					),
-				),
-			)
-		);
-
+		// POST /teams/{id}/members and DELETE /teams/{id}/members/{id} are owned by Rest\TeamController.
 		register_rest_route(
 			'ems/v1',
 			'/explorers/(?P<scout_id>\d+)/move-team',

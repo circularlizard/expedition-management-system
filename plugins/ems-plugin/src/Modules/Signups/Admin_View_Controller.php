@@ -622,7 +622,7 @@ class Admin_View_Controller {
 	/**
 	 * GET ems/v1/team/{team_id}
 	 */
-	public function get_team_detail( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_team_detail( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$team_id = (int) $request->get_param( 'team_id' );
 		$members = $this->team_members->list_by_team( $team_id );
 
@@ -675,7 +675,7 @@ class Admin_View_Controller {
 	/**
 	 * GET ems/v1/patrol/{patrol}
 	 */
-	public function get_patrol_detail( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_patrol_detail( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$patrol = sanitize_text_field( urldecode( $request->get_param( 'patrol' ) ) );
 
 		global $wpdb;
@@ -738,7 +738,7 @@ class Admin_View_Controller {
 	/**
 	 * GET ems/v1/events/{id}/training-requirements
 	 */
-	public function get_event_training_requirements( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_event_training_requirements( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$event_id   = (int) $request->get_param( 'id' );
 		$course_ids = get_post_meta( $event_id, 'ems_training_requirements', true );
 		if ( ! is_array( $course_ids ) ) {

@@ -105,6 +105,10 @@ class CPT_Registry {
 				'type'    => 'integer',
 				'minimum' => 0,
 			),
+			'ems_osm_event_url'                 => array( 'type' => 'string' ),
+			'ems_first_aid_level'               => array( 'type' => 'string' ),
+			'ems_first_aid_requirements'        => array( 'type' => 'string' ),
+			'ems_training_requirements'         => array( 'type' => 'string' ),
 			'ems_status'                        => array(
 				'type' => 'string',
 				'enum' => array( 'active', 'archived' ),
@@ -139,6 +143,7 @@ class CPT_Registry {
 				'type'    => 'integer',
 				'minimum' => 0,
 			),
+			'_ems_team_locked'       => array( 'type' => 'boolean' ),
 		);
 	}
 }

@@ -24,7 +24,7 @@ All `wp-admin` pages are registered by `Menu_Manager` under the top-level **EMS*
 - `ems-units-sync&tab=patrols|osm_patrols|mapper` → `ems-units-sync&tab=units`
 - `ems-training-report` → `ems-expeditions&tab=readiness`
 - `ems-email-templates` → `ems-emails`
-- `ems-settings&tab=leader_invite|chaser_emails` → `ems-emails`
+- `ems-settings&tab=leader_invite|chaser_emails` → `ems-emails` (handled in `Settings_Page`)
 
 ---
 
@@ -36,7 +36,7 @@ Six shortcodes are registered in the plugin:
 | :--- | :--- | :--- | :--- |
 | **`[ems-portal]`** | `portal` | `ems-portal` → `#ems-portal-root` | Explorer & Parent portal. 4 tabs: `expeditions` (**My Expeditions**), `training` (**Training**), `route` (**Route Planner**), `signups` (**My Sign-ups**). |
 | **`[ems-offer-confirm]`** | `notifications` | `ems-offer-confirm` → `#ems-offer-confirm-root` | Branded Place Offer confirmation screen (`/expedition-offer/`) for signed HMAC email action links (`Accept` / `Query` / `Decline`). |
-| **`[ems-leader-dashboard]`** | `leader_dashboard` | `ems-leader-dashboard` → `#ems-leader-dashboard-root` | Unit Leader portal (requires `access_ems_leader_portal` or `manage_options`). 2 tabs: `explorers`, `summary`. |
+| **`[ems-leader-dashboard]`** | `leader_dashboard` | `ems-leader-dashboard` → `#ems-leader-dashboard-root` | Unit Leader portal (requires `access_ems_leader_portal` or `manage_options`). 3 tabs: `explorers`, `summary`, `teams`. |
 | **`[ems-volunteer-signup]`** | `volunteers` | `ems-volunteer-signup` → `#ems-volunteer-signup-root` | 4-step `VolunteerSignupWizard` for public volunteer registration. |
 | **`[ems_signup_banner]`** | — | Server-rendered HTML + `ems-portal` CSS | OSM login & OTP sign-up gate banner (underscore syntax only; restricts logged-in access to `administrator`, `ems_parent`, `ems_network_member`). |
 | **`[ems_route_card_studio]`** | — | `ems-route-card-studio` → `#ems-route-card-studio-root` | Embeddable Route Card Studio (`expedition_id`, `team_id`, `day` attributes; hides DEM Manager and Settings tabs). |
@@ -74,7 +74,7 @@ All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.
 - `tokens.css` — Shared CSS custom properties (`--ems-theme-color*`, `--ems-bg-main`, `--ems-card-bg`, `--ems-border`, `--ems-primary*`, `--ems-accent*`, `--ems-radius*`, `--ems-shadow-*`).
 - `ems-admin.css` — Imports FontAwesome, `tokens.css`, `admin/base.css`, `admin/expeditions.css`, `admin/signups.css`, and `admin/components.css`.
 - `ems-route-card.css` — Imports Leaflet CSS, `tokens.css`, `route-card/studio.css`, and `route-card/table.css`.
-- `ems-portal.css` — Frontend shortcode stylesheet (imports FontAwesome and defines matching `:root` tokens inline).
+- `ems-portal.css` — Frontend shortcode stylesheet (imports FontAwesome and `./tokens.css`).
 
 ---
 
@@ -89,7 +89,7 @@ All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.
 - `GET /admin/sync-preview`, `POST /admin/sync-push`, `GET|DELETE /admin/sync-status` (`Sync_Preview_Controller`).
 
 #### Emails, Broadcasts, Offer Tokens & Chasers
-- `GET /email-templates`, `PUT /email-templates/{slug}`, `POST /email-templates/{slug}/reset`, `POST /email-templates/{slug}/test` (`Email_Templates_Controller`, `manage_options`).
+- `GET /email-templates`, `PUT /email-templates/{slug}`, `POST /email-templates/{slug}/reset`, `POST /email-templates/{slug}/test`, `GET|POST /notifications/templates`, `PATCH|PUT|DELETE /notifications/templates/{id}` (`Email_Templates_Controller`, `manage_options`).
 - `POST /notifications/broadcast/preview`, `POST /notifications/broadcast/dispatch`, `GET /notifications/batches/{batchId}`, `GET /notifications/logs`, `POST /notifications/leader-invite/preview`, `POST /notifications/leader-invite/dispatch` (`Broadcast_Controller`, `manage_options`).
 - `GET /public/offer-token`, `POST /public/offer-token/respond` (`Public_Offer_Token_Controller`, signed HMAC token).
 - `GET /signups/chaser-history`, `POST /signups/send-chaser`, `GET /signups/{type}/{id}/history` (`Signup_Chaser_Controller`, `manage_options`).
@@ -97,18 +97,18 @@ All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.
 #### Sign-ups, Explorers & Expedition Admin (`manage_options`)
 - `GET /explorer/{scout_id}`, `GET /explorers/360`, `GET /team/{team_id}`, `GET /patrol/{patrol}`, `GET|POST /events/{id}/training-requirements` (`Admin_View_Controller`).
 - `GET|POST /events`, `POST|PUT|PATCH|DELETE /events/{id}`, `GET|POST /events/{id}/whatsapp` (`Expedition_Admin_Controller`).
-- `GET|POST /events/{event_id}/teams`, `DELETE /teams/{id}`, `POST|PUT|PATCH /teams/{id}/move`, `POST /teams/{id}/duplicate`, `POST /teams/{team_id}/members`, `DELETE /teams/{team_id}/members/{scout_id}` (`Expedition_Admin_Controller`).
+- `GET|POST /events/{event_id}/teams`, `POST|PUT|PATCH /teams/{id}/move`, `POST /teams/{id}/duplicate` (`Expedition_Admin_Controller`).
 - `POST|PUT|PATCH /explorers/{scout_id}/move-team`, `POST|PUT|PATCH /explorers/{scout_id}/first-aid`, `GET|POST /explorers/{scout_id}/asn`, `GET /explorers/{scout_id}/profile`, `POST /explorers/{scout_id}/sync-contacts-from-osm`, `GET /explorers` (`Expedition_Admin_Controller`).
 - `GET /expedition-board`, `GET /osm-events` (`Expedition_Admin_Controller`).
 - `GET /planning-board/availability/{event_code}`, `POST /planning-board/allocate`, `POST /planning-board/add-explorer`, `GET /planning-board/synced-explorers`, `GET /planning-board/matrix`, `POST /planning-board/explorers/{scout_id}/asn-validation` (`Expedition_Admin_Controller`).
 - `GET /signups`, `POST /signups/reconcile`, `POST /signups/unlink`, `POST /signups/unit`, `POST /signups/level`, `GET /signups/anomalies`, `PATCH|POST /signups/{id}/status`, `POST /signups/bulk-status`, `POST /signups/expeditions/{id}/place-allocated`, `PATCH|POST /signups/{type}/{id}/kanban`, `GET /signups/participants`, `GET /signups/participants/export`, `POST /signups/participants/{id}/process`, `POST /signups/participants/{id}/archive`, `GET /signups/expeditions`, `POST /signups/expeditions/{id}/archive`, `POST /signups/expeditions/{id}/asn-validation` (`Expedition_Admin_Controller`).
 
 #### Team Builder, Readiness, Preferences & Solver (`manage_options`)
-- `GET /teams-builder`, `POST /teams`, `DELETE /teams/{id}`, `POST /teams/{id}/members`, `DELETE /teams/{id}/members/{expedition_signup_id}`, `POST /teams/{id}/copy-to-event`, `POST /teams/resolve-query` (`TeamController`).
+- `GET /teams-builder`, `GET /teams-builder/report-pdf`, `GET /teams-builder/conflict-solutions`, `POST /teams`, `DELETE /teams/{id}`, `POST /teams/{id}/members`, `DELETE /teams/{id}/members/{expedition_signup_id}`, `POST /teams/{id}/members/move`, `POST /teams/swap-members`, `POST /teams/{id}/copy-to-event`, `POST /teams/resolve-query` (`TeamController`).
 - `GET /teams-readiness`, `GET /expeditions/teams-readiness` (`TeamController`).
 - `POST /notifications/expedition-offers/preview`, `POST /expeditions/notifications/preview`, `POST /notifications/expedition-offers/dispatch`, `POST /expeditions/notifications/dispatch` (`TeamController`).
 - `POST /preferences/parse`, `GET /preferences/queue`, `GET /preferences/candidates`, `POST|PUT|PATCH /preferences/genders`, `POST|PUT|PATCH /preferences/{source_signup_id}` (`TeamController`).
-- `GET|POST|PUT|PATCH /teams/solver/weights`, `POST /teams/solver/propose`, `POST /teams/solver/apply` (`TeamController`).
+- `GET|POST|PUT|PATCH /teams/solver/weights`, `GET /teams/solver/expeditions`, `POST /teams/solver/propose`, `POST /teams/solver/apply` (`TeamController`).
 
 #### Volunteers & Unit Leaders
 - `GET /volunteers`, `POST /volunteers/assign`, `POST /volunteers/save`, `POST /volunteers/availability` (`Volunteer_Controller`, `manage_options`).
@@ -120,12 +120,13 @@ All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.
 - `GET /portal/explorer/{scout_id}` — `is_user_logged_in` + inline parent/scout ownership check.
 - `POST /portal/offers/respond` — `is_user_logged_in` + inline ownership check + `DeadlinePolicyService` cutoff check.
 - `GET /leader-dashboard/signups` — `access_ems_leader_portal || manage_options`.
+- `GET /leader-dashboard/teams` (`Leader_Dashboard_Teams_Controller`) — `access_ems_leader_portal || manage_options` (unit-scoped).
 - `GET /portal/admin/preview-targets` — `manage_options`.
 
 ### Namespace: `/wp-json/ems-route/v1`
 
 - **Route Cards (`Route_Card_Controller`):**
-  - `POST /upload-gpx`, `GET /card/{expedition_id}/{team_id}/{day}`, `POST /card/{id}/save`, `POST /card/{id}/submit`, `GET /card/{id}/pdf`, `GET /card/{expedition_id}/{team_id}/{day}/pdf`, `GET /card/{expedition_id}/{team_id}/pdf`, `POST /card/preview-pdf` — `is_user_logged_in() || edit_posts`.
+  - `POST /upload-gpx`, `GET /card/{expedition_id}/{team_id}/{day}`, `POST /card/{id}/save`, `POST /card/{id}/submit`, `GET /card/{id}/pdf`, `GET /card/{expedition_id}/{team_id}/{day}/pdf`, `GET /card/{expedition_id}/{team_id}/pdf`, `POST /card/preview-pdf` — `is_user_logged_in()` + inline team membership check.
   - `POST /card/{id}/review` — `manage_options` or `ems_user_can_review_route_cards` filter (defaults to `edit_others_posts`).
 - **DEM Tiles (`DEM_Management_Controller`, `manage_options`):**
   - `GET /dem/tiles`, `POST /dem/upload`, `DELETE /dem/{square}`, `POST /dem/benchmark/{square}`.

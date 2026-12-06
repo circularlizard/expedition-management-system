@@ -39,7 +39,8 @@ class RouteCardSecurityTest extends EMSTestCase {
 		$request->shouldReceive( 'get_param' )->with( 'day' )->andReturn( 1 );
 
 		$res = $controller->get_card( $request );
-		$this->assertSame( 403, $res->get_status() );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 403, $res->get_error_data()['status'] );
 	}
 
 	public function test_save_card_blocks_non_admin_editing_approved_card(): void {
@@ -70,7 +71,8 @@ class RouteCardSecurityTest extends EMSTestCase {
 		$request->shouldReceive( 'get_json_params' )->andReturn( array( 'team_id' => 20, 'route_title' => 'Tampered' ) );
 
 		$res = $controller->save_card( $request );
-		$this->assertSame( 403, $res->get_status() );
+		$this->assertInstanceOf( \WP_Error::class, $res );
+		$this->assertSame( 403, $res->get_error_data()['status'] );
 	}
 
 	public function test_gpx_enrichment_rejects_local_file_path_string(): void {

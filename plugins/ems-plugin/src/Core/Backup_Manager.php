@@ -10,6 +10,8 @@ class Backup_Manager {
 	 */
 	public const DEFAULT_TABLES = array(
 		'ems_osm_explorers',
+		'ems_osm_events',
+		'ems_osm_event_attendance',
 		'ems_units',
 		'ems_participant_signups',
 		'ems_expedition_signups',
@@ -229,7 +231,76 @@ class Backup_Manager {
 			}
 		}
 
-		// 3. Restore Tables
+		// 3. Restore CPTs first (parent-first order: expedition before team) and build old->new post ID map.
+		/** @var array<int, int> $post_id_map */
+		$post_id_map = array();
+		if ( ! empty( $data['cpts'] ) && is_array( $data['cpts'] ) ) {
+			$allowed_cpts = $this->get_all_cpts();
+			// Ensure parent CPTs ('expedition') are restored before child CPTs ('team').
+			$ordered_cpts = array();
+			foreach ( $allowed_cpts as $cpt ) {
+				if ( array_key_exists( $cpt, $data['cpts'] ) ) {
+					$ordered_cpts[] = $cpt;
+				}
+			}
+			foreach ( $ordered_cpts as $cpt ) {
+				$items = $data['cpts'][ $cpt ];
+				if ( ! is_array( $items ) ) {
+					continue;
+				}
+				foreach ( $items as $item ) {
+					$post_arr = $item['post'] ?? null;
+					if ( ! is_array( $post_arr ) ) {
+						continue;
+					}
+					$old_id                = isset( $post_arr['ID'] ) ? (int) $post_arr['ID'] : 0;
+					$post_arr['post_type'] = $cpt;
+					if ( ! empty( $post_arr['post_parent'] ) ) {
+						$old_parent = (int) $post_arr['post_parent'];
+						if ( isset( $post_id_map[ $old_parent ] ) ) {
+							$post_arr['post_parent'] = $post_id_map[ $old_parent ];
+						}
+					}
+					unset( $post_arr['ID'] );
+
+					$new_id = wp_insert_post( $post_arr );
+					if ( $new_id > 0 ) {
+						if ( $old_id > 0 ) {
+							$post_id_map[ $old_id ] = (int) $new_id;
+						}
+						if ( ! empty( $item['meta'] ) && is_array( $item['meta'] ) ) {
+							foreach ( $item['meta'] as $meta_key => $meta_values ) {
+								if ( is_array( $meta_values ) ) {
+									foreach ( $meta_values as $val ) {
+										$decoded_val = $val;
+										if ( is_string( $val ) && is_serialized( $val ) ) {
+											// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
+											$decoded_val = @unserialize( $val, array( 'allowed_classes' => false ) );
+											if ( self::contains_incomplete_class( $decoded_val ) ) {
+												continue;
+											}
+										}
+										add_post_meta( (int) $new_id, (string) $meta_key, $decoded_val );
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		// 4. Restore Tables (remapping CPT post ID foreign keys via $post_id_map).
+		$post_id_columns_by_table = array(
+			'ems_team_members'           => array( 'team_post_id' ),
+			'ems_cohorts'                => array( 'practice_expedition_id', 'qualifier_expedition_id', 'practice_team_post_id', 'qualifier_team_post_id' ),
+			'ems_cohort_members'         => array( 'practice_team_post_id_override', 'qualifier_team_post_id_override' ),
+			'ems_volunteer_availability' => array( 'expedition_post_id' ),
+			'ems_route_submissions'      => array( 'team_post_id' ),
+			'dofe_route_cards'           => array( 'expedition_id', 'team_id' ),
+			'ems_notification_logs'      => array( 'target_team_id', 'target_expedition_id' ),
+		);
+
 		if ( isset( $wpdb ) && ! empty( $data['tables'] ) && is_array( $data['tables'] ) ) {
 			$allowed_tables = $this->get_all_tables();
 			foreach ( $data['tables'] as $table_name => $rows ) {
@@ -240,47 +311,21 @@ class Backup_Manager {
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$wpdb->query( "TRUNCATE TABLE {$full_table}" );
 
+				$remap_cols = $post_id_columns_by_table[ $table_name ] ?? array();
 				if ( is_array( $rows ) ) {
 					foreach ( $rows as $row ) {
 						if ( is_array( $row ) ) {
-							$wpdb->insert( $full_table, $row );
-						}
-					}
-				}
-			}
-		}
-
-		// 4. Restore CPTs
-		if ( ! empty( $data['cpts'] ) && is_array( $data['cpts'] ) ) {
-			$allowed_cpts = $this->get_all_cpts();
-			foreach ( $data['cpts'] as $cpt => $items ) {
-				if ( ! in_array( $cpt, $allowed_cpts, true ) || ! is_array( $items ) ) {
-					continue;
-				}
-				foreach ( $items as $item ) {
-					$post_arr = $item['post'] ?? null;
-					if ( ! is_array( $post_arr ) ) {
-						continue;
-					}
-					$post_arr['post_type'] = $cpt;
-					unset( $post_arr['ID'] );
-
-					$new_id = wp_insert_post( $post_arr );
-					if ( $new_id > 0 && ! empty( $item['meta'] ) && is_array( $item['meta'] ) ) {
-						foreach ( $item['meta'] as $meta_key => $meta_values ) {
-							if ( is_array( $meta_values ) ) {
-								foreach ( $meta_values as $val ) {
-									$decoded_val = $val;
-									if ( is_string( $val ) && is_serialized( $val ) ) {
-										// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize
-										$decoded_val = @unserialize( $val, array( 'allowed_classes' => false ) );
-										if ( self::contains_incomplete_class( $decoded_val ) ) {
-											continue;
+							if ( ! empty( $remap_cols ) && ! empty( $post_id_map ) ) {
+								foreach ( $remap_cols as $col ) {
+									if ( isset( $row[ $col ] ) && (int) $row[ $col ] > 0 ) {
+										$old_ref = (int) $row[ $col ];
+										if ( isset( $post_id_map[ $old_ref ] ) ) {
+											$row[ $col ] = $post_id_map[ $old_ref ];
 										}
 									}
-									add_post_meta( (int) $new_id, (string) $meta_key, $decoded_val );
 								}
 							}
+							$wpdb->insert( $full_table, $row );
 						}
 					}
 				}
@@ -426,9 +471,9 @@ class Backup_Manager {
 	/**
 	 * REST handler for export.
 	 *
-	 * @return \WP_REST_Response
+	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function rest_export_backup(): \WP_REST_Response {
+	public function rest_export_backup(): \WP_REST_Response|\WP_Error {
 		return rest_ensure_response( $this->export_backup() );
 	}
 
@@ -436,12 +481,12 @@ class Backup_Manager {
 	 * REST handler for import.
 	 *
 	 * @param \WP_REST_Request $request
-	 * @return \WP_REST_Response
+	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function rest_import_backup( \WP_REST_Request $request ): \WP_REST_Response {
+	public function rest_import_backup( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$data = $request->get_json_params();
 		if ( ! is_array( $data ) || empty( $data ) ) {
-			return new \WP_REST_Response( array( 'error' => 'Invalid backup data' ), 400 );
+			return new \WP_Error( 'ems_invalid_backup_data', 'Invalid backup data', array( 'status' => 400 ) );
 		}
 		$success = $this->import_backup( $data );
 		return rest_ensure_response( array( 'success' => $success ) );
@@ -450,9 +495,9 @@ class Backup_Manager {
 	/**
 	 * REST handler for parity manifest.
 	 *
-	 * @return \WP_REST_Response
+	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public function rest_parity_manifest(): \WP_REST_Response {
+	public function rest_parity_manifest(): \WP_REST_Response|\WP_Error {
 		return rest_ensure_response( $this->generate_parity_manifest() );
 	}
 

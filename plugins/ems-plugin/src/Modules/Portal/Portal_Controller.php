@@ -83,7 +83,7 @@ class Portal_Controller {
 		return current_user_can( 'manage_options' );
 	}
 
-	public function get_admin_preview_targets( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_admin_preview_targets( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$parent_users = get_users( array(
 			'meta_key'   => 'ems_access_type',
 			'meta_value' => 'parent',
@@ -172,7 +172,7 @@ class Portal_Controller {
 		return false;
 	}
 
-	public function get_leader_dashboard_signups( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_leader_dashboard_signups( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$repo         = $this->get_signup_repository();
 		$participants = $repo->get_participant_signups( 'all' );
 		$expeditions  = $repo->get_expedition_signups( 'all' );
@@ -236,7 +236,7 @@ class Portal_Controller {
 		return new \WP_REST_Response( $results, 200 );
 	}
 
-	public function get_me( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_me( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! is_user_logged_in() ) {
 			return new \WP_REST_Response(
 				array(
@@ -668,7 +668,7 @@ class Portal_Controller {
 				'end_location'             => get_post_meta( $expedition_id, 'ems_end_location', true ) ?: '',
 				'type'                     => $type,
 				'level'                    => $level,
-				'event_code'               => get_post_meta( $expedition_id, 'ems_expedition_code', true ) ?: get_post_meta( $expedition_id, 'ems_event_code', true ) ?: '',
+				'event_code'               => get_post_meta( $expedition_id, 'ems_event_code', true ) ?: get_post_meta( $expedition_id, 'ems_expedition_code', true ) ?: '',
 				'required_first_aid_level' => get_post_meta( $expedition_id, 'ems_first_aid_level', true ) ?: 'none',
 				'route_deadline'           => get_post_meta( $expedition_id, 'ems_route_deadline', true ) ?: '',
 				'route_info'               => get_post_meta( $expedition_id, 'ems_route_info', true ) ?: get_post_meta( $expedition_id, 'ems_expedition_route_info', true ) ?: '',

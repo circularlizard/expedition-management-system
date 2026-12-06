@@ -208,4 +208,39 @@ class Team_Member_RepositoryTest extends EMSTestCase {
 
         $this->assertFalse( $result );
     }
+
+    public function test_remove_guards_against_scout_id_zero(): void {
+        $wpdb = $this->mock_wpdb();
+        $wpdb->shouldNotReceive( 'query' );
+
+        $team_repo = \Mockery::mock( Team_Repository::class );
+        $repo      = new Team_Member_Repository( $wpdb, $team_repo );
+
+        $this->assertFalse( $repo->remove( 20, 0 ) );
+    }
+
+    public function test_assign_rejects_zero_scout_id_without_expedition_signup_id(): void {
+        $wpdb      = $this->mock_wpdb();
+        $team_repo = \Mockery::mock( Team_Repository::class );
+        $repo      = new Team_Member_Repository( $wpdb, $team_repo );
+
+        $this->expectException( \InvalidArgumentException::class );
+        $repo->assign( 20, 0, 1 );
+    }
+
+    public function test_assign_supports_unmatched_explorer_with_expedition_signup_id(): void {
+        $wpdb = $this->mock_wpdb();
+        $wpdb->shouldReceive( 'get_var' )->once()->andReturn( null );
+        $wpdb->shouldReceive( 'insert' )->once()->with(
+            'wp_ems_team_members',
+            \Mockery::on( static fn( array $d ) => $d['team_post_id'] === 20 && $d['scout_id'] === 0 && $d['expedition_signup_id'] === 99 ),
+            \Mockery::type( 'array' )
+        )->andReturn( 1 );
+        $wpdb->insert_id = 42;
+
+        $team_repo = \Mockery::mock( Team_Repository::class );
+        $repo      = new Team_Member_Repository( $wpdb, $team_repo );
+
+        $this->assertSame( 42, $repo->assign( 20, 0, 1, 0, 99 ) );
+    }
 }

@@ -42,7 +42,19 @@ class RouteEngineModule implements ModuleInterface, BackupContributorInterface {
 	public function boot(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		Admin_Studio_Controller::init();
-		add_shortcode( 'ems_route_card_studio', array( \EMSRoute\Core\Plugin::class, 'render_studio_shortcode' ) );
+		add_shortcode(
+			'ems_route_card_studio',
+			static function ( $atts = array() ): string {
+				/** @var array<string, mixed>|string $atts */
+				$normalized = is_array( $atts ) ? $atts : array();
+				return \EMS\Core\Shortcode_Boundary::execute(
+					static fn( array $a ): string => \EMSRoute\Core\Plugin::render_studio_shortcode( $a ),
+					$normalized,
+					null,
+					'ems_route_card_studio'
+				);
+			}
+		);
 	}
 
 	public function register_routes(): void {

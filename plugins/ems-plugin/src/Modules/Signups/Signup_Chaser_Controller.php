@@ -103,7 +103,7 @@ class Signup_Chaser_Controller {
 	/**
 	 * GET /ems/v1/signups/{type}/{id}/history
 	 */
-	public function get_signup_chase_history( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_signup_chase_history( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$type     = sanitize_key( (string) $request->get_param( 'type' ) );
 		$id       = (int) $request->get_param( 'id' );
 		$scout_id = (int) $request->get_param( 'scout_id' );

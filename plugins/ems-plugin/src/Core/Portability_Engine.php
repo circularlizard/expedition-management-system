@@ -35,6 +35,13 @@ class Portability_Engine {
 		'ems_otp_email_subject',
 		'ems_otp_email_reply_to',
 		'ems_otp_email_body',
+		'ems_deadline_policies',
+		'ems_solver_weights',
+		'ems_explorer_genders',
+		'ems_offer_query_email',
+		'ems_feature_flags',
+		'ems_expedition_offer_acceptance_deadline',
+		'ems_offer_confirm_page_id',
 	);
 
 	private const TABLES_TO_EXPORT = array(
@@ -49,6 +56,12 @@ class Portability_Engine {
 		'ems_participant_signups',
 		'ems_expedition_signups',
 		'ems_audit_logs',
+		'dofe_route_cards',
+		'ems_cohorts',
+		'ems_cohort_members',
+		'ems_notification_logs',
+		'ems_email_templates',
+		'ems_teammate_preferences',
 	);
 
 	/**

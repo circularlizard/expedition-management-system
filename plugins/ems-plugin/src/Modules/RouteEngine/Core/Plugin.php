@@ -21,7 +21,6 @@ class Plugin {
         }
 
         add_action( 'rest_api_init', [ self::class, 'register_rest_routes' ] );
-        add_shortcode( 'ems_route_card_studio', [ self::class, 'render_studio_shortcode' ] );
     }
 
     public static function register_rest_routes(): void {

@@ -192,13 +192,13 @@ class Broadcast_Controller {
 		);
 	}
 
-	public function get_batch_progress( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_batch_progress( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$batchId  = sanitize_text_field( (string) $request->get_param( 'batchId' ) );
 		$progress = $this->queue->getBatchProgress( $batchId );
 		return new \WP_REST_Response( $progress, 200 );
 	}
 
-	public function get_logs( \WP_REST_Request $request ): \WP_REST_Response {
+	public function get_logs( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$wpdb       = $this->get_wpdb();
 		$logsTable  = $wpdb->prefix . 'ems_notification_logs';
 		$grouped    = $request->get_param( 'grouped' );
@@ -594,7 +594,7 @@ class Broadcast_Controller {
 	/**
 	 * Previews single or bulk Unit Leader invitations for the common dispatch modal.
 	 */
-	public function preview_leader_invite( \WP_REST_Request $request ): \WP_REST_Response {
+	public function preview_leader_invite( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$params      = $this->extract_params( $request );
 		$targetEmail = strtolower( trim( (string) ( $params['leader_email'] ?? '' ) ) );
 		$unitRepo    = new \EMS\Data\Unit_Repository();
@@ -714,7 +714,7 @@ class Broadcast_Controller {
 	/**
 	 * Dispatches selected Unit Leader invitations from the common dispatch modal.
 	 */
-	public function dispatch_leader_invite( \WP_REST_Request $request ): \WP_REST_Response {
+	public function dispatch_leader_invite( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$params   = $this->extract_params( $request );
 		$emails   = is_array( $params['emails'] ?? null ) ? $params['emails'] : array();
 		$unitRepo = new \EMS\Data\Unit_Repository();

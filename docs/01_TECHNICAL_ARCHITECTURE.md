@@ -29,7 +29,7 @@ The **Expedition Management System (EMS)** is a WordPress-based operational plat
 
 The project is organized as an npm workspaces monorepo (`seee-expedition-monorepo`):
 
-- **`plugins/ems-plugin/`** — The unified WordPress plugin (`EMS`, v1.0.56, PHP `>=8.2`, requires `oauth-login` plugin).
+- **`plugins/ems-plugin/`** — The unified WordPress plugin (`EMS`, v1.0.58, PHP `>=8.2`, requires `oauth-login` plugin).
   - PSR-4 namespaces: `EMS\` (`src/`) and `EMSRoute\` (`src/Modules/RouteEngine/`).
   - PHP dependencies: `dompdf/dompdf` for Route Card PDF generation.
   - Frontend stack: React 18, TypeScript, Vite, Vitest, Leaflet, `proj4` / `proj4leaflet`, and FontAwesome.
@@ -67,8 +67,8 @@ The project is organized as an npm workspaces monorepo (`seee-expedition-monorep
 | `ems.signup.form_submitted` | `FluentFormsAdapter::handleSubmission()` | `NotificationsModule::on_signup_form_submitted()` (hooked for post-submission notification flows). |
 | `ems.expedition.offers_dispatched` | `ExpeditionOfferDispatcher` | Signals completion of batch expedition place offer dispatches. |
 | `ems.offer.responded` | `Public_Offer_Token_Controller` | Signals a parent/networker response (`accepted`, `queried`, `declined`) via signed email action link. |
-| `ems.signup.processed` | `SignupStatusTransitionService` | Dispatched on signup status/kanban transitions. |
-| `ems.signup.status_changed` | `SignupStatusTransitionService` | Dispatched alongside `ems.signup.processed` with old/new stage metadata. |
+| `ems.signup.processed` | `SignupStatusTransitionService` | Dispatched when transitioning to `place_allocated` or `team_allocated`. |
+| `ems.signup.status_changed` | `SignupStatusTransitionService` | Dispatched on all other kanban stage transitions. |
 | `ems.signups.chaser_sent` | `Signup_Chaser_Controller` | Signals that a missing-data or unpaid chaser email was sent. |
 
 ### Anti-Corruption Adapters
@@ -118,7 +118,8 @@ The system serves eight operational personas: **Unauthenticated Visitor**, **Par
 | :--- | :--- | :--- | :--- |
 | `ems_daily_deadline_check` | Daily | `DeadlineReminderCron` | Evaluates `place_offer` and `route_card` communicated deadlines; sends `3d` (1–3 days prior) and `0d` (due date) reminders with `ems_notification_logs.dedupe_key` deduplication. |
 | `ems_daily_log_cleanup` | Daily | `Log_Rotator` | Purges `ems_audit_logs` older than 365 days and caps the table at 50,000 rows. |
-| `ems_run_osm_sync` | Single-event | `Plugin` (`OSM_Reference_Sync`) | Spawned asynchronously after live OSM OAuth callback to sync reference data without blocking the HTTP redirect. |
+| `ems_run_osm_sync` | Single-event | `Plugin` (`OSM_Reference_Sync`) | Spawned asynchronously after live OSM OAuth callback to sync reference data without blocking the HTTP redirect (token encrypted in `ems_pending_sync_job` transient). |
+| `ems_process_notification_batch` | Single-event | `BroadcastDispatchQueue` | Processes queued zero-exposure notification/broadcast batches asynchronously. |
 
 ### Two-Tier Deadline Policy (`DeadlinePolicyService`)
 
@@ -140,7 +141,9 @@ Templates are managed in `Email_Template_Registry` (with TinyMCE editing and tes
 | `offer_response_receipt` / `offer_queried_admin` | Offer Response | Family / Shared Mailbox | Confirms `Accept / Query / Decline` responses and notifies `ems_offer_query_email` on queries. |
 | `general_cohort_update` / `team_update` | Manual Broadcast | Cohort / Team Families | Zero-exposure batched broadcasts via `BroadcastDispatchQueue` (`single_digest` leader/mailbox copy). |
 | `place_offer_reminder` | `DeadlineReminderCron` / Batch | Explorers & Parents | Automated `3d` / `0d` reminders or manual compliance reminders. |
-| `missing_form7` / `missing_edofe` | Chaser Controller | Parents / Explorers | Targeted chasers for missing Expedition Sign-up (Form 7) or eDofE registration. |
+| `individual_chase` / `signup_chaser` / `signup_received` | Chaser / Onboarding | Parents / Explorers | Targeted missing-data/payment chasers and sign-up acknowledgements. |
+| `training_reminder` / `route_card_due` / `route_card_submitted` / `route_card_reviewed` | Training & Route Flows | Explorers / Parents / LICs | Training completion reminders and route card submission/review notifications. |
+| `expedition_place_offer` | Legacy / Fallback | Parents / Explorers | Legacy combined place-offer template retained for backward compatibility. |
 
 ---
 
@@ -148,7 +151,7 @@ Templates are managed in `Email_Template_Registry` (with TinyMCE editing and tes
 
 ### Backup & Portability
 
-- **`Backup_Manager`:** Exports and imports `ems_*` options, core `DEFAULT_TABLES`, `DEFAULT_CPTS` (`expedition`, `team`), and module-contributed tables/CPTs/options via `BackupContributorInterface` (`ExpeditionsModule` contributes `ems_cohorts`, `ems_cohort_members`, `ems_teammate_preferences`; `NotificationsModule` contributes `ems_notification_logs`; `RouteEngineModule` contributes `dofe_route_cards`). Accessible via REST (`/ems/v1/backups/export`, `/ems/v1/backups/import`, `/ems/v1/system/parity-manifest`) and WP-CLI (`wp ems backup export|import|parity`).
+- **`Backup_Manager`:** Exports and imports `ems_*` options, all 11 core `DEFAULT_TABLES` (including `ems_osm_events` and `ems_osm_event_attendance`), `DEFAULT_CPTS` (`expedition`, `team`), and module-contributed tables/CPTs/options via `BackupContributorInterface` (`ExpeditionsModule` contributes `ems_cohorts`, `ems_cohort_members`, `ems_teammate_preferences`; `NotificationsModule` contributes `ems_email_templates`, `ems_notification_logs`; `RouteEngineModule` contributes `dofe_route_cards`) — covering all 17 active tables, with parent-first CPT restore and relational post ID remapping on import. Accessible via REST (`/ems/v1/backups/export`, `/ems/v1/backups/import`, `/ems/v1/system/parity-manifest`) and WP-CLI (`wp ems backup export|import|parity`).
 - **`Portability_Engine`:** Provides whitelisted JSON export/import (`export_data`, `import_data`, `export_units`, `import_units`) for configuration and unit records, stripping deprecated `patrol_id` fields from legacy unit exports during import.
 
 ### Local Verification & Deployment

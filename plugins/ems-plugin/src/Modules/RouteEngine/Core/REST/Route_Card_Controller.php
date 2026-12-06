@@ -184,17 +184,18 @@ class Route_Card_Controller {
         return $count > 0;
     }
 
-    private function forbidden_response( string $message = 'You are not authorized to access this team\'s route card.' ): WP_REST_Response {
-        return new WP_REST_Response( [
-            'success' => false,
-            'message' => $message,
-        ], 403 );
+    private function forbidden_response( string $message = 'You are not authorized to access this team\'s route card.' ): \WP_Error {
+        return new \WP_Error(
+            'ems_route_forbidden',
+            $message,
+            [ 'status' => 403 ]
+        );
     }
 
     /**
      * Uploads and enriches a GPX file.
      */
-    public function upload_gpx( WP_REST_Request $request ): WP_REST_Response {
+    public function upload_gpx( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $gpxContent = '';
         $files      = $request->get_file_params();
 
@@ -206,10 +207,11 @@ class Route_Card_Controller {
         }
 
         if ( empty( trim( $gpxContent ) ) ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'No GPX content or file provided.',
-            ], 400 );
+            return new \WP_Error(
+                'ems_gpx_missing',
+                'No GPX content or file provided.',
+                [ 'status' => 400 ]
+            );
         }
 
         try {
@@ -232,17 +234,18 @@ class Route_Card_Controller {
                 'data'    => $enriched,
             ], 200 );
         } catch ( Throwable $e ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 400 );
+            return new \WP_Error(
+                'ems_gpx_enrichment_failed',
+                $e->getMessage(),
+                [ 'status' => 400 ]
+            );
         }
     }
 
     /**
      * Retrieves saved card state along with expedition context.
      */
-    public function get_card( WP_REST_Request $request ): WP_REST_Response {
+    public function get_card( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $expId  = (int) $request->get_param( 'expedition_id' );
         $teamId = (int) $request->get_param( 'team_id' );
         $day    = (int) $request->get_param( 'day' );
@@ -265,7 +268,7 @@ class Route_Card_Controller {
     /**
      * Saves route card draft with optimistic locking check.
      */
-    public function save_card( WP_REST_Request $request ): WP_REST_Response {
+    public function save_card( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $id = (int) $request->get_param( 'id' );
         $params = $request->get_json_params();
 
@@ -279,10 +282,11 @@ class Route_Card_Controller {
         if ( $id > 0 ) {
             $existing = $this->repository->get( $id );
             if ( null === $existing ) {
-                return new WP_REST_Response( [
-                    'success' => false,
-                    'message' => 'Route card not found.',
-                ], 404 );
+                return new \WP_Error(
+                    'ems_route_card_not_found',
+                    'Route card not found.',
+                    [ 'status' => 404 ]
+                );
             }
             $targetTeamId = (int) ( $existing['team_id'] ?? 0 );
             if ( ! $this->user_can_access_team( $userId, $targetTeamId ) ) {
@@ -344,25 +348,27 @@ class Route_Card_Controller {
                 'route_card' => $saved,
             ], 200 );
         } catch ( Throwable $e ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 409 ); // 409 Conflict for optimistic lock failure
+            return new \WP_Error(
+                'ems_route_card_conflict',
+                $e->getMessage(),
+                [ 'status' => 409 ]
+            ); // 409 Conflict for optimistic lock failure
         }
     }
 
     /**
      * Submits route card for leader review.
      */
-    public function submit_card( WP_REST_Request $request ): WP_REST_Response {
+    public function submit_card( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $id = (int) $request->get_param( 'id' );
         $card = $this->repository->get( $id );
 
         if ( null === $card ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'Route card not found.',
-            ], 404 );
+            return new \WP_Error(
+                'ems_route_card_not_found',
+                'Route card not found.',
+                [ 'status' => 404 ]
+            );
         }
 
         if ( ! $this->user_can_access_team( (int) get_current_user_id(), (int) ( $card['team_id'] ?? 0 ) ) ) {
@@ -390,7 +396,7 @@ class Route_Card_Controller {
     /**
      * Handles Leader review (Approve or Request Changes).
      */
-    public function review_card( WP_REST_Request $request ): WP_REST_Response {
+    public function review_card( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $id = (int) $request->get_param( 'id' );
         $params = $request->get_json_params() ?: $request->get_params();
 
@@ -398,10 +404,11 @@ class Route_Card_Controller {
         $feedback = sanitize_textarea_field( (string) ( $params['feedback'] ?? '' ) );
 
         if ( ! in_array( $status, [ Route_Card_Repository::STATUS_APPROVED, Route_Card_Repository::STATUS_CHANGES_REQUESTED ], true ) ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'Invalid status. Must be "approved" or "changes_requested".',
-            ], 400 );
+            return new \WP_Error(
+                'ems_invalid_review_status',
+                'Invalid status. Must be "approved" or "changes_requested".',
+                [ 'status' => 400 ]
+            );
         }
 
         $this->repository->updateStatus( $id, $status, (int) get_current_user_id() );
@@ -441,15 +448,16 @@ class Route_Card_Controller {
     /**
      * Streams on-demand generated PDF or static approved PDF for a route card by ID.
      */
-    public function stream_pdf( WP_REST_Request $request ): WP_REST_Response {
+    public function stream_pdf( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $id = (int) $request->get_param( 'id' );
         $card = $this->repository->get( $id );
 
         if ( ! $card ) {
-            return new WP_REST_Response( [
-                'success' => false,
-                'message' => 'Route card not found.',
-            ], 404 );
+            return new \WP_Error(
+                'ems_route_card_not_found',
+                'Route card not found.',
+                [ 'status' => 404 ]
+            );
         }
 
         if ( ! $this->user_can_access_team( (int) get_current_user_id(), (int) ( $card['team_id'] ?? 0 ) ) ) {
@@ -478,7 +486,7 @@ class Route_Card_Controller {
     /**
      * Streams on-demand generated PDF by expedition, team, and day context.
      */
-    public function stream_pdf_by_context( WP_REST_Request $request ): WP_REST_Response {
+    public function stream_pdf_by_context( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $expeditionId = (int) $request->get_param( 'expedition_id' );
         $teamId       = (int) $request->get_param( 'team_id' );
         $day          = (int) $request->get_param( 'day' );
@@ -520,7 +528,7 @@ class Route_Card_Controller {
     /**
      * Streams on-demand generated PDF for all days of an expedition.
      */
-    public function stream_expedition_pdf( WP_REST_Request $request ): WP_REST_Response {
+    public function stream_expedition_pdf( WP_REST_Request $request ): WP_REST_Response|\WP_Error {
         $expeditionId = (int) $request->get_param( 'expedition_id' );
         $teamId       = (int) $request->get_param( 'team_id' );
 

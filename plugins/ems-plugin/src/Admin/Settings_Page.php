@@ -60,7 +60,7 @@ class Settings_Page {
 			array(
 				'id'      => 'ems-help-shortcodes',
 				'title'   => __( 'Shortcodes', 'ems-plugin' ),
-				'content' => '<p>' . esc_html__( 'EMS provides 5 frontend shortcodes: [ems-portal], [ems-leader-dashboard], [ems-volunteer-signup], [ems_signup_banner], and [ems_route_card_studio]. View the "Help & Shortcodes" tab for full parameter tables and examples.', 'ems-plugin' ) . '</p>',
+				'content' => '<p>' . esc_html__( 'EMS provides 6 frontend shortcodes: [ems-portal], [ems-offer-confirm], [ems-leader-dashboard], [ems-volunteer-signup], [ems_signup_banner], and [ems_route_card_studio]. View the "Help & Shortcodes" tab for full parameter tables and examples.', 'ems-plugin' ) . '</p>',
 			)
 		);
 	}

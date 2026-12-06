@@ -18,7 +18,9 @@ export interface RouteCardSubmissionDTO {
 
 export type ApprovalStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'changes_requested';
 
-export type NotificationStatus = 'draft' | 'notified' | 'accepted' | 'declined';
+export type NotificationStatus = 'draft' | 'notified' | 're_notify_needed';
+
+export type OfferStatus = 'pending' | 'accepted' | 'queried' | 'declined';
 
 export type MemberResolutionAction = 'assign_pending' | 'split_date' | 'remove_from_cohort';
 
@@ -424,11 +426,11 @@ export interface PublicOfferTokenDTO {
   dofe_level: string;
   transport_mode: string;
   team_code: string;
-  practice_dates: string;
-  qualifier_dates: string;
+  practice_dates: string | null;
+  qualifier_dates: string | null;
   date_conflict_pending: boolean;
-  offer_status: string;
-  actor_role: 'parent' | 'networker' | 'explorer';
+  offer_status: OfferStatus | string;
+  actor_role: 'parent' | 'networker' | 'explorer' | string;
   communicated_deadline: string | null;
   offer_acceptance_declaration: string;
   is_expired: boolean;

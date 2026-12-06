@@ -1,14 +1,5 @@
 parameters:
 	ignoreErrors:
-		-
-			message: "#^Constructor of class EMS\\\\Admin\\\\Menu_Manager has an unused parameter \\$report_page\\.$#"
-			count: 1
-			path: src/Admin/Menu_Manager.php
-
-		-
-			message: "#^Constructor of class EMS\\\\Modules\\\\Expeditions\\\\Rest\\\\TeamController has an unused parameter \\$team_members\\.$#"
-			count: 1
-			path: src/Modules/Expeditions/Rest/TeamController.php
 
 		-
 			message: "#^Constructor of class EMS\\\\Modules\\\\Expeditions\\\\Services\\\\TeamReadinessService has an unused parameter \\$cohorts\\.$#"

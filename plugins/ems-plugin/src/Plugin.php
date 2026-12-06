@@ -4,7 +4,6 @@ namespace EMS;
 use EMS\Admin\Admin_Page;
 use EMS\Admin\Diagnostic_Panel;
 use EMS\Admin\Settings_Page;
-use EMS\Admin\Training_Report_Page;
 use EMS\Core\CPT_Registry;
 use EMS\Core\Table_Installer;
 use EMS\Integrations\Drivers\Live_Driver;
@@ -255,10 +254,12 @@ class Plugin {
 							$all_ids          = array_unique( array_merge( $section_ids, $managed_ids ) );
 							$member_limit     = ( $api_mode === 'live-limited' ) ? max( 1, (int) get_option( 'ems_sync_limit', 5 ) ) : 0;
 							$sync_ids         = ( $api_mode === 'live-limited' ) ? array_slice( $managed_ids ?: $all_ids, 0, 1 ) : ( $managed_ids ?: $all_ids );
+							$encrypted_token = \EMS\Core\Encryption::encrypt( $token );
 							set_transient(
 								'ems_pending_sync_job',
 								array(
-									'token'        => $token,
+									'token'        => $encrypted_token !== false ? $encrypted_token : $token,
+									'token_enc'    => $encrypted_token !== false,
 									'payload'      => $payload,
 									'sync_ids'     => $sync_ids,
 									'api_mode'     => $api_mode,
@@ -369,10 +370,12 @@ class Plugin {
 						? array_slice( $managed_ids ?: $all_ids, 0, 1 )
 						: ( $managed_ids ?: $all_ids );
 
+						$encrypted_token = \EMS\Core\Encryption::encrypt( $token );
 						set_transient(
 							'ems_pending_sync_job',
 							array(
-								'token'        => $token,
+								'token'        => $encrypted_token !== false ? $encrypted_token : $token,
+								'token_enc'    => $encrypted_token !== false,
 								'payload'      => $payload,
 								'sync_ids'     => $sync_ids,
 								'api_mode'     => $api_mode,
@@ -422,7 +425,12 @@ class Plugin {
 				$driver     = new Live_Driver();
 				$logger     = new \EMS\Integrations\OSM_Sync_Logger();
 				$osm_client = new OSM_API_Client( $driver, $parser, new Rate_Limiter( 500, 0.1 ), $logger );
-				$osm_client->set_access_token( $job['token'] );
+				$job_token = (string) ( $job['token'] ?? '' );
+				if ( ! empty( $job['token_enc'] ) && $job_token !== '' ) {
+					$decrypted = \EMS\Core\Encryption::decrypt( $job_token );
+					$job_token = $decrypted !== false ? $decrypted : '';
+				}
+				$osm_client->set_access_token( $job_token );
 
 				\EMS\Core\Audit_Logger::log( 'sync_start' );
 

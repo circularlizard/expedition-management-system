@@ -18,17 +18,35 @@ class Team_Member_Repository {
 		return $this->wpdb;
 	}
 
-	public function assign( int $team_post_id, int $scout_id, int $added_by, int $user_id = 0 ): int {
+	public function assign( int $team_post_id, int $scout_id, int $added_by, int $user_id = 0, int $expedition_signup_id = 0 ): int {
+		if ( $scout_id <= 0 && $expedition_signup_id <= 0 ) {
+			throw new \InvalidArgumentException(
+				'Cannot assign team member without a valid scout_id or expedition_signup_id.'
+			);
+		}
+
 		$wpdb  = $this->get_wpdb();
 		$table = $wpdb->prefix . 'ems_team_members';
 
-		$existing = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT id FROM {$table} WHERE team_post_id = %d AND scout_id = %d",
-				$team_post_id,
-				$scout_id
-			)
-		);
+		if ( $expedition_signup_id > 0 ) {
+			$existing = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$table} WHERE team_post_id = %d AND (expedition_signup_id = %d OR (%d > 0 AND scout_id = %d))",
+					$team_post_id,
+					$expedition_signup_id,
+					$scout_id,
+					$scout_id
+				)
+			);
+		} else {
+			$existing = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$table} WHERE team_post_id = %d AND scout_id = %d",
+					$team_post_id,
+					$scout_id
+				)
+			);
+		}
 
 		if ( $existing ) {
 			throw new \InvalidArgumentException(
@@ -38,16 +56,23 @@ class Team_Member_Repository {
 
 		$added_at = current_time( 'mysql', true );
 
+		$insert_data = array(
+			'team_post_id' => $team_post_id,
+			'scout_id'     => $scout_id,
+			'user_id'      => $user_id,
+			'added_by'     => $added_by,
+			'added_at'     => $added_at,
+		);
+		$formats     = array( '%d', '%d', '%d', '%d', '%s' );
+		if ( $expedition_signup_id > 0 ) {
+			$insert_data['expedition_signup_id'] = $expedition_signup_id;
+			$formats[]                           = '%d';
+		}
+
 		$id = $wpdb->insert(
 			$table,
-			array(
-				'team_post_id' => $team_post_id,
-				'scout_id'     => $scout_id,
-				'user_id'      => $user_id,
-				'added_by'     => $added_by,
-				'added_at'     => $added_at,
-			),
-			array( '%d', '%d', '%d', '%d', '%s' )
+			$insert_data,
+			$formats
 		);
 
 		if ( $id === false ) {
@@ -58,6 +83,9 @@ class Team_Member_Repository {
 	}
 
 	public function remove( int $team_post_id, int $scout_id ): bool {
+		if ( $scout_id <= 0 ) {
+			return false;
+		}
 		$wpdb  = $this->get_wpdb();
 		$table = $wpdb->prefix . 'ems_team_members';
 
@@ -120,6 +148,9 @@ class Team_Member_Repository {
 	}
 
 	public function move( int $scout_id, int $source_team_id, int $target_team_id, int $added_by, int $user_id = 0 ): bool {
+		if ( $scout_id <= 0 ) {
+			throw new \InvalidArgumentException( 'Cannot move team member without a valid scout_id.' );
+		}
 		if ( $source_team_id === $target_team_id ) {
 			return true;
 		}
@@ -149,7 +180,7 @@ class Team_Member_Repository {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, team_post_id, scout_id, user_id, added_by, added_at FROM {$table} WHERE team_post_id = %d ORDER BY id",
+				"SELECT id, team_post_id, scout_id, user_id, expedition_signup_id, cohort_id, notification_status, offer_status, added_by, added_at FROM {$table} WHERE team_post_id = %d ORDER BY id",
 				$team_post_id
 			),
 			ARRAY_A
@@ -180,7 +211,7 @@ class Team_Member_Repository {
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT tm.id, tm.team_post_id, tm.scout_id, tm.user_id, tm.added_by, tm.added_at
+				"SELECT tm.id, tm.team_post_id, tm.scout_id, tm.user_id, tm.expedition_signup_id, tm.cohort_id, tm.notification_status, tm.offer_status, tm.added_by, tm.added_at
              FROM {$table} tm
              WHERE tm.team_post_id IN ({$placeholders})
              ORDER BY tm.team_post_id, tm.id",

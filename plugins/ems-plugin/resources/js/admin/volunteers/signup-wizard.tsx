@@ -1,6 +1,7 @@
 import '../../../css/ems-portal.css';
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ModuleErrorBoundary } from '../../shared/ModuleErrorBoundary';
 
 interface Shift {
     date: string;
@@ -371,6 +372,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const rootEl = document.getElementById('ems-volunteer-signup-root');
     if (rootEl) {
         const root = createRoot(rootEl);
-        root.render(<VolunteerSignupWizard />);
+        root.render(
+            <ModuleErrorBoundary moduleName="Volunteer Signup">
+                <VolunteerSignupWizard />
+            </ModuleErrorBoundary>
+        );
     }
 });

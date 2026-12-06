@@ -240,4 +240,90 @@ class Backup_ManagerTest extends EMSTestCase {
 		$this->assertSame( 'plain_str', $added_meta[1]['key'] );
 		$this->assertSame( 'hello', $added_meta[1]['val'] );
 	}
+
+	public function test_default_tables_include_osm_events_and_attendance(): void {
+		$manager = new Backup_Manager();
+		$tables  = $manager->get_all_tables();
+
+		$this->assertContains( 'ems_osm_events', $tables );
+		$this->assertContains( 'ems_osm_event_attendance', $tables );
+	}
+
+	public function test_import_backup_remaps_cpt_ids_for_team_parent_and_relational_tables(): void {
+		$inserted_posts = array();
+		$next_id        = 900;
+		Functions\when( 'wp_insert_post' )->alias(
+			static function ( array $post_arr ) use ( &$inserted_posts, &$next_id ): int {
+				$new_id           = $next_id++;
+				$inserted_posts[] = array(
+					'new_id'      => $new_id,
+					'post_type'   => $post_arr['post_type'] ?? '',
+					'post_parent' => $post_arr['post_parent'] ?? 0,
+				);
+				return $new_id;
+			}
+		);
+		Functions\when( 'is_serialized' )->justReturn( false );
+		Functions\when( 'add_post_meta' )->justReturn( 1 );
+
+		$inserted_rows = array();
+		global $wpdb;
+		$wpdb = new class( $inserted_rows ) {
+			public string $prefix = 'wp_';
+			/** @var array<int, array<string, mixed>> */
+			private array $rows;
+
+			/** @param array<int, array<string, mixed>> $rows */
+			public function __construct( array &$rows ) {
+				$this->rows = &$rows;
+			}
+
+			public function query( string $sql ): bool {
+				return true;
+			}
+
+			public function insert( string $table, array $row ): int {
+				$this->rows[] = array( 'table' => $table, 'row' => $row );
+				return 1;
+			}
+		};
+
+		$manager = new Backup_Manager();
+		$result  = $manager->import_backup(
+			array(
+				'version' => '1.0.0',
+				'cpts'    => array(
+					'expedition' => array(
+						array(
+							'post' => array( 'ID' => 10, 'post_title' => 'Silver Practice' ),
+							'meta' => array(),
+						),
+					),
+					'team'       => array(
+						array(
+							'post' => array( 'ID' => 20, 'post_parent' => 10, 'post_title' => 'H-SP1-1' ),
+							'meta' => array(),
+						),
+					),
+				),
+				'tables'  => array(
+					'ems_team_members'           => array(
+						array( 'id' => 1, 'team_post_id' => 20, 'scout_id' => 30001 ),
+					),
+					'ems_volunteer_availability' => array(
+						array( 'id' => 2, 'expedition_post_id' => 10, 'volunteer_id' => 5 ),
+					),
+				),
+			)
+		);
+
+		$this->assertTrue( $result );
+		// Expedition 10 -> 900, Team 20 -> 901 with post_parent remapped 10 -> 900.
+		$this->assertSame( 900, $inserted_posts[0]['new_id'] );
+		$this->assertSame( 901, $inserted_posts[1]['new_id'] );
+		$this->assertSame( 900, $inserted_posts[1]['post_parent'] );
+		// Relational table foreign keys remapped to 901 and 900.
+		$this->assertSame( 901, $inserted_rows[0]['row']['team_post_id'] );
+		$this->assertSame( 900, $inserted_rows[1]['row']['expedition_post_id'] );
+	}
 }

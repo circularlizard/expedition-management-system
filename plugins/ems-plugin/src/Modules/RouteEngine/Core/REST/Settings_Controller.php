@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace EMSRoute\Core\REST;
 
+use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -45,7 +46,7 @@ class Settings_Controller {
         return current_user_can( 'manage_options' );
     }
 
-    public function get_settings( WP_REST_Request $request ): WP_REST_Response {
+    public function get_settings( WP_REST_Request $request ): WP_REST_Response|WP_Error {
         $hasConstant = defined( 'EMS_OS_MAPS_API_KEY' );
         $osApiKey    = $hasConstant
             ? constant( 'EMS_OS_MAPS_API_KEY' )
@@ -58,14 +59,14 @@ class Settings_Controller {
         return new WP_REST_Response( [
             'success'  => true,
             'settings' => [
-                'os_maps_api_key'       => (string) $osApiKey,
-                'os_maps_api_secret'    => (string) $osApiSecret,
-                'has_constant_override' => $hasConstant,
+                'os_maps_api_key'        => (string) $osApiKey,
+                'has_os_maps_api_secret' => trim( (string) $osApiSecret ) !== '',
+                'has_constant_override'  => $hasConstant,
             ],
         ], 200 );
     }
 
-    public function save_settings( WP_REST_Request $request ): WP_REST_Response {
+    public function save_settings( WP_REST_Request $request ): WP_REST_Response|WP_Error {
         $apiKey    = $request->get_param( 'os_maps_api_key' );
         $apiSecret = $request->get_param( 'os_maps_api_secret' );
 
@@ -73,11 +74,11 @@ class Settings_Controller {
             update_option( 'ems_os_maps_api_key', sanitize_text_field( (string) $apiKey ) );
         }
 
-        if ( null !== $apiSecret ) {
+        if ( null !== $apiSecret && trim( (string) $apiSecret ) !== '' ) {
             update_option( 'ems_os_maps_api_secret', sanitize_text_field( (string) $apiSecret ) );
         }
 
-        $hasConstant = defined( 'EMS_OS_MAPS_API_KEY' );
+        $hasConstant  = defined( 'EMS_OS_MAPS_API_KEY' );
         $effectiveKey = $hasConstant
             ? constant( 'EMS_OS_MAPS_API_KEY' )
             : get_option( 'ems_os_maps_api_key', '' );
@@ -88,11 +89,11 @@ class Settings_Controller {
 
         return new WP_REST_Response( [
             'success'  => true,
-            'message'  => __( 'API settings saved successfully.', 'ems-route-card-engine' ),
+            'message'  => __( 'API settings saved successfully.', 'ems-plugin' ),
             'settings' => [
-                'os_maps_api_key'       => (string) $effectiveKey,
-                'os_maps_api_secret'    => (string) $effectiveSecret,
-                'has_constant_override' => $hasConstant,
+                'os_maps_api_key'        => (string) $effectiveKey,
+                'has_os_maps_api_secret' => trim( (string) $effectiveSecret ) !== '',
+                'has_constant_override'  => $hasConstant,
             ],
         ], 200 );
     }

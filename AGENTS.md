@@ -31,13 +31,11 @@ All work follows this sequence **without exception**:
 
 ### Monorepo Workspaces
 - **Core Plugin (`plugins/ems-plugin/`)**:
-  - PSR-4 autoload: `EMS\` → `src/`, `EMS\Tests\` → `tests/`
+  - PSR-4 autoload: `EMS\` → `src/`, `EMSRoute\` → `src/Modules/RouteEngine/`, `EMS\Tests\` → `tests/`
   - Class naming: `Snake_Case` (e.g. `OSM_Section_Importer`, `Team_Repository`)
   - Test files mirror `src/` under `tests/Unit/` (e.g. `src/Data/Team_Repository.php` → `tests/Unit/Data/Team_RepositoryTest.php`)
-- **Route Engine (`plugins/ems-route-card-engine/`)**:
-  - PSR-4 autoload: `EMSRoute\` → `src/`, `EMSRoute\Tests\` → `tests/`
 - **Shared Contracts (`packages/contracts/`)**:
-  - Exported TypeScript interfaces and schemas.
+  - Exported TypeScript interfaces and schemas (`@seee/contracts`).
 - **Gherkin feature files**: `tests/features/{stage}-{topic}.feature`
 
 ---
@@ -114,10 +112,15 @@ All created by `Table_Installer` on plugin activation. Tables are created and qu
 | `ems_audit_logs` | `id, user_id, action, target_scout_id, ip_address, user_agent, timestamp` |
 | `ems_osm_events` | `id, event_id, section_id, name, start_date, end_date, location, yes_members, yes_leaders, no, synced_at` |
 | `ems_osm_event_attendance` | `id, event_id, scout_id, status, synced_at` |
-| `ems_units` | `id, unit_id (UNIQUE), district, name, short_code (UNIQUE), leader_email, created_at, updated_at` |
-| `ems_unit_patrols` | `id, unit_id, section_id, patrol_id, name, active, synced_at` |
-| `ems_participant_signups` | `id, scout_id, parent_user_id, unit_id, unit_name, explorer_first_name, explorer_last_name, explorer_email, parent_email, leader_email, dofe_level, dob, dofe_registered, dofe_number, dofe_org, bronze_completion, silver_completion, signup_status, payment_status, processed_by, processed_at, form_submission_id, created_at, updated_at` |
-| `ems_expedition_signups` | `id, scout_id, parent_user_id, unit_id, unit_name, explorer_first_name, explorer_last_name, explorer_email, parent_email, leader_email, dofe_level, expedition_preferences, additional_support_needs, first_aid_status, first_aid_expiry, signup_status, form_submission_id, created_at, updated_at` |
+| `ems_units` | `id, unit_id (UNIQUE), district, name, short_code (UNIQUE), leader_email, secondary_leader_emails, created_at, updated_at` |
+| `ems_participant_signups` | `id, scout_id, parent_user_id, unit_id, unit_name, explorer_first_name, explorer_last_name, explorer_email, parent_email, leader_email, dofe_level, dob, dofe_registered, dofe_number, dofe_org, bronze_completion, silver_completion, signup_status, kanban_stage, processing_notes, payment_status, processed_by, processed_at, form_submission_id, created_at, updated_at` |
+| `ems_expedition_signups` | `id, scout_id, parent_user_id, unit_id, unit_name, explorer_first_name, explorer_last_name, explorer_email, parent_email, leader_email, dofe_level, dob, gender, dofe_registered, dofe_number, expedition_preferences, additional_support_needs, asn_validated, first_aid_status, first_aid_expiry, signup_status, kanban_stage, processing_notes, participant_place_allocated, participant_signup_id, form_submission_id, created_at, updated_at` |
+| `dofe_route_cards` | `id, expedition_id, team_id, day_number, route_title, header_data, route_data, status, approved_by, approved_at, pdf_file_path, created_at, updated_at` |
+| `ems_cohorts` | `id, name, dofe_level, transport_mode, practice_expedition_id, qualifier_expedition_id, practice_team_post_id, qualifier_team_post_id, cohort_status, notes, created_by, created_at, updated_at` |
+| `ems_cohort_members` | `id, cohort_id, expedition_signup_id, scout_id, availability_override, member_status, practice_team_post_id_override, qualifier_team_post_id_override, notes, added_by, created_at, updated_at` |
+| `ems_notification_logs` | `id, template_slug, trigger_type, batch_id, dispatch_mode, recipient_to, recipient_cc, recipient_bcc, recipient_email, cc_emails, subject, target_scout_id, target_signup_id, target_signup_type, target_team_id, target_expedition_id, dedupe_key, status, error_message, metadata, triggered_by, sent_at` |
+| `ems_email_templates` | `id, slug (UNIQUE), label, category, description, subject, reply_to, body, addressing_policy, is_system, created_at, updated_at` |
+| `ems_teammate_preferences` | `id, source_signup_id, target_signup_id, wishlist_hash, raw_token, unit_hint, preference_type, match_status, confidence_score, candidate_ids_json, flag_negation, reviewed_by, reviewed_at, created_at, updated_at` |
 
 ---
 
@@ -184,9 +187,8 @@ Programmatically registered on plugin activation and mapped dynamically on OIDC 
 | `ems_osm_api_base_url` | OSM API origin (e.g. `https://www.onlinescoutmanager.co.uk`) |
 | `ems_osm_scope` | OAuth scope string |
 | `ems_failed_pushback_queue` | Serialized array of failed OSM write jobs |
-| `ems_flexirecord_column_map` | `{ems_field: column_id}` — mapping EMS fields to OSM flexi-record columns |
-| `ems_form_mappings` | `{form_id: {scout_id_field, dofe_level_field, ...}}` — maps Fluent Forms fields to signup fields |
-| `ems_fluent_form_id` | int — The Fluent Forms expedition/level signup form ID |
+| `ems_fluent_participant_form_id` / `ems_fluent_expedition_form_id` | int — Fluent Forms participant (Form 6) & expedition (Form 7) IDs |
+| `ems_participant_form_mappings` / `ems_expedition_form_mappings` | Field mappings from Fluent Forms submissions to EMS signup columns |
 
 ---
 
@@ -217,15 +219,13 @@ npm run test
 # Build all workspace assets
 npm run build
 
-# PHPUnit test suites
-npm run test:php:ems   # composer --working-dir=plugins/ems-plugin exec phpunit
-npm run test:php:rce   # composer --working-dir=plugins/ems-route-card-engine exec phpunit
+# PHPUnit test suite
+npm run test:php       # composer --working-dir=plugins/ems-plugin exec phpunit
 
 # Static Analysis (PHPStan)
-npm run stan:ems       # phpstan for plugins/ems-plugin
-npm run stan:rce       # phpstan for plugins/ems-route-card-engine
+npm run stan           # phpstan for plugins/ems-plugin
 
-# Complete Verification Gate (Runs tests, builds, and PHPStan for both plugins)
+# Complete Verification Gate (Runs tests, builds, PHPUnit, and PHPStan)
 npm run verify:all
 ```
 
@@ -325,8 +325,7 @@ All modifications must adhere to these safety and coding conventions:
 ### PHPStan Analysis
 Before completing any task, run PHPStan to ensure no new errors are introduced:
 ```bash
-npm run stan:ems
-npm run stan:rce
+npm run stan
 ```
 Do not "baseline" new errors. Baselines are reserved strictly for legacy code or WordPress core API typing quirks (like hidden submenu pages).
 
