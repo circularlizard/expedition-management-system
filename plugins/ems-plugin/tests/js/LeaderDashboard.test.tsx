@@ -411,11 +411,17 @@ describe('LeaderDashboard Component', () => {
         let kelsoRow = screen.getByTestId('matrix-row-Kelso ESU');
         const bordersSubtotal = screen.getByTestId('matrix-subtotal-Borders');
         expect(bordersSubtotal.classList.contains('ems-table-group-header')).toBe(true);
-        expect(within(bordersSubtotal).getByText('Borders Subtotal')).toHaveClass('ems-table-group-header__title');
+        expect(within(bordersSubtotal).getByText('Borders')).toHaveClass('ems-table-group-header__title');
         expect(within(bordersSubtotal).getByText('2 units')).toHaveClass('ems-table-group-header__badge');
 
-        // Subtotal row is positioned ABOVE unit rows
+        // Subtotal row is positioned ABOVE unit rows and collapses/expands on click
         expect(bordersSubtotal.compareDocumentPosition(kelsoRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const collapseAllBtn = screen.getByRole('button', { name: /Collapse All/i });
+        fireEvent.click(collapseAllBtn);
+        expect(screen.queryByTestId('matrix-row-Kelso ESU')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Expand All/i }));
+        kelsoRow = screen.getByTestId('matrix-row-Kelso ESU');
+        expect(kelsoRow).toBeInTheDocument();
 
         // 1. Default mode: All Signups
         expect(within(kelsoRow).getByTestId('cell-bronze-participant')).toHaveTextContent('1');
@@ -456,9 +462,10 @@ describe('LeaderDashboard Component', () => {
         // Click count cell for Kelso ESU Bronze Hillwalking
         const kelsoHwCell = within(kelsoRow).getByTestId('cell-bronze-hillwalking');
         const clickTarget = kelsoHwCell.querySelector('button') || kelsoHwCell;
+        expect(clickTarget.getAttribute('title')).toContain('Kelso ESU');
         fireEvent.click(clickTarget);
 
-        // Should switch to Explorer Signups tab with filtered values
+        // Should switch to Explorer Signups tab with filtered values and active drill-down banner
         await waitFor(() => {
             const levelSelect = screen.getByLabelText(/Filter Level:/i) as HTMLSelectElement;
             expect(levelSelect.value).toBe('bronze');
@@ -466,6 +473,9 @@ describe('LeaderDashboard Component', () => {
             expect(expedTypeSelect.value).toBe('hillwalking');
             const unitSelect = screen.getByLabelText(/Unit:/i) as HTMLSelectElement;
             expect(unitSelect.value).toBe('Kelso ESU');
+            const banner = screen.getByTestId('leader-drilldown-banner');
+            expect(banner.textContent).toContain('Kelso ESU');
+            expect(within(banner).getByRole('button', { name: /Back to Unit Summary/i })).toBeInTheDocument();
         });
 
         // Click Clear Filters
@@ -481,6 +491,7 @@ describe('LeaderDashboard Component', () => {
             expect(unitSelect.value).toBe('all');
             const districtSelect = screen.getByLabelText(/Filter District:/i) as HTMLSelectElement;
             expect(districtSelect.value).toBe('all');
+            expect(screen.queryByTestId('leader-drilldown-banner')).toBeNull();
         });
     });
 });

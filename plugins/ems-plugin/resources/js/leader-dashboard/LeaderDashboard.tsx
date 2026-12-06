@@ -1,13 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ModuleErrorBoundary } from '../shared/ModuleErrorBoundary';
 import { LeaderTeamsTab } from './LeaderTeamsTab';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-    faAward,
-    faPersonHiking,
-    faBicycle,
-    faWater,
-} from '@fortawesome/free-solid-svg-icons';
 import {
     groupSignupsByExplorerIdentity,
     computeExpeditionDistrictUnitMatrix,
@@ -69,6 +62,15 @@ export const LeaderDashboard: React.FC = () => {
     const [summaryDistrictFilter, setSummaryDistrictFilter] = useState<string>('all');
     const [summarySearchQuery, setSummarySearchQuery] = useState<string>('');
     const [summaryTypeFilter, setSummaryTypeFilter] = useState<'all' | 'expedition' | 'participant'>('all');
+    const [collapsedDistricts, setCollapsedDistricts] = useState<Set<string>>(() => new Set());
+    const [drilldownBanner, setDrilldownBanner] = useState<{
+        unit?: string;
+        district?: string;
+        level?: string;
+        expedType?: string;
+        formLabel?: string;
+        count?: number;
+    } | null>(null);
 
     const [grouping, setGrouping] = useState<'none' | 'level' | 'expedition' | 'esu'>('esu');
     const [levelFilter, setLevelFilter] = useState<string>('all');
@@ -125,21 +127,28 @@ export const LeaderDashboard: React.FC = () => {
         expedType?: string;
         unit?: string;
         district?: string;
+        formLabel?: string;
+        count?: number;
     }) => {
-        if (options.level !== undefined) {
-            setLevelFilter(options.level);
-        }
-        if (options.expedType !== undefined) {
-            setExpeditionTypeFilter(options.expedType);
-        }
-        if (options.unit !== undefined) {
-            setUnitFilter(options.unit);
-        }
-        if (options.district !== undefined) {
-            setDistrictFilter(options.district);
-        }
+        const nextLevel = options.level !== undefined ? options.level : 'all';
+        const nextExpedType = options.expedType !== undefined ? options.expedType : 'all';
+        const nextUnit = options.unit !== undefined ? options.unit : 'all';
+        const nextDistrict = options.district !== undefined ? options.district : 'all';
+
+        setLevelFilter(nextLevel);
+        setExpeditionTypeFilter(nextExpedType);
+        setUnitFilter(nextUnit);
+        setDistrictFilter(nextDistrict);
         setSearchQuery('');
         setCurrentPage(1);
+        setDrilldownBanner({
+            unit: nextUnit !== 'all' ? nextUnit : undefined,
+            district: nextDistrict !== 'all' ? nextDistrict : undefined,
+            level: nextLevel !== 'all' ? nextLevel : undefined,
+            expedType: nextExpedType !== 'all' ? nextExpedType : undefined,
+            formLabel: options.formLabel,
+            count: options.count,
+        });
         setActiveTab('explorers');
     };
 
@@ -149,7 +158,32 @@ export const LeaderDashboard: React.FC = () => {
         setUnitFilter('all');
         setDistrictFilter('all');
         setSearchQuery('');
+        setDrilldownBanner(null);
         setCurrentPage(1);
+    };
+
+    const toggleDistrictCollapsed = (district: string) => {
+        setCollapsedDistricts((prev) => {
+            const next = new Set(prev);
+            if (next.has(district)) {
+                next.delete(district);
+            } else {
+                next.add(district);
+            }
+            return next;
+        });
+    };
+
+    const allDistrictsCollapsed =
+        filteredMatrixGroups.length > 0 &&
+        filteredMatrixGroups.every((g) => collapsedDistricts.has(g.district));
+
+    const handleToggleAllDistricts = () => {
+        if (allDistrictsCollapsed) {
+            setCollapsedDistricts(new Set());
+        } else {
+            setCollapsedDistricts(new Set(filteredMatrixGroups.map((g) => g.district)));
+        }
     };
 
     useEffect(() => {
@@ -335,22 +369,68 @@ export const LeaderDashboard: React.FC = () => {
 
     const osmIconUrl = `${config.plugin_url || '/wp-content/plugins/ems-plugin/'}assets/images/osm_icon.png`;
 
+    const formatTitleCase = (val?: string): string => {
+        if (!val) return '';
+        return val.charAt(0).toUpperCase() + val.slice(1);
+    };
+
     const renderCountBtn = (
         count: number,
-        drilldown: { level?: string; expedType?: string; district?: string; unit?: string },
+        drilldown: { level?: string; expedType?: string; district?: string; unit?: string; formLabel?: string },
         _testid?: string,
-        isBold = false
+        isBold = false,
+        missingExpedCount = 0
     ) => {
+        const missingNote =
+            missingExpedCount > 0
+                ? ` (${missingExpedCount} missing Exped form)`
+                : '';
+
         if (count <= 0) {
-            return <span className="ems-matrix-muted-zero">0</span>;
+            return (
+                <span
+                    className="ems-matrix-muted-zero"
+                    title={missingExpedCount > 0 ? `${missingExpedCount} missing Exped form` : undefined}
+                >
+                    0
+                    {missingExpedCount > 0 && (
+                        <span
+                            className="ems-matrix-missing-dot"
+                            aria-label={`${missingExpedCount} missing Exped form`}
+                        />
+                    )}
+                </span>
+            );
         }
+
+        const levelPart = drilldown.level && drilldown.level !== 'all' ? `${formatTitleCase(drilldown.level)} ` : '';
+        const modePart = drilldown.expedType && drilldown.expedType !== 'all' ? `${formatTitleCase(drilldown.expedType)} ` : '';
+        const formPart = drilldown.formLabel ? `${drilldown.formLabel} ` : '';
+        const targetPart =
+            drilldown.unit && drilldown.unit !== 'all'
+                ? ` in ${drilldown.unit}`
+                : drilldown.district && drilldown.district !== 'all'
+                ? ` in ${drilldown.district}`
+                : '';
+        const tooltip = `View ${count} ${levelPart}${modePart}${formPart}sign-ups${targetPart}${missingNote}`.replace(/\s+/g, ' ').trim();
+
         return (
             <button
                 type="button"
-                className={`ems-matrix-btn-cell ${isBold ? 'ems-font-bold' : ''}`}
-                onClick={() => handleDrilldown(drilldown)}
+                className={`ems-matrix-btn-cell ${isBold ? 'ems-matrix-btn-cell--total' : ''}`}
+                title={tooltip}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    handleDrilldown({ ...drilldown, count });
+                }}
             >
-                {count}
+                <span className="ems-matrix-btn-cell__num">{count}</span>
+                {missingExpedCount > 0 && (
+                    <span
+                        className="ems-matrix-missing-dot"
+                        aria-label={`${missingExpedCount} missing Exped form`}
+                    />
+                )}
             </button>
         );
     };
@@ -391,8 +471,8 @@ export const LeaderDashboard: React.FC = () => {
                 </ModuleErrorBoundary>
             ) : activeTab === 'summary' ? (
                 <ModuleErrorBoundary moduleName="Leader Dashboard Summary">
-                    <div>
-                    <div className="ems-leader-dashboard__filters ems-mb-20">
+                    <div className="ems-summary-panel">
+                    <div className="ems-leader-dashboard__filters ems-summary-toolbar ems-mb-20">
                         <div className="ems-flex-center ems-gap-8">
                             <span className="ems-toolbar__label">View:</span>
                             <label className={`ems-filter-pill ${summaryTypeFilter === 'all' ? 'ems-filter-pill--active' : ''}`}>
@@ -445,15 +525,38 @@ export const LeaderDashboard: React.FC = () => {
 
                         <div className="ems-flex-center ems-gap-8">
                             <label htmlFor="summary-unit-search">Search Unit:</label>
-                            <input
-                                type="text"
-                                id="summary-unit-search"
-                                value={summarySearchQuery}
-                                onChange={(e) => setSummarySearchQuery(e.target.value)}
-                                placeholder="Search unit..."
-                                className="ems-input"
-                            />
+                            <div className="ems-search-input-wrap">
+                                <input
+                                    type="text"
+                                    id="summary-unit-search"
+                                    value={summarySearchQuery}
+                                    onChange={(e) => setSummarySearchQuery(e.target.value)}
+                                    placeholder="Search unit..."
+                                    className="ems-input"
+                                />
+                                {summarySearchQuery && (
+                                    <button
+                                        type="button"
+                                        className="ems-search-clear-btn"
+                                        aria-label="Clear unit search"
+                                        title="Clear search"
+                                        onClick={() => setSummarySearchQuery('')}
+                                    >
+                                        ×
+                                    </button>
+                                )}
+                            </div>
                         </div>
+
+                        {filteredMatrixGroups.length > 0 && (
+                            <button
+                                type="button"
+                                className="ems-summary-expand-btn"
+                                onClick={handleToggleAllDistricts}
+                            >
+                                {allDistrictsCollapsed ? 'Expand All' : 'Collapse All'}
+                            </button>
+                        )}
                     </div>
 
                     {(summaryTypeFilter === 'expedition'
@@ -475,81 +578,54 @@ export const LeaderDashboard: React.FC = () => {
                                     {summaryTypeFilter === 'expedition' ? (
                                         <>
                                             <tr>
-                                                <th rowSpan={2} scope="col">District</th>
-                                                <th rowSpan={2} scope="col">Unit</th>
+                                                <th rowSpan={2} scope="col" className="ems-matrix-th-unit">District / Unit</th>
                                                 <th colSpan={3} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-bronze">
-                                                    <FontAwesomeIcon icon={faAward} /> Bronze
+                                                    Bronze
                                                 </th>
                                                 <th colSpan={3} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-silver">
-                                                    <FontAwesomeIcon icon={faAward} /> Silver
+                                                    Silver
                                                 </th>
                                                 <th colSpan={3} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-gold">
-                                                    <FontAwesomeIcon icon={faAward} /> Gold
+                                                    Gold
                                                 </th>
-                                                <th rowSpan={2} scope="col" className="ems-matrix-th-level">Total</th>
+                                                <th rowSpan={2} scope="col" className="ems-matrix-th-level ems-matrix-th-total">Total</th>
                                             </tr>
                                             <tr>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faPersonHiking} /> HW
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faBicycle} /> Bike
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faWater} /> Paddle
-                                                </th>
+                                                <th scope="col" className="ems-matrix-th-sub">HW</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Bike</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Paddle</th>
 
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faPersonHiking} /> HW
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faBicycle} /> Bike
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faWater} /> Paddle
-                                                </th>
+                                                <th scope="col" className="ems-matrix-th-sub">HW</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Bike</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Paddle</th>
 
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faPersonHiking} /> HW
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faBicycle} /> Bike
-                                                </th>
-                                                <th scope="col" className="ems-matrix-th-sub">
-                                                    <FontAwesomeIcon icon={faWater} /> Paddle
-                                                </th>
+                                                <th scope="col" className="ems-matrix-th-sub">HW</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Bike</th>
+                                                <th scope="col" className="ems-matrix-th-sub">Paddle</th>
                                             </tr>
                                         </>
                                     ) : summaryTypeFilter === 'participant' ? (
                                         <tr>
-                                            <th scope="col">District</th>
-                                            <th scope="col">Unit</th>
-                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-bronze">
-                                                <FontAwesomeIcon icon={faAward} /> Bronze
-                                            </th>
-                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-silver">
-                                                <FontAwesomeIcon icon={faAward} /> Silver
-                                            </th>
-                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-gold">
-                                                <FontAwesomeIcon icon={faAward} /> Gold
-                                            </th>
-                                            <th scope="col" className="ems-matrix-th-level">Total</th>
+                                            <th scope="col" className="ems-matrix-th-unit">District / Unit</th>
+                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-bronze">Bronze</th>
+                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-silver">Silver</th>
+                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-gold">Gold</th>
+                                            <th scope="col" className="ems-matrix-th-level ems-matrix-th-total">Total</th>
                                         </tr>
                                     ) : (
                                         <>
                                             <tr>
-                                                <th rowSpan={2} scope="col">District</th>
-                                                <th rowSpan={2} scope="col">Unit</th>
+                                                <th rowSpan={2} scope="col" className="ems-matrix-th-unit">District / Unit</th>
                                                 <th colSpan={2} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-bronze">
-                                                    <FontAwesomeIcon icon={faAward} /> Bronze
+                                                    Bronze
                                                 </th>
                                                 <th colSpan={2} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-silver">
-                                                    <FontAwesomeIcon icon={faAward} /> Silver
+                                                    Silver
                                                 </th>
                                                 <th colSpan={2} scope="colgroup" className="ems-matrix-th-level ems-matrix-th-gold">
-                                                    <FontAwesomeIcon icon={faAward} /> Gold
+                                                    Gold
                                                 </th>
-                                                <th rowSpan={2} scope="col" className="ems-matrix-th-level">Total</th>
+                                                <th rowSpan={2} scope="col" className="ems-matrix-th-level ems-matrix-th-total">Total</th>
                                             </tr>
                                             <tr>
                                                 <th scope="col" className="ems-matrix-th-sub">Places</th>
@@ -563,92 +639,125 @@ export const LeaderDashboard: React.FC = () => {
                                     )}
                                 </thead>
                                 <tbody>
-                                    {filteredMatrixGroups.map((group) => (
+                                    {filteredMatrixGroups.map((group) => {
+                                        const isCollapsed = collapsedDistricts.has(group.district);
+                                        return (
                                         <React.Fragment key={group.district}>
-                                            {/* District Subtotal (Positioned ABOVE the unit rows) */}
+                                            {/* Collapsible District Group Header & Subtotal */}
                                             <tr
                                                 key={`subtotal_${group.district}`}
-                                                className="ems-matrix-row-subtotal ems-table-group-header"
+                                                className={`ems-matrix-row-subtotal ems-table-group-header ${isCollapsed ? 'ems-matrix-row-subtotal--collapsed' : ''}`}
                                                 data-testid={`matrix-subtotal-${group.district}`}
+                                                onClick={() => toggleDistrictCollapsed(group.district)}
                                             >
-                                                <td colSpan={2} className="ems-matrix-col-subtotal-label">
-                                                    <div className="ems-table-group-header__content">
-                                                        <span className="ems-table-group-header__title">{group.district} Subtotal</span>
+                                                <td className="ems-matrix-col-subtotal-label">
+                                                    <button
+                                                        type="button"
+                                                        className="ems-matrix-district-toggle"
+                                                        aria-expanded={!isCollapsed}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            toggleDistrictCollapsed(group.district);
+                                                        }}
+                                                    >
+                                                        <span className="ems-matrix-district-chevron" aria-hidden="true">
+                                                            {isCollapsed ? '▸' : '▾'}
+                                                        </span>
+                                                        <span className="ems-table-group-header__title">{group.district}</span>
+                                                        <span className="ems-table-group-header__sep" aria-hidden="true">·</span>
                                                         <span className="ems-table-group-header__badge">
                                                             {group.units.length} {group.units.length === 1 ? 'unit' : 'units'}
                                                         </span>
-                                                    </div>
+                                                    </button>
                                                 </td>
                                                 {summaryTypeFilter === 'expedition' ? (
                                                     <>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze-hillwalking">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze-biking">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.biking, { level: 'bronze', expedType: 'biking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.bronze.biking, { level: 'bronze', expedType: 'biking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze-paddling">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
 
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver-hillwalking">
-                                                            {renderCountBtn(group.subtotal.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver-biking">
-                                                            {renderCountBtn(group.subtotal.counts.silver.biking, { level: 'silver', expedType: 'biking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.silver.biking, { level: 'silver', expedType: 'biking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver-paddling">
-                                                            {renderCountBtn(group.subtotal.counts.silver.paddling, { level: 'silver', expedType: 'paddling', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.silver.paddling, { level: 'silver', expedType: 'paddling', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
 
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold-hillwalking">
-                                                            {renderCountBtn(group.subtotal.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold-biking">
-                                                            {renderCountBtn(group.subtotal.counts.gold.biking, { level: 'gold', expedType: 'biking', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.gold.biking, { level: 'gold', expedType: 'biking', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold-paddling">
-                                                            {renderCountBtn(group.subtotal.counts.gold.paddling, { level: 'gold', expedType: 'paddling', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.gold.paddling, { level: 'gold', expedType: 'paddling', district: group.district, unit: 'all', formLabel: 'Expedition' })}
                                                         </td>
 
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-total">
-                                                            {renderCountBtn(group.subtotal.expeditionTotal, { district: group.district, unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
+                                                            {renderCountBtn(group.subtotal.expeditionTotal, { district: group.district, unit: 'all', level: 'all', expedType: 'all', formLabel: 'Expedition' }, undefined, true)}
                                                         </td>
                                                     </>
                                                 ) : summaryTypeFilter === 'participant' ? (
                                                     <>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.participant, { level: 'bronze', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.bronze.participant, { level: 'bronze', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver">
-                                                            {renderCountBtn(group.subtotal.counts.silver.participant, { level: 'silver', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.silver.participant, { level: 'silver', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold">
-                                                            {renderCountBtn(group.subtotal.counts.gold.participant, { level: 'gold', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.gold.participant, { level: 'gold', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-total">
-                                                            {renderCountBtn(group.subtotal.participantTotal, { district: group.district, unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
+                                                            {renderCountBtn(group.subtotal.participantTotal, { district: group.district, unit: 'all', level: 'all', expedType: 'all', formLabel: 'Participant Places' }, undefined, true)}
                                                         </td>
                                                     </>
                                                 ) : (
                                                     <>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze-participant">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.participant, { level: 'bronze', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.bronze.participant, { level: 'bronze', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-bronze-expedition">
-                                                            {renderCountBtn(group.subtotal.counts.bronze.expedition, { level: 'bronze', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(
+                                                                group.subtotal.counts.bronze.expedition,
+                                                                { level: 'bronze', district: group.district, unit: 'all', formLabel: 'Expedition' },
+                                                                undefined,
+                                                                false,
+                                                                Math.max(0, group.subtotal.counts.bronze.participant - group.subtotal.counts.bronze.expedition)
+                                                            )}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver-participant">
-                                                            {renderCountBtn(group.subtotal.counts.silver.participant, { level: 'silver', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.silver.participant, { level: 'silver', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-silver-expedition">
-                                                            {renderCountBtn(group.subtotal.counts.silver.expedition, { level: 'silver', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(
+                                                                group.subtotal.counts.silver.expedition,
+                                                                { level: 'silver', district: group.district, unit: 'all', formLabel: 'Expedition' },
+                                                                undefined,
+                                                                false,
+                                                                Math.max(0, group.subtotal.counts.silver.participant - group.subtotal.counts.silver.expedition)
+                                                            )}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold-participant">
-                                                            {renderCountBtn(group.subtotal.counts.gold.participant, { level: 'gold', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(group.subtotal.counts.gold.participant, { level: 'gold', district: group.district, unit: 'all', formLabel: 'Participant Places' })}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-gold-expedition">
-                                                            {renderCountBtn(group.subtotal.counts.gold.expedition, { level: 'gold', district: group.district, unit: 'all' })}
+                                                            {renderCountBtn(
+                                                                group.subtotal.counts.gold.expedition,
+                                                                { level: 'gold', district: group.district, unit: 'all', formLabel: 'Expedition' },
+                                                                undefined,
+                                                                false,
+                                                                Math.max(0, group.subtotal.counts.gold.participant - group.subtotal.counts.gold.expedition)
+                                                            )}
                                                         </td>
                                                         <td className="ems-matrix-cell-number" data-testid="subtotal-total">
                                                             {renderCountBtn(group.subtotal.total, { district: group.district, unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
@@ -657,82 +766,99 @@ export const LeaderDashboard: React.FC = () => {
                                                 )}
                                             </tr>
 
-                                            {/* Unit Rows */}
-                                            {group.units.map((row) => (
+                                            {/* Indented Unit Rows */}
+                                            {!isCollapsed && group.units.map((row) => (
                                                 <tr key={`${group.district}_${row.unit}`} data-testid={`matrix-row-${row.unit}`}>
-                                                    <th scope="row" className="ems-matrix-col-district">{group.district}</th>
-                                                    <td className="ems-matrix-col-unit">{row.unit}</td>
+                                                    <th scope="row" className="ems-matrix-col-unit ems-matrix-col-unit--indented">{row.unit}</th>
 
                                                     {summaryTypeFilter === 'expedition' ? (
                                                         <>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze-hillwalking">
-                                                                {renderCountBtn(row.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze-biking">
-                                                                {renderCountBtn(row.counts.bronze.biking, { level: 'bronze', expedType: 'biking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.bronze.biking, { level: 'bronze', expedType: 'biking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze-paddling">
-                                                                {renderCountBtn(row.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
 
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver-hillwalking">
-                                                                {renderCountBtn(row.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver-biking">
-                                                                {renderCountBtn(row.counts.silver.biking, { level: 'silver', expedType: 'biking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.silver.biking, { level: 'silver', expedType: 'biking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver-paddling">
-                                                                {renderCountBtn(row.counts.silver.paddling, { level: 'silver', expedType: 'paddling', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.silver.paddling, { level: 'silver', expedType: 'paddling', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
 
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold-hillwalking">
-                                                                {renderCountBtn(row.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold-biking">
-                                                                {renderCountBtn(row.counts.gold.biking, { level: 'gold', expedType: 'biking', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.gold.biking, { level: 'gold', expedType: 'biking', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold-paddling">
-                                                                {renderCountBtn(row.counts.gold.paddling, { level: 'gold', expedType: 'paddling', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.gold.paddling, { level: 'gold', expedType: 'paddling', unit: row.unit, district: group.district, formLabel: 'Expedition' })}
                                                             </td>
 
                                                             <td className="ems-matrix-cell-number" data-testid="cell-total">
-                                                                {renderCountBtn(row.expeditionTotal, { unit: row.unit, district: group.district, level: 'all', expedType: 'all' }, undefined, true)}
+                                                                {renderCountBtn(row.expeditionTotal, { unit: row.unit, district: group.district, level: 'all', expedType: 'all', formLabel: 'Expedition' }, undefined, true)}
                                                             </td>
                                                         </>
                                                     ) : summaryTypeFilter === 'participant' ? (
                                                         <>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze">
-                                                                {renderCountBtn(row.counts.bronze.participant, { level: 'bronze', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.bronze.participant, { level: 'bronze', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver">
-                                                                {renderCountBtn(row.counts.silver.participant, { level: 'silver', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.silver.participant, { level: 'silver', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold">
-                                                                {renderCountBtn(row.counts.gold.participant, { level: 'gold', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.gold.participant, { level: 'gold', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-total">
-                                                                {renderCountBtn(row.participantTotal, { unit: row.unit, district: group.district, level: 'all', expedType: 'all' }, undefined, true)}
+                                                                {renderCountBtn(row.participantTotal, { unit: row.unit, district: group.district, level: 'all', expedType: 'all', formLabel: 'Participant Places' }, undefined, true)}
                                                             </td>
                                                         </>
                                                     ) : (
                                                         <>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze-participant">
-                                                                {renderCountBtn(row.counts.bronze.participant, { level: 'bronze', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.bronze.participant, { level: 'bronze', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-bronze-expedition">
-                                                                {renderCountBtn(row.counts.bronze.expedition, { level: 'bronze', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(
+                                                                    row.counts.bronze.expedition,
+                                                                    { level: 'bronze', unit: row.unit, district: group.district, formLabel: 'Expedition' },
+                                                                    undefined,
+                                                                    false,
+                                                                    Math.max(0, row.counts.bronze.participant - row.counts.bronze.expedition)
+                                                                )}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver-participant">
-                                                                {renderCountBtn(row.counts.silver.participant, { level: 'silver', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.silver.participant, { level: 'silver', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-silver-expedition">
-                                                                {renderCountBtn(row.counts.silver.expedition, { level: 'silver', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(
+                                                                    row.counts.silver.expedition,
+                                                                    { level: 'silver', unit: row.unit, district: group.district, formLabel: 'Expedition' },
+                                                                    undefined,
+                                                                    false,
+                                                                    Math.max(0, row.counts.silver.participant - row.counts.silver.expedition)
+                                                                )}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold-participant">
-                                                                {renderCountBtn(row.counts.gold.participant, { level: 'gold', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(row.counts.gold.participant, { level: 'gold', unit: row.unit, district: group.district, formLabel: 'Participant Places' })}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-gold-expedition">
-                                                                {renderCountBtn(row.counts.gold.expedition, { level: 'gold', unit: row.unit, district: group.district })}
+                                                                {renderCountBtn(
+                                                                    row.counts.gold.expedition,
+                                                                    { level: 'gold', unit: row.unit, district: group.district, formLabel: 'Expedition' },
+                                                                    undefined,
+                                                                    false,
+                                                                    Math.max(0, row.counts.gold.participant - row.counts.gold.expedition)
+                                                                )}
                                                             </td>
                                                             <td className="ems-matrix-cell-number" data-testid="cell-total">
                                                                 {renderCountBtn(row.total, { unit: row.unit, district: group.district, level: 'all', expedType: 'all' }, undefined, true)}
@@ -742,83 +868,84 @@ export const LeaderDashboard: React.FC = () => {
                                                 </tr>
                                             ))}
                                         </React.Fragment>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                                 <tfoot>
                                     <tr className="ems-matrix-row-grand-total" data-testid="matrix-grand-total">
-                                        <td colSpan={2} className="ems-matrix-col-subtotal-label">
+                                        <td className="ems-matrix-col-subtotal-label">
                                             <strong>Total</strong>
                                         </td>
                                         {summaryTypeFilter === 'expedition' ? (
                                             <>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze-hillwalking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.hillwalking, { level: 'bronze', expedType: 'hillwalking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze-biking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.biking, { level: 'bronze', expedType: 'biking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.biking, { level: 'bronze', expedType: 'biking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze-paddling">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.paddling, { level: 'bronze', expedType: 'paddling', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
 
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver-hillwalking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.hillwalking, { level: 'silver', expedType: 'hillwalking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver-biking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.biking, { level: 'silver', expedType: 'biking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.biking, { level: 'silver', expedType: 'biking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver-paddling">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.paddling, { level: 'silver', expedType: 'paddling', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.paddling, { level: 'silver', expedType: 'paddling', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
 
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold-hillwalking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.hillwalking, { level: 'gold', expedType: 'hillwalking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold-biking">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.biking, { level: 'gold', expedType: 'biking', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.biking, { level: 'gold', expedType: 'biking', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold-paddling">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.paddling, { level: 'gold', expedType: 'paddling', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.paddling, { level: 'gold', expedType: 'paddling', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
 
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-total">
-                                                    {renderCountBtn(matrixData.grandTotal.expeditionTotal, { district: 'all', unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
+                                                    {renderCountBtn(matrixData.grandTotal.expeditionTotal, { district: 'all', unit: 'all', level: 'all', expedType: 'all', formLabel: 'Expedition' }, undefined, true)}
                                                 </td>
                                             </>
                                         ) : summaryTypeFilter === 'participant' ? (
                                             <>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.participant, { level: 'bronze', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.participant, { level: 'bronze', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.participant, { level: 'silver', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.participant, { level: 'silver', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.participant, { level: 'gold', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.participant, { level: 'gold', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-total">
-                                                    {renderCountBtn(matrixData.grandTotal.participantTotal, { district: 'all', unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
+                                                    {renderCountBtn(matrixData.grandTotal.participantTotal, { district: 'all', unit: 'all', level: 'all', expedType: 'all', formLabel: 'Participant Places' }, undefined, true)}
                                                 </td>
                                             </>
                                         ) : (
                                             <>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze-participant">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.participant, { level: 'bronze', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.participant, { level: 'bronze', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-bronze-expedition">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.expedition, { level: 'bronze', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.bronze.expedition, { level: 'bronze', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver-participant">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.participant, { level: 'silver', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.participant, { level: 'silver', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-silver-expedition">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.expedition, { level: 'silver', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.silver.expedition, { level: 'silver', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold-participant">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.participant, { level: 'gold', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.participant, { level: 'gold', district: 'all', unit: 'all', formLabel: 'Participant Places' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-gold-expedition">
-                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.expedition, { level: 'gold', district: 'all', unit: 'all' })}
+                                                    {renderCountBtn(matrixData.grandTotal.counts.gold.expedition, { level: 'gold', district: 'all', unit: 'all', formLabel: 'Expedition' })}
                                                 </td>
                                                 <td className="ems-matrix-cell-number" data-testid="grand-total-total">
                                                     {renderCountBtn(matrixData.grandTotal.total, { district: 'all', unit: 'all', level: 'all', expedType: 'all' }, undefined, true)}
@@ -830,11 +957,63 @@ export const LeaderDashboard: React.FC = () => {
                             </table>
                         </div>
                     )}
+
+                    <div className="ems-summary-note-card" role="note" aria-label="Unit summary notes">
+                        <div className="ems-summary-note-card__col">
+                            <h4>How numbers are counted</h4>
+                            <ul>
+                                <li><strong>Places</strong> counts Participant Place sign-ups; <strong>Exped</strong> counts Expedition Preference forms.</li>
+                                <li>An amber dot <span className="ems-matrix-missing-dot ems-matrix-missing-dot--inline" aria-hidden="true" /> on an <strong>Exped</strong> count marks units where <em>Places &gt; Exped</em> (explorers missing their expedition form).</li>
+                                <li>Click any blue number to jump straight to the matching explorers in <strong>Explorer Signups</strong>.</li>
+                            </ul>
+                        </div>
+                        <div className="ems-summary-note-card__col">
+                            <h4>Unassigned / No-Unit codes</h4>
+                            <ul>
+                                <li>Codes ending in <strong>-NL</strong> (e.g. <code>BO-NL</code>, <code>PE-NL</code>, <code>BR-NL</code>) or <strong>-YL</strong> indicate district-registered explorers or Young Leaders not linked to a specific ESU.</li>
+                                <li><strong>Unassigned</strong> lists sign-ups awaiting unit matching by the expedition coordinator.</li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
                 </ModuleErrorBoundary>
             ) : (
                 <ModuleErrorBoundary moduleName="Leader Dashboard Explorer Signups">
                     <>
+                    {drilldownBanner && (
+                        <div className="ems-drilldown-banner" role="status" data-testid="leader-drilldown-banner">
+                            <div className="ems-drilldown-banner__info">
+                                <span className="ems-drilldown-banner__label">Filtered by:</span>
+                                <span className="ems-drilldown-banner__chip">
+                                    {[
+                                        drilldownBanner.unit || drilldownBanner.district || 'All Units',
+                                        drilldownBanner.level ? formatTitleCase(drilldownBanner.level) : null,
+                                        drilldownBanner.expedType ? formatTitleCase(drilldownBanner.expedType) : null,
+                                        drilldownBanner.formLabel || null,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    {typeof drilldownBanner.count === 'number' ? ` (${drilldownBanner.count})` : ''}
+                                </span>
+                            </div>
+                            <div className="ems-drilldown-banner__actions">
+                                <button
+                                    type="button"
+                                    className="ems-drilldown-banner__clear"
+                                    onClick={handleClearFilters}
+                                >
+                                    Clear filter ×
+                                </button>
+                                <button
+                                    type="button"
+                                    className="ems-drilldown-banner__back"
+                                    onClick={() => setActiveTab('summary')}
+                                >
+                                    ← Back to Unit Summary
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     <div className="ems-leader-dashboard__filters ems-mb-20">
                 <div className="ems-flex-center ems-gap-8">
                     <label htmlFor="leader-grouping-select">Group By:</label>

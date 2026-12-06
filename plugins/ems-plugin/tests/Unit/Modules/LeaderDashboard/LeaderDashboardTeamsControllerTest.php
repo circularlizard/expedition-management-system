@@ -11,6 +11,11 @@ use EMS\Tests\EMSTestCase;
 
 class LeaderDashboardTeamsControllerTest extends EMSTestCase {
 
+	protected function setUp(): void {
+		parent::setUp();
+		Functions\when( 'get_posts' )->justReturn( array() );
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */

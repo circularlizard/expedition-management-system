@@ -1793,3 +1793,415 @@
 }
 
 
+
+/* ==========================================================================
+   Leader Dashboard — Unit Summary Matrix, Elementor Overrides & Drill-Down
+   ========================================================================== */
+
+.ems-leader-dashboard-root .ems-summary-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.ems-leader-dashboard-root .ems-search-input-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.ems-leader-dashboard-root .ems-search-input-wrap .ems-input {
+    padding-right: 26px;
+}
+
+.ems-leader-dashboard-root button.ems-search-clear-btn {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #64748b !important;
+    font-size: 16px;
+    line-height: 1;
+    padding: 2px 5px !important;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.ems-leader-dashboard-root button.ems-search-clear-btn:hover {
+    color: #0f172a !important;
+    background: #e2e8f0 !important;
+}
+
+.ems-leader-dashboard-root button.ems-summary-expand-btn {
+    margin-left: auto;
+    background: #ffffff !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    border-radius: 6px;
+    padding: 5px 12px !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ems-leader-dashboard-root button.ems-summary-expand-btn:hover {
+    background: #eff6ff !important;
+    border-color: #006ddf !important;
+    color: #006ddf !important;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table-wrap {
+    max-height: 70vh;
+    overflow: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    margin: 0;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th {
+    background: #f8fafc;
+    color: #334155;
+    font-weight: 700;
+    padding: 8px 10px;
+    border-bottom: 1px solid #cbd5e1;
+    border-right: 1px solid #e2e8f0;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-unit {
+    text-align: left;
+    min-width: 210px;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-bronze {
+    border-top: 3px solid #b45309;
+    color: #92400e;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-silver {
+    border-top: 3px solid #64748b;
+    color: #334155;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-gold {
+    border-top: 3px solid #ca8a04;
+    color: #854d0e;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-total {
+    border-top: 3px solid #003982;
+    color: #003982;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table thead th.ems-matrix-th-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #64748b;
+    background: #f1f5f9;
+    padding: 5px 10px;
+    text-align: right;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table tbody td,
+.ems-leader-dashboard-root .ems-matrix-table tbody th,
+.ems-leader-dashboard-root .ems-matrix-table tfoot td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #e2e8f0;
+    border-right: 1px solid #f1f5f9;
+    vertical-align: middle;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table .ems-matrix-cell-number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table tr.ems-matrix-row-subtotal,
+.ems-leader-dashboard-root .ems-matrix-table tr.ems-matrix-row-subtotal td {
+    background-color: #e8f1fb !important;
+    color: #0f172a !important;
+    font-weight: 700;
+    border-top: 1px solid #bfdbfe;
+    border-bottom: 1px solid #bfdbfe;
+    cursor: pointer;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table tr.ems-matrix-row-subtotal:hover,
+.ems-leader-dashboard-root .ems-matrix-table tr.ems-matrix-row-subtotal:hover td {
+    background-color: #dbeafe !important;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-district-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0;
+    cursor: pointer;
+    color: #0f172a !important;
+    font: inherit;
+    text-align: left;
+    width: 100%;
+}
+
+.ems-leader-dashboard-root .ems-matrix-district-chevron {
+    display: inline-block;
+    width: 14px;
+    font-size: 12px;
+    color: #003982;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.ems-leader-dashboard-root .ems-table-group-header__sep {
+    color: #64748b;
+    font-weight: 400;
+}
+
+.ems-leader-dashboard-root .ems-table-group-header__badge {
+    font-size: 12px;
+    font-weight: 500;
+    color: #475569;
+    background: transparent;
+    padding: 0;
+}
+
+.ems-leader-dashboard-root .ems-matrix-col-unit {
+    text-align: left;
+    font-weight: 500;
+    color: #1e293b;
+    background: #ffffff;
+}
+
+.ems-leader-dashboard-root .ems-matrix-col-unit--indented {
+    padding-left: 30px !important;
+}
+
+/* Override Elementor global pink borders/outlines (#ff285b) on clickable count pills */
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell,
+.ems-leader-dashboard-root .ems-matrix-table a.ems-matrix-btn-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    min-width: 30px;
+    padding: 2px 8px !important;
+    border-radius: 999px !important;
+    border: 1px solid transparent !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background-color: #eff6ff !important;
+    color: #006ddf !important;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell--total {
+    font-weight: 700;
+    background-color: #dbeafe !important;
+    color: #003982 !important;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell:hover,
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell:focus-visible,
+.ems-leader-dashboard-root .ems-matrix-table a.ems-matrix-btn-cell:hover {
+    background-color: #006ddf !important;
+    color: #ffffff !important;
+    border-color: #006ddf !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell:active {
+    background-color: #003982 !important;
+    color: #ffffff !important;
+    border-color: #003982 !important;
+    box-shadow: none !important;
+}
+
+.ems-leader-dashboard-root .ems-matrix-muted-zero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    min-width: 30px;
+    padding: 2px 8px;
+    color: #94a3b8;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+
+.ems-leader-dashboard-root .ems-matrix-missing-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: #d97706;
+    flex-shrink: 0;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table button.ems-matrix-btn-cell:hover .ems-matrix-missing-dot {
+    background-color: #fde68a;
+}
+
+.ems-leader-dashboard-root .ems-matrix-missing-dot--inline {
+    vertical-align: middle;
+    margin: 0 2px;
+}
+
+.ems-leader-dashboard-root .ems-matrix-table tr.ems-matrix-row-grand-total td {
+    background: #f1f5f9 !important;
+    border-top: 2px solid #94a3b8;
+    border-bottom: none;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* Two-column Note callout card */
+.ems-leader-dashboard-root .ems-summary-note-card {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 18px;
+    margin-top: 16px;
+    padding: 14px 18px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #006ddf;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: #334155;
+    line-height: 1.5;
+}
+
+.ems-leader-dashboard-root .ems-summary-note-card h4 {
+    margin: 0 0 6px 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #003982;
+}
+
+.ems-leader-dashboard-root .ems-summary-note-card ul {
+    margin: 0;
+    padding-left: 18px;
+}
+
+.ems-leader-dashboard-root .ems-summary-note-card li {
+    margin-bottom: 4px;
+}
+
+/* Active drill-down banner on Explorer Signups tab */
+.ems-leader-dashboard-root .ems-drilldown-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-left: 4px solid #006ddf;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #1e293b;
+}
+
+.ems-leader-dashboard-root .ems-drilldown-banner__info {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ems-leader-dashboard-root .ems-drilldown-banner__label {
+    font-weight: 600;
+    color: #475569;
+}
+
+.ems-leader-dashboard-root .ems-drilldown-banner__chip {
+    display: inline-block;
+    padding: 2px 10px;
+    background: #ffffff;
+    border: 1px solid #93c5fd;
+    border-radius: 999px;
+    font-weight: 700;
+    color: #003982;
+}
+
+.ems-leader-dashboard-root .ems-drilldown-banner__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ems-leader-dashboard-root button.ems-drilldown-banner__clear {
+    background: #ffffff !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    border-radius: 6px;
+    padding: 4px 10px !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ems-leader-dashboard-root button.ems-drilldown-banner__clear:hover {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+
+.ems-leader-dashboard-root button.ems-drilldown-banner__back {
+    background: #006ddf !important;
+    color: #ffffff !important;
+    border: 1px solid #006ddf !important;
+    box-shadow: none !important;
+    border-radius: 6px;
+    padding: 4px 12px !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ems-leader-dashboard-root button.ems-drilldown-banner__back:hover {
+    background: #003982 !important;
+    border-color: #003982 !important;
+}

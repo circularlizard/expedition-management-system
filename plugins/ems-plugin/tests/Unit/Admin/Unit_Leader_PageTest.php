@@ -85,7 +85,8 @@ class Unit_Leader_PageTest extends EMSTestCase {
 
 		$this->assertStringContainsString( 'nav-tab nav-tab-active', (string) $output );
 		$this->assertStringContainsString( 'Units & Districts', (string) $output );
-		$this->assertStringContainsString( 'Create New District', (string) $output );
+		$this->assertStringContainsString( '+ New District', (string) $output );
+		$this->assertStringNotContainsString( 'Create New District', (string) $output );
 	}
 
 	// -------------------------------------------------------------
@@ -139,7 +140,15 @@ class Unit_Leader_PageTest extends EMSTestCase {
 		$this->assertStringContainsString( 'Braids ESU', (string) $output );
 		$this->assertStringContainsString( 'BRAIDS', (string) $output );
 		$this->assertStringContainsString( 'braid@example.com', (string) $output );
-		$this->assertStringContainsString( 'District:', (string) $output );
+		$this->assertStringContainsString( 'class="ems-district-title">Braid<', (string) $output );
+		$this->assertStringContainsString( '1 unit', (string) $output );
+		$this->assertStringContainsString( 'Rename District', (string) $output );
+		$this->assertStringContainsString( 'Edit Unit Details', (string) $output );
+		$this->assertStringContainsString( 'Move to District…', (string) $output );
+		$this->assertStringContainsString( 'Delete Unit', (string) $output );
+		$this->assertStringContainsString( 'ems-unit-name-text', (string) $output );
+		$this->assertStringNotContainsString( 'District:', (string) $output );
+		$this->assertStringNotContainsString( '>Move District<', (string) $output );
 		$this->assertStringNotContainsString( 'Falcons', (string) $output );
 	}
 
