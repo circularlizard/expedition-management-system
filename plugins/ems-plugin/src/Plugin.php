@@ -775,6 +775,18 @@ class Plugin {
 				}
 			}
 
+			$manifest_path = plugin_dir_path( EMS_PLUGIN_FILE ) . 'assets/build-manifest.json';
+			$server_build  = '';
+			if ( file_exists( $manifest_path ) ) {
+				$manifest_raw = file_get_contents( $manifest_path );
+				if ( is_string( $manifest_raw ) ) {
+					$manifest_data = json_decode( $manifest_raw, true );
+					if ( is_array( $manifest_data ) && ! empty( $manifest_data['built_at'] ) && is_string( $manifest_data['built_at'] ) ) {
+						$server_build = $manifest_data['built_at'];
+					}
+				}
+			}
+
 			wp_localize_script(
 				'ems-leader-dashboard',
 				'emsLeaderDashboard',
@@ -786,6 +798,11 @@ class Plugin {
 					'logout_url' => wp_logout_url( $current_url ),
 					'user_data'  => $user_data,
 					'units'      => $units,
+					'build_info' => array(
+						'plugin_version' => defined( 'EMS_VERSION' ) ? EMS_VERSION : '',
+						'server_build'   => $server_build,
+						'manifest_url'   => plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/build-manifest.json',
+					),
 				)
 			);
 

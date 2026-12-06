@@ -1,4 +1,4 @@
-import { isSignupSyncedWithOsm } from './dashboardMetrics';
+import { isSignupSyncedWithOsm, normalizeExpeditionType } from './dashboardMetrics';
 
 export const normalize = (str: string | null | undefined): string => {
     return (str || '').trim().toLowerCase();
@@ -123,15 +123,19 @@ export const partitionGroupedRows = <T extends Record<string, any>>(
 
     if (grouping === 'expedition') {
         const types = ['Hillwalking', 'Biking', 'Paddling'];
+        const matchesType = (raw: string | null | undefined, target: string): boolean => {
+            const normTarget = normalize(target);
+            return normalizeExpeditionType(raw) === normTarget || normalize(raw) === normTarget;
+        };
         const groups: GroupedRowBucket<T>[] = types
             .map((t) => ({
                 title: t,
-                items: sortedRows.filter((s) => normalize(s.expedition_preferences?.exped_type) === normalize(t)),
+                items: sortedRows.filter((s) => matchesType(s.expedition_preferences?.exped_type, t)),
             }))
             .filter((g) => g.items.length > 0);
 
         const unassigned = sortedRows.filter(
-            (s) => !types.some((t) => normalize(s.expedition_preferences?.exped_type) === normalize(t))
+            (s) => !types.some((t) => matchesType(s.expedition_preferences?.exped_type, t))
         );
         if (unassigned.length > 0) {
             groups.push({ title: 'No Preference / Participant Place', items: unassigned });

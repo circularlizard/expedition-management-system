@@ -2173,3 +2173,327 @@
     background: #003982 !important;
     border-color: #003982 !important;
 }
+
+/* ==========================================================================
+   Leader Dashboard — Explorer Signups Toolbar, Table, Badges & Elementor Isolation
+   ========================================================================== */
+
+.ems-leader-dashboard-root .ems-explorers-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.ems-leader-dashboard-root .ems-toolbar-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.ems-leader-dashboard-root .ems-toolbar-control label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.ems-leader-dashboard-root .ems-toolbar-control select,
+.ems-leader-dashboard-root .ems-toolbar-control .ems-input,
+.ems-leader-dashboard-root .ems-leader-dashboard__pagination select {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    color: #0f172a;
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 5px 10px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ems-leader-dashboard-root .ems-toolbar-control select,
+.ems-leader-dashboard-root .ems-leader-dashboard__pagination select {
+    padding-right: 28px;
+}
+
+.ems-leader-dashboard-root .ems-toolbar-control select:focus,
+.ems-leader-dashboard-root .ems-toolbar-control .ems-input:focus,
+.ems-leader-dashboard-root .ems-leader-dashboard__pagination select:focus {
+    outline: none;
+    border-color: #006ddf;
+    box-shadow: 0 0 0 2px rgba(0, 109, 223, 0.15);
+}
+
+/* Isolate Clear Filters & pagination buttons from Elementor global pink outlines */
+.ems-leader-dashboard-root button.ems-btn-neutral,
+.ems-leader-dashboard-root button.ems-clear-filters-btn,
+.ems-leader-dashboard-root button.ems-pagination-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    padding: 5px 12px !important;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ems-leader-dashboard-root button.ems-clear-filters-btn {
+    margin-left: auto;
+}
+
+.ems-leader-dashboard-root button.ems-btn-neutral:hover:not(:disabled),
+.ems-leader-dashboard-root button.ems-btn-neutral:focus-visible:not(:disabled),
+.ems-leader-dashboard-root button.ems-clear-filters-btn:hover:not(:disabled),
+.ems-leader-dashboard-root button.ems-pagination-btn:hover:not(:disabled) {
+    background: #eff6ff !important;
+    background-color: #eff6ff !important;
+    border-color: #006ddf !important;
+    color: #006ddf !important;
+    box-shadow: none !important;
+}
+
+.ems-leader-dashboard-root button.ems-btn-neutral:active:not(:disabled),
+.ems-leader-dashboard-root button.ems-clear-filters-btn:active:not(:disabled),
+.ems-leader-dashboard-root button.ems-pagination-btn:active:not(:disabled) {
+    background: #006ddf !important;
+    background-color: #006ddf !important;
+    border-color: #006ddf !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+}
+
+.ems-leader-dashboard-root button.ems-btn-neutral:disabled,
+.ems-leader-dashboard-root button.ems-pagination-btn:disabled {
+    background: #f8fafc !important;
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+    color: #94a3b8 !important;
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+/* Explorer Signups Table */
+.ems-leader-dashboard-root .ems-explorers-table-wrap {
+    overflow-x: auto;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13.5px;
+    margin: 0;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table thead th {
+    background: #f8fafc;
+    color: #334155;
+    font-weight: 700;
+    font-size: 12.5px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #cbd5e1;
+    text-align: left;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table thead th:hover {
+    background: #f1f5f9;
+    color: #003982;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: middle;
+    color: #1e293b;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table tbody tr:not(.ems-table-group-header):hover td {
+    background-color: #f8fafc;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table tr.ems-table-group-header,
+.ems-leader-dashboard-root .ems-explorers-table tr.ems-table-group-header td {
+    background-color: #e8f1fb !important;
+    border-top: 1px solid #bfdbfe !important;
+    border-bottom: 1px solid #bfdbfe !important;
+    padding: 8px 12px !important;
+    color: #0f172a !important;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table .ems-table-group-header__content {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ems-leader-dashboard-root .ems-explorers-table .ems-table-group-header__title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* Semantic status pills & checks */
+.ems-leader-dashboard-root .ems-status-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #166534;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.ems-leader-dashboard-root .ems-muted-dash {
+    color: #94a3b8;
+    font-weight: 400;
+}
+
+.ems-leader-dashboard-root .ems-status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.ems-leader-dashboard-root .ems-status-pill--synced {
+    background-color: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+.ems-leader-dashboard-root .ems-status-pill--pending {
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.ems-leader-dashboard-root .ems-status-pill--unmatched {
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.ems-leader-dashboard-root .ems-status-pill--warning {
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.ems-leader-dashboard-root .ems-leader-dashboard__pagination {
+    font-size: 13px;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+
+.ems-leader-dashboard-root .ems-pagination-summary,
+.ems-leader-dashboard-root .ems-pagination-page {
+    font-size: 13px;
+    color: #475569;
+}
+
+/* Discreet build & cache diagnostic footer */
+.ems-leader-dashboard-root .ems-dashboard-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 20px;
+    padding-top: 10px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 11.5px;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__meta {
+    color: #64748b;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__cache {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__badge--latest {
+    color: #64748b;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: #16a34a;
+    flex-shrink: 0;
+}
+
+.ems-leader-dashboard-root .ems-dashboard-footer__badge--stale {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    font-weight: 600;
+}
+
+.ems-leader-dashboard-root button.ems-dashboard-footer__reload {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #006ddf !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+    outline: none !important;
+    padding: 1px 8px !important;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.ems-leader-dashboard-root button.ems-dashboard-footer__reload:hover {
+    background: #eff6ff !important;
+    background-color: #eff6ff !important;
+    border-color: #006ddf !important;
+    color: #003982 !important;
+}

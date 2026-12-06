@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 import { writeFileSync } from 'fs';
 
+const buildTimestamp = new Date().toISOString();
+
 function buildManifestPlugin() {
     return {
         name: 'ems-build-manifest',
         closeBundle() {
-            const manifest = { built_at: new Date().toISOString() };
+            const manifest = { built_at: buildTimestamp };
             writeFileSync(
                 resolve( __dirname, 'assets/build-manifest.json' ),
                 JSON.stringify( manifest, null, 2 )
@@ -18,6 +20,9 @@ function buildManifestPlugin() {
 
 export default defineConfig({
     plugins: [react(), buildManifestPlugin()],
+    define: {
+        __EMS_BUILD_ID__: JSON.stringify(buildTimestamp),
+    },
     build: {
         outDir: resolve( __dirname, 'assets/js' ),
         emptyOutDir: true,

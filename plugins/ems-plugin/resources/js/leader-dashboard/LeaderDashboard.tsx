@@ -4,6 +4,7 @@ import { LeaderTeamsTab } from './LeaderTeamsTab';
 import {
     groupSignupsByExplorerIdentity,
     computeExpeditionDistrictUnitMatrix,
+    normalizeExpeditionType,
 } from '../admin/signups-board/dashboardMetrics';
 import {
     normalize,
@@ -14,6 +15,8 @@ import {
     partitionGroupedRows,
     paginateGroupedRows
 } from '../admin/signups-board/tableUtils';
+
+declare const __EMS_BUILD_ID__: string | undefined;
 
 declare global {
     interface Window {
@@ -33,9 +36,28 @@ declare global {
                 teams_visibility?: 'hidden' | 'review' | 'confirmed' | string;
             };
             units?: any[];
+            build_info?: {
+                plugin_version?: string;
+                server_build?: string;
+                manifest_url?: string;
+                bundle_build?: string;
+            };
         };
     }
 }
+
+const formatBuildTimestamp = (iso?: string): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const day = d.getUTCDate();
+    const month = months[d.getUTCMonth()];
+    const year = d.getUTCFullYear();
+    const hh = String(d.getUTCHours()).padStart(2, '0');
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
+    return `${day} ${month} ${year} ${hh}:${mm} UTC`;
+};
 
 export const LeaderDashboard: React.FC = () => {
     const config = window.emsLeaderDashboard || {
@@ -54,6 +76,42 @@ export const LeaderDashboard: React.FC = () => {
     const [signups, setSignups] = useState<any[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string>('');
+    const [liveBuildId, setLiveBuildId] = useState<string | null>(null);
+
+    const buildInfo = config.build_info;
+    const bundleBuildId =
+        buildInfo?.bundle_build !== undefined
+            ? buildInfo.bundle_build
+            : typeof __EMS_BUILD_ID__ !== 'undefined'
+            ? __EMS_BUILD_ID__
+            : '';
+
+    useEffect(() => {
+        const manifestUrl = buildInfo?.manifest_url;
+        if (!manifestUrl) return;
+
+        let cancelled = false;
+        const checkLatestBuild = async () => {
+            try {
+                const separator = manifestUrl.includes('?') ? '&' : '?';
+                const res = await fetch(`${manifestUrl}${separator}_=${Date.now()}`, {
+                    cache: 'no-store',
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!cancelled && data && typeof data.built_at === 'string' && data.built_at) {
+                    setLiveBuildId(data.built_at);
+                }
+            } catch {
+                // Non-critical diagnostic check; ignore network errors
+            }
+        };
+
+        checkLatestBuild();
+        return () => {
+            cancelled = true;
+        };
+    }, [buildInfo?.manifest_url]);
 
     const [activeTab, setActiveTab] = useState<'explorers' | 'summary' | 'teams'>('explorers');
     const showTeamsTab =
@@ -218,12 +276,6 @@ export const LeaderDashboard: React.FC = () => {
             if (levelFilter !== 'all' && normalize(s.dofe_level) !== normalize(levelFilter)) {
                 return false;
             }
-            if (expeditionTypeFilter !== 'all') {
-                const expedType = normalize(s.expedition_preferences?.exped_type || '');
-                if (expedType !== normalize(expeditionTypeFilter)) {
-                    return false;
-                }
-            }
             if (unitFilter !== 'all' && (s.unit_name || 'Unassigned') !== unitFilter) {
                 return false;
             }
@@ -245,7 +297,7 @@ export const LeaderDashboard: React.FC = () => {
             }
             return true;
         });
-    }, [signups, levelFilter, expeditionTypeFilter, unitFilter, districtFilter, searchQuery, unitDistrictMap]);
+    }, [signups, levelFilter, unitFilter, districtFilter, searchQuery, unitDistrictMap]);
 
     const explorerRows = useMemo(() => {
         const buckets = groupSignupsByExplorerIdentity(filteredSignups);
@@ -269,11 +321,13 @@ export const LeaderDashboard: React.FC = () => {
 
                 const primary = entries[0] || bucket.items[0];
                 const expedWithPrefs = expeditionEntries.find((e: any) => e.expedition_preferences?.exped_type);
+                const isSyncedOsm = !entries.some((e: any) => e.is_synced_osm === false || e.is_synced_osm === 0);
 
                 const baseKey = bucket.scoutId !== 0 ? `scout_${bucket.scoutId}` : `explorer_${primary.type}_${primary.id}_${idx}`;
                 rows.push({
                     rowKey: `${baseKey}_lvl_${lvl || 'none'}_p${participantEntries.length}_e${expeditionEntries.length}`,
                     scout_id: bucket.scoutId,
+                    is_synced_osm: isSyncedOsm,
                     explorer_first_name: primary.explorer_first_name || '',
                     explorer_last_name: primary.explorer_last_name || '',
                     unit_name: entries.find((e: any) => e.unit_name && e.unit_name !== 'Unassigned')?.unit_name || primary.unit_name || 'Unassigned',
@@ -285,8 +339,19 @@ export const LeaderDashboard: React.FC = () => {
             });
         });
 
+        if (expeditionTypeFilter !== 'all') {
+            const targetFilter = normalize(expeditionTypeFilter);
+            return rows.filter((row) =>
+                row.expeditionEntries.some((entry: any) => {
+                    const rawExpedType = normalize(entry.expedition_preferences?.exped_type || '');
+                    const canonicalExpedType = normalizeExpeditionType(entry.expedition_preferences?.exped_type);
+                    return canonicalExpedType === targetFilter || rawExpedType === targetFilter;
+                })
+            );
+        }
+
         return rows;
-    }, [filteredSignups]);
+    }, [filteredSignups, expeditionTypeFilter]);
 
     const uniqueUnits = useMemo(() => getUniqueUnits(signups), [signups]);
 
@@ -367,11 +432,64 @@ export const LeaderDashboard: React.FC = () => {
         );
     }
 
-    const osmIconUrl = `${config.plugin_url || '/wp-content/plugins/ems-plugin/'}assets/images/osm_icon.png`;
+    const showUnitColumn = grouping !== 'esu';
+    const visibleColumnCount = showUnitColumn ? 7 : 6;
+
+    const hasActiveFilters =
+        levelFilter !== 'all' ||
+        expeditionTypeFilter !== 'all' ||
+        unitFilter !== 'all' ||
+        districtFilter !== 'all' ||
+        searchQuery.trim() !== '';
 
     const formatTitleCase = (val?: string): string => {
         if (!val) return '';
         return val.charAt(0).toUpperCase() + val.slice(1);
+    };
+
+    const renderSubmissionStatus = (count: number, label: string) => {
+        if (count > 1) {
+            return (
+                <span
+                    className="ems-status-pill ems-status-pill--warning"
+                    title={`Multiple ${label} submissions (${count})`}
+                >
+                    Duplicate ({count})
+                </span>
+            );
+        }
+        if (count === 1) {
+            return (
+                <span title={`${label} submitted`} className="ems-status-check">
+                    ✓
+                </span>
+            );
+        }
+        return null;
+    };
+
+    const renderOsmSyncStatus = (row: any) => {
+        if (row.scout_id !== 0) {
+            if (row.is_synced_osm === false || row.is_synced_osm === 0) {
+                return (
+                    <span
+                        className="ems-status-pill ems-status-pill--pending"
+                        title="Linked to OSM, sync pending"
+                    >
+                        Pending
+                    </span>
+                );
+            }
+            return (
+                <span
+                    className="ems-status-pill ems-status-pill--synced"
+                    title="Synced with OSM"
+                >
+                    Synced
+                </span>
+            );
+        }
+        return null;
     };
 
     const renderCountBtn = (
@@ -1007,256 +1125,339 @@ export const LeaderDashboard: React.FC = () => {
                             </div>
                         </div>
                     )}
-                    <div className="ems-leader-dashboard__filters ems-mb-20">
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-grouping-select">Group By:</label>
-                    <select
-                        id="leader-grouping-select"
-                        value={grouping}
-                        onChange={(e) => setGrouping(e.target.value as any)}
-                    >
-                        <option value="none">None (Flat List)</option>
-                        <option value="level">DofE Level</option>
-                        <option value="expedition">Expedition Type</option>
-                        <option value="esu">Unit (ESU)</option>
-                    </select>
-                </div>
-
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-level-filter">Filter Level:</label>
-                    <select
-                        id="leader-level-filter"
-                        value={levelFilter}
-                        onChange={(e) => setLevelFilter(e.target.value)}
-                    >
-                        <option value="all">All Levels</option>
-                        <option value="bronze">Bronze</option>
-                        <option value="silver">Silver</option>
-                        <option value="gold">Gold</option>
-                    </select>
-                </div>
-
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-expedition-type-filter">Expedition Type:</label>
-                    <select
-                        id="leader-expedition-type-filter"
-                        value={expeditionTypeFilter}
-                        onChange={(e) => setExpeditionTypeFilter(e.target.value)}
-                    >
-                        <option value="all">All Expeditions</option>
-                        <option value="hillwalking">Hillwalking</option>
-                        <option value="biking">Biking</option>
-                        <option value="paddling">Paddling</option>
-                    </select>
-                </div>
-
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-unit-filter">Unit:</label>
-                    <select
-                        id="leader-unit-filter"
-                        value={unitFilter}
-                        onChange={(e) => setUnitFilter(e.target.value)}
-                    >
-                        <option value="all">All Units</option>
-                        {uniqueUnits.map((u) => (
-                            <option key={u} value={u}>{u}</option>
-                        ))}
-                    </select>
-                </div>
-
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-district-filter">Filter District:</label>
-                    <select
-                        id="leader-district-filter"
-                        value={districtFilter}
-                        onChange={(e) => setDistrictFilter(e.target.value)}
-                    >
-                        <option value="all">All Districts</option>
-                        {uniqueDistricts.map((d) => (
-                            <option key={d} value={d}>{d}</option>
-                        ))}
-                        <option value="unassigned">Unassigned</option>
-                    </select>
-                </div>
-
-                <div className="ems-flex-center ems-gap-8">
-                    <label htmlFor="leader-explorer-search">Search Explorer:</label>
-                    <input
-                        type="text"
-                        id="leader-explorer-search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search by name..."
-                        className="ems-input"
-                    />
-                </div>
-
-                <button
-                    type="button"
-                    className="button button-secondary"
-                    onClick={handleClearFilters}
-                    data-testid="clear-filters-btn"
-                >
-                    Clear Filters
-                </button>
-            </div>
-
-            <table>
-                <thead>
-                    <tr>
-                        {renderHeader('Explorer Name', 'explorer_first_name')}
-                        {renderHeader('Level', 'dofe_level')}
-                        {renderHeader('Participant Place', 'participant')}
-                        {renderHeader('Expedition Signup', 'expedition_signup')}
-                        {renderHeader('Expedition Type', 'expedition')}
-                        {renderHeader('Unit', 'unit_name')}
-                        {renderHeader('OSM Sync', 'osm_sync')}
-                    </tr>
-                </thead>
-                <tbody>
-                    {paginatedGroupedRows.length === 0 || (paginatedGroupedRows.length === 1 && paginatedGroupedRows[0].items.length === 0) ? (
-                        <tr>
-                            <td colSpan={7} className="ems-table-cell--center ems-italic">
-                                No signup records found for this filter state.
-                            </td>
-                        </tr>
-                    ) : (
-                        paginatedGroupedRows.map((g) => (
-                            <React.Fragment key={g.title || 'flat'}>
-                                {g.title && (
-                                    <tr className="ems-table-group-header">
-                                        <td colSpan={7}>
-                                            <div className="ems-table-group-header__content">
-                                                <span className="ems-table-group-header__title">{g.title}</span>
-                                                <span className="ems-table-group-header__badge">
-                                                    {(() => {
-                                                        const uniqueCount = new Set(
-                                                            g.items.map((s: any) => s.scout_id !== 0 ? `scout_${s.scout_id}` : `guest_${s.explorer_first_name}_${s.explorer_last_name}`)
-                                                        ).size;
-                                                        return `${uniqueCount} ${uniqueCount === 1 ? 'explorer' : 'explorers'}`;
-                                                    })()}
-                                                </span>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                )}
-                                {g.items.map((row: any) => (
-                                    <tr key={row.rowKey}>
-                                        <td>
-                                            <strong>{row.explorer_first_name} {row.explorer_last_name}</strong>
-                                        </td>
-                                        <td>
-                                            <span className={`ems-pill ems-pill--${row.dofe_level}`}>
-                                                {row.dofe_level}
-                                            </span>
-                                        </td>
-                                        <td className="ems-table-cell--center">
-                                            {row.participantEntries.length > 0 ? (
-                                                <span title="Participant Place submitted" className="ems-fa-full">
-                                                    ✓{row.participantEntries.length > 1 ? ` (${row.participantEntries.length})` : ''}
-                                                </span>
-                                            ) : (
-                                                <span>—</span>
-                                            )}
-                                        </td>
-                                        <td className="ems-table-cell--center">
-                                            {row.expeditionEntries.length > 0 ? (
-                                                <span title="Expedition Signup submitted" className="ems-fa-full">
-                                                    ✓{row.expeditionEntries.length > 1 ? ` (${row.expeditionEntries.length})` : ''}
-                                                </span>
-                                            ) : (
-                                                <span>—</span>
-                                            )}
-                                        </td>
-                                        <td>
-                                            {row.expedition_preferences?.exped_type ? (
-                                                <span>{row.expedition_preferences.exped_type}</span>
-                                            ) : (
-                                                <span>—</span>
-                                            )}
-                                        </td>
-                                        <td>{row.unit_name || 'Unassigned'}</td>
-                                        <td className="ems-table-cell--center">
-                                            {row.scout_id !== 0 ? (
-                                                <img
-                                                    src={osmIconUrl}
-                                                    alt="Synced with OSM"
-                                                    title="Synced with OSM"
-                                                    className="ems-osm-sync-icon"
-                                                />
-                                            ) : null}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </React.Fragment>
-                        ))
-                    )}
-                </tbody>
-            </table>
-
-            {totalItems > 0 && (
-                <div className="ems-flex-between ems-wrap ems-gap-12 ems-mt-16">
-                    <div className="ems-leader-dashboard__nowrap">
-                        Showing {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems} explorers
-                    </div>
-                    <div className="ems-flex-center ems-gap-12 ems-wrap">
-                        <div className="ems-flex-center ems-gap-8">
-                            <label htmlFor="leader-items-per-page">Items per page:</label>
+                    <div className="ems-leader-dashboard__filters ems-explorers-toolbar ems-mb-20">
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-grouping-select">Group By:</label>
                             <select
-                                id="leader-items-per-page"
-                                value={itemsPerPage}
-                                onChange={(e) => {
-                                    setItemsPerPage(parseInt(e.target.value, 10));
-                                    setCurrentPage(1);
-                                }}
+                                id="leader-grouping-select"
+                                value={grouping}
+                                onChange={(e) => setGrouping(e.target.value as any)}
                             >
-                                <option value={5}>5</option>
-                                <option value={10}>10</option>
-                                <option value={25}>25</option>
-                                <option value={50}>50</option>
-                                <option value={100}>100</option>
+                                <option value="none">None (Flat List)</option>
+                                <option value="level">DofE Level</option>
+                                <option value="expedition">Expedition Type</option>
+                                <option value="esu">Unit (ESU)</option>
                             </select>
                         </div>
 
-                        <div className="ems-flex-center ems-gap-8">
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-level-filter">Level:</label>
+                            <select
+                                id="leader-level-filter"
+                                value={levelFilter}
+                                onChange={(e) => setLevelFilter(e.target.value)}
+                            >
+                                <option value="all">All Levels</option>
+                                <option value="bronze">Bronze</option>
+                                <option value="silver">Silver</option>
+                                <option value="gold">Gold</option>
+                            </select>
+                        </div>
+
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-expedition-type-filter">Expedition Type:</label>
+                            <select
+                                id="leader-expedition-type-filter"
+                                value={expeditionTypeFilter}
+                                onChange={(e) => setExpeditionTypeFilter(e.target.value)}
+                            >
+                                <option value="all">All Expeditions</option>
+                                <option value="hillwalking">Hillwalking</option>
+                                <option value="biking">Biking</option>
+                                <option value="paddling">Paddling</option>
+                            </select>
+                        </div>
+
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-district-filter">District:</label>
+                            <select
+                                id="leader-district-filter"
+                                value={districtFilter}
+                                onChange={(e) => setDistrictFilter(e.target.value)}
+                            >
+                                <option value="all">All Districts</option>
+                                {uniqueDistricts.map((d) => (
+                                    <option key={d} value={d}>{d}</option>
+                                ))}
+                                <option value="unassigned">Unassigned</option>
+                            </select>
+                        </div>
+
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-unit-filter">Unit:</label>
+                            <select
+                                id="leader-unit-filter"
+                                value={unitFilter}
+                                onChange={(e) => setUnitFilter(e.target.value)}
+                            >
+                                <option value="all">All Units</option>
+                                {uniqueUnits.map((u) => (
+                                    <option key={u} value={u}>{u}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="ems-toolbar-control">
+                            <label htmlFor="leader-explorer-search">Search:</label>
+                            <div className="ems-search-input-wrap">
+                                <input
+                                    type="text"
+                                    id="leader-explorer-search"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search by name..."
+                                    className="ems-input"
+                                />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        className="ems-search-clear-btn"
+                                        aria-label="Clear explorer search"
+                                        title="Clear search"
+                                        onClick={() => setSearchQuery('')}
+                                    >
+                                        ×
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {hasActiveFilters && (
                             <button
                                 type="button"
-                                onClick={() => setCurrentPage(1)}
-                                disabled={currentPage === 1}
+                                className="ems-btn-neutral ems-clear-filters-btn"
+                                onClick={handleClearFilters}
+                                data-testid="clear-filters-btn"
                             >
-                                «
+                                Clear Filters
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-                                disabled={currentPage === 1}
-                            >
-                                ‹ Prev
-                            </button>
-                            <span className="ems-leader-dashboard__nowrap">
-                                Page {currentPage} of {totalPages}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-                                disabled={currentPage === totalPages}
-                            >
-                                Next ›
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setCurrentPage(totalPages)}
-                                disabled={currentPage === totalPages}
-                            >
-                                »
-                            </button>
+                        )}
+                    </div>
+
+                    <div className="ems-explorers-table-wrap">
+                        <table className="ems-explorers-table">
+                            <thead>
+                                <tr>
+                                    {renderHeader('Explorer Name', 'explorer_first_name')}
+                                    {renderHeader('Level', 'dofe_level')}
+                                    {renderHeader('Participant Place', 'participant')}
+                                    {renderHeader('Expedition Signup', 'expedition_signup')}
+                                    {renderHeader('Expedition Type', 'expedition')}
+                                    {showUnitColumn && renderHeader('Unit', 'unit_name')}
+                                    {renderHeader('OSM Sync', 'osm_sync')}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {paginatedGroupedRows.length === 0 || (paginatedGroupedRows.length === 1 && paginatedGroupedRows[0].items.length === 0) ? (
+                                    <tr>
+                                        <td colSpan={visibleColumnCount} className="ems-table-cell--center ems-italic">
+                                            No signup records found for this filter state.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    paginatedGroupedRows.map((g) => (
+                                        <React.Fragment key={g.title || 'flat'}>
+                                            {g.title && (
+                                                <tr className="ems-table-group-header">
+                                                    <td colSpan={visibleColumnCount}>
+                                                        <div className="ems-table-group-header__content">
+                                                            <span className="ems-table-group-header__title">{g.title}</span>
+                                                            {' '}
+                                                            <span className="ems-table-group-header__sep" aria-hidden="true">·</span>
+                                                            {' '}
+                                                            <span className="ems-table-group-header__badge">
+                                                                {(() => {
+                                                                    const uniqueCount = new Set(
+                                                                        g.items.map((s: any) => s.scout_id !== 0 ? `scout_${s.scout_id}` : `guest_${s.explorer_first_name}_${s.explorer_last_name}`)
+                                                                    ).size;
+                                                                    return `${uniqueCount} ${uniqueCount === 1 ? 'explorer' : 'explorers'}`;
+                                                                })()}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            {g.items.map((row: any) => (
+                                                <tr key={row.rowKey}>
+                                                    <td>
+                                                        <strong>{row.explorer_first_name} {row.explorer_last_name}</strong>
+                                                    </td>
+                                                    <td>
+                                                        <span className={`ems-pill ems-pill--${row.dofe_level}`}>
+                                                            {row.dofe_level}
+                                                        </span>
+                                                    </td>
+                                                    <td className="ems-table-cell--center">
+                                                        {renderSubmissionStatus(
+                                                            row.participantEntries.length,
+                                                            'Participant Place'
+                                                        )}
+                                                    </td>
+                                                    <td className="ems-table-cell--center">
+                                                        {renderSubmissionStatus(
+                                                            row.expeditionEntries.length,
+                                                            'Expedition Signup'
+                                                        )}
+                                                    </td>
+                                                    <td>
+                                                        {row.expedition_preferences?.exped_type ? (
+                                                            <span>{row.expedition_preferences.exped_type}</span>
+                                                        ) : (
+                                                            <span className="ems-muted-dash">—</span>
+                                                        )}
+                                                    </td>
+                                                    {showUnitColumn && (
+                                                        <td>{row.unit_name || 'Unassigned'}</td>
+                                                    )}
+                                                    <td className="ems-table-cell--center">
+                                                        {renderOsmSyncStatus(row)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </React.Fragment>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {totalItems > 0 && (
+                        <div className="ems-leader-dashboard__pagination ems-flex-between ems-wrap ems-gap-12 ems-mt-16">
+                            <div className="ems-leader-dashboard__nowrap ems-pagination-summary">
+                                Showing {(currentPage - 1) * itemsPerPage + 1}–{Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems} explorers
+                            </div>
+                            <div className="ems-flex-center ems-gap-12 ems-wrap">
+                                <div className="ems-flex-center ems-gap-8">
+                                    <label htmlFor="leader-items-per-page">Items per page:</label>
+                                    <select
+                                        id="leader-items-per-page"
+                                        value={itemsPerPage}
+                                        onChange={(e) => {
+                                            setItemsPerPage(parseInt(e.target.value, 10));
+                                            setCurrentPage(1);
+                                        }}
+                                    >
+                                        <option value={5}>5</option>
+                                        <option value={10}>10</option>
+                                        <option value={25}>25</option>
+                                        <option value={50}>50</option>
+                                        <option value={100}>100</option>
+                                    </select>
+                                </div>
+
+                                <div className="ems-flex-center ems-gap-8">
+                                    <button
+                                        type="button"
+                                        className="ems-btn-neutral ems-pagination-btn"
+                                        onClick={() => setCurrentPage(1)}
+                                        disabled={currentPage === 1}
+                                        aria-label="First page"
+                                    >
+                                        «
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="ems-btn-neutral ems-pagination-btn"
+                                        onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                                        disabled={currentPage === 1}
+                                    >
+                                        ‹ Prev
+                                    </button>
+                                    <span className="ems-leader-dashboard__nowrap ems-pagination-page">
+                                        Page {currentPage} of {totalPages}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="ems-btn-neutral ems-pagination-btn"
+                                        onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                                        disabled={currentPage === totalPages}
+                                    >
+                                        Next ›
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="ems-btn-neutral ems-pagination-btn"
+                                        onClick={() => setCurrentPage(totalPages)}
+                                        disabled={currentPage === totalPages}
+                                        aria-label="Last page"
+                                    >
+                                        »
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="ems-summary-note-card ems-explorers-help-card" role="note" aria-label="Explorer signups help">
+                        <div className="ems-summary-note-card__col">
+                            <h4>Understanding statuses</h4>
+                            <ul>
+                                <li><strong>✓</strong> confirms a form has been submitted; a blank cell means that form has not yet been submitted.</li>
+                                <li><strong>Duplicate (N)</strong> flags multiple submissions for the same award level so leaders can follow up.</li>
+                                <li><strong>OSM Sync</strong> shows <strong>Synced</strong> when matched to an OSM member record, <strong>Pending</strong> when awaiting sync, or blank if not yet linked.</li>
+                            </ul>
+                        </div>
+                        <div className="ems-summary-note-card__col">
+                            <h4>Filtering &amp; grouping</h4>
+                            <ul>
+                                <li>Selecting <strong>Paddling</strong> in <strong>Expedition Type</strong> includes both standard <em>Paddling</em> and <em>Paddling (register interest)</em> sign-ups.</li>
+                                <li>Use <strong>Group By</strong> to organise rows by <strong>Unit (ESU)</strong>, <strong>DofE Level</strong>, <strong>Expedition Type</strong>, or a flat list.</li>
+                                <li>Click any column heading to sort; use <strong>Clear Filters</strong> whenever filters are active to reset the view.</li>
+                            </ul>
                         </div>
                     </div>
-                </div>
-            )}
                 </>
                 </ModuleErrorBoundary>
             )}
+
+            {(buildInfo?.plugin_version || buildInfo?.server_build || bundleBuildId) && (() => {
+                const serverBuildId = buildInfo?.server_build || '';
+                const latestBuildId = liveBuildId || serverBuildId;
+                const hasMismatch =
+                    Boolean(bundleBuildId) &&
+                    ((Boolean(serverBuildId) && bundleBuildId !== serverBuildId) ||
+                        (Boolean(liveBuildId) && bundleBuildId !== liveBuildId));
+                const isUpToDate =
+                    !hasMismatch && Boolean(bundleBuildId) && Boolean(latestBuildId);
+                const displayedBuild = formatBuildTimestamp(bundleBuildId || latestBuildId);
+                const latestFormatted = formatBuildTimestamp(latestBuildId);
+
+                return (
+                    <footer className="ems-dashboard-footer" data-testid="leader-dashboard-footer">
+                        <span className="ems-dashboard-footer__meta">
+                            {buildInfo?.plugin_version ? `EMS v${buildInfo.plugin_version}` : 'EMS'}
+                            {displayedBuild ? ` · Build ${displayedBuild}` : ''}
+                        </span>
+                        <span className="ems-dashboard-footer__cache">
+                            {hasMismatch ? (
+                                <>
+                                    <span
+                                        className="ems-dashboard-footer__badge ems-dashboard-footer__badge--stale"
+                                        title={`Loaded bundle (${displayedBuild}) differs from latest server build (${latestFormatted}).`}
+                                    >
+                                        Stale cache{latestFormatted ? ` (latest: ${latestFormatted})` : ''}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        className="ems-dashboard-footer__reload"
+                                        onClick={() => window.location.reload()}
+                                    >
+                                        Reload
+                                    </button>
+                                </>
+                            ) : isUpToDate ? (
+                                <span
+                                    className="ems-dashboard-footer__badge ems-dashboard-footer__badge--latest"
+                                    title="Loaded scripts match the latest deployed build"
+                                >
+                                    <span className="ems-dashboard-footer__dot" aria-hidden="true" />
+                                    Latest scripts
+                                </span>
+                            ) : null}
+                        </span>
+                    </footer>
+                );
+            })()}
         </div>
     );
 };

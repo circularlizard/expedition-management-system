@@ -99,15 +99,16 @@ describe('LeaderDashboard Component', () => {
         });
     });
 
-    it('renders explorers grouped by unit and sorted by first name with OSM sync icon, coloured level pills, and no inspector panel', async () => {
+    it('renders explorers grouped by unit with spaced group headers, hidden Unit column, semantic status pills, and no inspector panel', async () => {
         render(<LeaderDashboard />);
 
         await waitFor(() => {
             expect(screen.getAllByText('Zack Adams').length).toBeGreaterThan(0);
         });
 
-        // 1. No Form Type filter in toolbar
+        // 1. No Form Type filter in toolbar, and Clear Filters is hidden when no filters are active
         expect(screen.queryByLabelText(/Form Type/i)).toBeNull();
+        expect(screen.queryByTestId('clear-filters-btn')).toBeNull();
 
         // 2. Grouped by Unit with BO-Kelso before TW-Peebles, and Alice Zimmerman before Zack Adams (sorted by first name)
         const rows = screen.getAllByRole('row');
@@ -125,14 +126,14 @@ describe('LeaderDashboard Component', () => {
         expect(zackRowIdx).toBeGreaterThan(aliceRowIdx);
         expect(bobRowIdx).toBeGreaterThan(peeblesHeaderIdx);
 
-        // Group header rows have ems-table-group-header class and explorer count badges
+        // Group header rows have ems-table-group-header class, proper spacing separator, and explorer count badges
         const kelsoRow = screen.getByText('BO-Kelso', { selector: '.ems-table-group-header__title' }).closest('tr')!;
         expect(kelsoRow.className).toContain('ems-table-group-header');
-        expect(within(kelsoRow).getByText(/2 explorers/i)).toBeDefined();
+        expect(kelsoRow.textContent?.replace(/\s+/g, ' ').trim()).toBe('BO-Kelso · 2 explorers');
 
         const peeblesRow = screen.getByText('TW-Peebles', { selector: '.ems-table-group-header__title' }).closest('tr')!;
         expect(peeblesRow.className).toContain('ems-table-group-header');
-        expect(within(peeblesRow).getByText(/1 explorer/i)).toBeDefined();
+        expect(peeblesRow.textContent?.replace(/\s+/g, ' ').trim()).toBe('TW-Peebles · 1 explorer');
 
         // 3. Zack Adams has 2 rows in BO-Kelso: one bronze, one silver
         const zackRows = screen.getAllByText('Zack Adams').map(el => el.closest('tr')!);
@@ -142,12 +143,14 @@ describe('LeaderDashboard Component', () => {
         expect(zackBronzeRow).toBeDefined();
         expect(zackSilverRow).toBeDefined();
 
-        // OSM Sync icon: Zack Adams (scout_id 30003) shows assets/images/osm_icon.png, Alice Zimmerman (scout_id 0) shows nothing
-        const zackImg = within(zackBronzeRow).getByRole('img', { name: /Synced with OSM/i }) as HTMLImageElement;
-        expect(zackImg.src).toContain('assets/images/osm_icon.png');
+        // OSM Sync: Zack Adams (scout_id 30003) shows Synced pill, Alice Zimmerman (scout_id 0) is left blank (no purple icon img)
+        expect(within(zackBronzeRow).queryByRole('img')).toBeNull();
+        expect(within(zackBronzeRow).getByText('Synced')).toHaveClass('ems-status-pill--synced');
 
         const aliceRow = screen.getByText('Alice Zimmerman').closest('tr')!;
         expect(within(aliceRow).queryByRole('img')).toBeNull();
+        const aliceCells = within(aliceRow).getAllByRole('cell');
+        expect(aliceCells[5].textContent?.trim()).toBe('');
 
         // 4. Coloured level pills
         const bronzePill = within(zackBronzeRow).getByText('bronze');
@@ -160,31 +163,48 @@ describe('LeaderDashboard Component', () => {
         const goldPill = within(bobRow).getByText('gold');
         expect(goldPill.className).toContain('ems-pill--gold');
 
-        // 5. Checkmarks in Participant Place and Expedition Signup, plus Unit and OSM Sync columns
+        // 5. When grouped by Unit (ESU), Unit column is hidden (6 columns: Name, Level, Participant Place, Expedition Signup, Expedition Type, OSM Sync)
         const headers = screen.getAllByRole('columnheader');
+        expect(headers).toHaveLength(6);
         expect(headers[3].textContent).toContain('Expedition Signup');
-        expect(headers[5].textContent).toContain('Unit');
-        expect(headers[6].textContent).toContain('OSM Sync');
+        expect(headers.some(h => h.textContent?.trim() === 'Unit')).toBe(false);
+        expect(headers[5].textContent).toContain('OSM Sync');
 
         // Zack Bronze row
         const zackBronzeCells = within(zackBronzeRow).getAllByRole('cell');
-        // Columns: 0: Explorer Name, 1: Level, 2: Participant Place, 3: Expedition Signup, 4: Expedition Type, 5: Unit, 6: OSM Sync
+        expect(zackBronzeCells).toHaveLength(6);
         expect(zackBronzeCells[2].textContent?.trim()).toBe('✓');
         expect(zackBronzeCells[3].textContent?.trim()).toBe('✓');
         expect(zackBronzeCells[4].textContent?.trim()).toBe('Hillwalking');
-        expect(zackBronzeCells[5].textContent?.trim()).toBe('BO-Kelso');
-        expect(within(zackBronzeCells[6]).getByRole('img', { name: /Synced with OSM/i })).toBeDefined();
+        expect(zackBronzeCells[5].textContent?.trim()).toBe('Synced');
 
-        // Zack Silver row: Participant Place submitted, Expedition Signup not submitted
+        // Zack Silver row: Participant Place submitted, Expedition Signup cell is blank
         const zackSilverCells = within(zackSilverRow).getAllByRole('cell');
         expect(zackSilverCells[2].textContent?.trim()).toBe('✓');
-        expect(zackSilverCells[3].textContent?.trim()).toBe('—');
+        expect(zackSilverCells[3].textContent?.trim()).toBe('');
 
-        // 6. Pagination controls exist
+        // Bob Smith row: Expedition Signup submitted without Participant Place -> Participant Place cell is blank
+        const bobCells = within(bobRow).getAllByRole('cell');
+        expect(bobCells[2].textContent?.trim()).toBe('');
+        expect(bobCells[3].textContent?.trim()).toBe('✓');
+
+        // Switching Group By to DofE Level reveals the Unit column
+        const groupBySelect = screen.getByLabelText(/Group By:/i);
+        fireEvent.change(groupBySelect, { target: { value: 'level' } });
+        const levelGroupedHeaders = screen.getAllByRole('columnheader');
+        expect(levelGroupedHeaders).toHaveLength(7);
+        expect(levelGroupedHeaders[5].textContent).toContain('Unit');
+
+        // Switching Group By to None (Flat List) also shows the Unit column
+        fireEvent.change(groupBySelect, { target: { value: 'none' } });
+        expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+
+        // 6. Pagination controls and Help reference card exist
         expect(screen.getByLabelText(/Items per page/i)).toBeDefined();
         expect(screen.getByText(/Page 1 of 1/i)).toBeDefined();
         expect(screen.getByRole('button', { name: /Prev/i })).toBeDefined();
         expect(screen.getByRole('button', { name: /Next/i })).toBeDefined();
+        expect(screen.getByRole('note', { name: /Explorer signups help/i })).toBeInTheDocument();
 
         // 7. No inspector panel exists
         expect(document.querySelector('.ems-signups-inspector')).toBeNull();
@@ -252,23 +272,25 @@ describe('LeaderDashboard Component', () => {
         });
 
         // Search for Zack
-        const searchInput = screen.getByLabelText(/Search Explorer:/i);
+        const searchInput = screen.getByLabelText(/^Search:$/i);
         fireEvent.change(searchInput, { target: { value: 'Zack' } });
 
         await waitFor(() => {
             expect(screen.getAllByText('Zack Adams').length).toBeGreaterThan(0);
             expect(screen.queryByText('Alice Zimmerman')).toBeNull();
             expect(screen.queryByText('Bob Smith')).toBeNull();
+            expect(screen.getByTestId('clear-filters-btn')).toBeInTheDocument();
         });
 
         // Clear search
         fireEvent.change(searchInput, { target: { value: '' } });
         await waitFor(() => {
             expect(screen.getByText('Alice Zimmerman')).toBeDefined();
+            expect(screen.queryByTestId('clear-filters-btn')).toBeNull();
         });
 
         // Filter by Tweeddale district
-        const districtSelect = screen.getByLabelText(/Filter District:/i);
+        const districtSelect = screen.getByLabelText(/^District:$/i);
         fireEvent.change(districtSelect, { target: { value: 'Tweeddale' } });
 
         await waitFor(() => {
@@ -467,11 +489,11 @@ describe('LeaderDashboard Component', () => {
 
         // Should switch to Explorer Signups tab with filtered values and active drill-down banner
         await waitFor(() => {
-            const levelSelect = screen.getByLabelText(/Filter Level:/i) as HTMLSelectElement;
+            const levelSelect = screen.getByLabelText(/^Level:$/i) as HTMLSelectElement;
             expect(levelSelect.value).toBe('bronze');
             const expedTypeSelect = screen.getByLabelText(/Expedition Type:/i) as HTMLSelectElement;
             expect(expedTypeSelect.value).toBe('hillwalking');
-            const unitSelect = screen.getByLabelText(/Unit:/i) as HTMLSelectElement;
+            const unitSelect = screen.getByLabelText(/^Unit:$/i) as HTMLSelectElement;
             expect(unitSelect.value).toBe('Kelso ESU');
             const banner = screen.getByTestId('leader-drilldown-banner');
             expect(banner.textContent).toContain('Kelso ESU');
@@ -483,15 +505,186 @@ describe('LeaderDashboard Component', () => {
         fireEvent.click(clearBtn);
 
         await waitFor(() => {
-            const levelSelect = screen.getByLabelText(/Filter Level:/i) as HTMLSelectElement;
+            const levelSelect = screen.getByLabelText(/^Level:$/i) as HTMLSelectElement;
             expect(levelSelect.value).toBe('all');
             const expedTypeSelect = screen.getByLabelText(/Expedition Type:/i) as HTMLSelectElement;
             expect(expedTypeSelect.value).toBe('all');
-            const unitSelect = screen.getByLabelText(/Unit:/i) as HTMLSelectElement;
+            const unitSelect = screen.getByLabelText(/^Unit:$/i) as HTMLSelectElement;
             expect(unitSelect.value).toBe('all');
-            const districtSelect = screen.getByLabelText(/Filter District:/i) as HTMLSelectElement;
+            const districtSelect = screen.getByLabelText(/^District:$/i) as HTMLSelectElement;
             expect(districtSelect.value).toBe('all');
             expect(screen.queryByTestId('leader-drilldown-banner')).toBeNull();
+            expect(screen.queryByTestId('clear-filters-btn')).toBeNull();
+        });
+    });
+
+    it('matches both Paddling and Paddling (register interest) when Paddling filter is selected and renders Duplicate pills', async () => {
+        const paddlingPayload = [
+            {
+                id: 101,
+                type: 'participant',
+                scout_id: 50001,
+                explorer_first_name: 'Maya',
+                explorer_last_name: 'River',
+                dofe_level: 'bronze',
+                unit_id: 10,
+                unit_name: 'BR-Greenbank',
+                expedition_preferences: null,
+                signup_status: 'submitted',
+                created_at: '2026-08-01 10:00:00',
+            },
+            {
+                id: 102,
+                type: 'expedition',
+                scout_id: 50001,
+                explorer_first_name: 'Maya',
+                explorer_last_name: 'River',
+                dofe_level: 'bronze',
+                unit_id: 10,
+                unit_name: 'BR-Greenbank',
+                expedition_preferences: { exped_type: 'Paddling' },
+                signup_status: 'submitted',
+                created_at: '2026-08-02 10:00:00',
+            },
+            {
+                id: 103,
+                type: 'expedition',
+                scout_id: 50002,
+                explorer_first_name: 'Liam',
+                explorer_last_name: 'Canoe',
+                dofe_level: 'silver',
+                unit_id: 10,
+                unit_name: 'BR-Greenbank',
+                expedition_preferences: { exped_type: 'Paddling (register interest)' },
+                signup_status: 'submitted',
+                created_at: '2026-08-03 10:00:00',
+            },
+            {
+                id: 104,
+                type: 'expedition',
+                scout_id: 50002,
+                explorer_first_name: 'Liam',
+                explorer_last_name: 'Canoe',
+                dofe_level: 'silver',
+                unit_id: 10,
+                unit_name: 'BR-Greenbank',
+                expedition_preferences: { exped_type: 'Paddling (register interest)' },
+                signup_status: 'submitted',
+                created_at: '2026-08-04 10:00:00',
+            },
+            {
+                id: 105,
+                type: 'expedition',
+                scout_id: 50003,
+                explorer_first_name: 'Owen',
+                explorer_last_name: 'Hiker',
+                dofe_level: 'bronze',
+                unit_id: 20,
+                unit_name: 'CR-DouglasBrown',
+                expedition_preferences: { exped_type: 'Hillwalking' },
+                signup_status: 'submitted',
+                created_at: '2026-08-05 10:00:00',
+            },
+        ];
+
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: () => Promise.resolve(paddlingPayload),
+        });
+
+        render(<LeaderDashboard />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Maya River')).toBeInTheDocument();
+            expect(screen.getByText('Liam Canoe')).toBeInTheDocument();
+            expect(screen.getByText('Owen Hiker')).toBeInTheDocument();
+        });
+
+        // Select Paddling in Expedition Type filter
+        const expedTypeSelect = screen.getByLabelText(/Expedition Type:/i);
+        fireEvent.change(expedTypeSelect, { target: { value: 'paddling' } });
+
+        await waitFor(() => {
+            expect(screen.getByText('Maya River')).toBeInTheDocument();
+            expect(screen.getByText('Liam Canoe')).toBeInTheDocument();
+            expect(screen.queryByText('Owen Hiker')).toBeNull();
+        });
+
+        // Raw mode labels are preserved in the Expedition Type column
+        const mayaRow = screen.getByText('Maya River').closest('tr')!;
+        expect(within(mayaRow).getByText('Paddling')).toBeInTheDocument();
+        // Maya also retains her Participant Place checkmark when filtering by Expedition Type
+        const mayaCells = within(mayaRow).getAllByRole('cell');
+        expect(mayaCells[2].textContent?.trim()).toBe('✓');
+        expect(mayaCells[3].textContent?.trim()).toBe('✓');
+
+        const liamRow = screen.getByText('Liam Canoe').closest('tr')!;
+        expect(within(liamRow).getByText('Paddling (register interest)')).toBeInTheDocument();
+        // Liam has 2 Expedition Signup submissions and 0 Participant Place -> blank + Duplicate (2)
+        const liamCells = within(liamRow).getAllByRole('cell');
+        expect(liamCells[2].textContent?.trim()).toBe('');
+        expect(within(liamCells[3]).getByText('Duplicate (2)')).toHaveClass('ems-status-pill--warning');
+    });
+
+    it('renders discreet build version footer showing Latest scripts when cache matches and Stale cache when manifest is newer', async () => {
+        (window as any).emsLeaderDashboard.build_info = {
+            plugin_version: '1.0.58',
+            server_build: '2026-12-06T15:20:00.000Z',
+            bundle_build: '2026-12-06T15:20:00.000Z',
+            manifest_url: 'http://localhost/wp-content/plugins/ems-plugin/assets/build-manifest.json',
+        };
+
+        global.fetch = vi.fn().mockImplementation((url: string) => {
+            if (url.includes('build-manifest.json')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: () => Promise.resolve({ built_at: '2026-12-06T15:20:00.000Z' }),
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                json: () => Promise.resolve(mockSignupsPayload),
+            });
+        });
+
+        const { unmount } = render(<LeaderDashboard />);
+
+        const footer = await screen.findByTestId('leader-dashboard-footer');
+        expect(footer.textContent).toContain('EMS v1.0.58');
+        expect(footer.textContent).toContain('Build 6 Dec 2026 15:20 UTC');
+        expect(within(footer).getByText('Latest scripts')).toBeInTheDocument();
+        expect(within(footer).queryByText(/Stale cache/i)).toBeNull();
+
+        unmount();
+
+        // Simulate stale cached bundle (14:00) vs newer live server manifest (15:35)
+        (window as any).emsLeaderDashboard.build_info = {
+            plugin_version: '1.0.58',
+            server_build: '2026-12-06T14:00:00.000Z',
+            bundle_build: '2026-12-06T14:00:00.000Z',
+            manifest_url: 'http://localhost/wp-content/plugins/ems-plugin/assets/build-manifest.json',
+        };
+
+        global.fetch = vi.fn().mockImplementation((url: string) => {
+            if (url.includes('build-manifest.json')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: () => Promise.resolve({ built_at: '2026-12-06T15:35:00.000Z' }),
+                });
+            }
+            return Promise.resolve({
+                ok: true,
+                json: () => Promise.resolve(mockSignupsPayload),
+            });
+        });
+
+        render(<LeaderDashboard />);
+
+        await waitFor(() => {
+            const staleFooter = screen.getByTestId('leader-dashboard-footer');
+            expect(staleFooter.textContent).toContain('Build 6 Dec 2026 14:00 UTC');
+            expect(staleFooter.textContent).toContain('Stale cache (latest: 6 Dec 2026 15:35 UTC)');
+            expect(within(staleFooter).getByRole('button', { name: /Reload/i })).toBeInTheDocument();
         });
     });
 });
