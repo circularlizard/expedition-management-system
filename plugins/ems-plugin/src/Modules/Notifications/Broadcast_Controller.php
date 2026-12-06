@@ -622,6 +622,25 @@ class Broadcast_Controller {
 			}
 		}
 
+		$allUnitsEmails = function_exists( 'get_option' ) ? get_option( 'ems_leader_all_units_emails', array() ) : array();
+		if ( is_array( $allUnitsEmails ) ) {
+			foreach ( $allUnitsEmails as $rawEmail ) {
+				$email = strtolower( trim( (string) $rawEmail ) );
+				if ( $email === '' || ! is_email( $email ) ) {
+					continue;
+				}
+				if ( $targetEmail !== '' && $email !== $targetEmail ) {
+					continue;
+				}
+				if ( ! isset( $byEmail[ $email ] ) ) {
+					$byEmail[ $email ] = array(
+						'email' => $email,
+						'units' => array( 'All Units' ),
+					);
+				}
+			}
+		}
+
 		$recipients = array();
 		$idx        = 1;
 		$sample     = null;

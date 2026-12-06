@@ -231,6 +231,9 @@ class Admin_Page {
 		}
 
 		$active_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'units';
+		if ( $active_tab === 'leader_access' ) {
+			$active_tab = 'leaders';
+		}
 		$valid_tabs = array( 'units', 'leaders', 'explorers', 'events', 'sections', 'pushback', 'diagnostics' );
 		if ( ! in_array( $active_tab, $valid_tabs, true ) ) {
 			$active_tab = 'units';

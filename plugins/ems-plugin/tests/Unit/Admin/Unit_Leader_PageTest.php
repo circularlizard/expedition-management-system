@@ -457,13 +457,83 @@ class Unit_Leader_PageTest extends EMSTestCase {
 		$page->render();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'Unit Leader Invitations & Portal Access', (string) $output );
-		$this->assertStringContainsString( 'Total Leaders: 1', (string) $output );
+		$this->assertStringNotContainsString( 'All-Units Leader Dashboard Access', (string) $output );
+		$this->assertStringContainsString( 'Invite All Uninvited Leaders (0)', (string) $output );
 		$this->assertStringContainsString( 'jane@example.com', (string) $output );
-		$this->assertStringContainsString( 'Kelso ESU', (string) $output );
-		$this->assertStringContainsString( 'Logged In', (string) $output );
+		$this->assertStringContainsString( 'Kelso ESU · Borders', (string) $output );
+		$this->assertStringContainsString( 'Active', (string) $output );
 		$this->assertStringContainsString( 'Resend Invite', (string) $output );
+		$this->assertStringContainsString( 'Grant All-Units', (string) $output );
 		$this->assertStringNotContainsString( 'Missing EMS Leader Role', (string) $output );
+	}
+
+	public function test_render_leaders_tab_merges_and_deduplicates_all_units_leaders_sorted_first(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'wp_nonce_field' )->justReturn( '' );
+		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'http://example.com/wp-admin/' . $path );
+		Functions\when( 'is_email' )->alias( fn( $email ) => filter_var( $email, FILTER_VALIDATE_EMAIL ) !== false );
+		Functions\when( 'get_user_by' )->justReturn( false );
+		Functions\when( 'get_option' )->alias( function( $k, $default = [] ) {
+			if ( $k === 'ems_leader_all_units_emails' ) {
+				return [ 'global@example.com', 'jane@example.com' ];
+			}
+			return $default;
+		} );
+
+		$_GET['tab'] = 'leaders';
+
+		$leaders_data = [
+			'alpha@example.com' => [
+				'email'         => 'alpha@example.com',
+				'units'         => [
+					[ 'id' => 1, 'unit_id' => 101, 'name' => 'Alpha ESU', 'short_code' => 'ALPHA', 'district' => 'Braid' ],
+				],
+				'unit_names'    => [ 'Alpha ESU' ],
+				'districts'     => [ 'Braid' ],
+				'access_status' => [ 'invited' => false, 'invited_at' => null, 'logged_in' => false, 'last_login_at' => null, 'user_id' => null ],
+				'user'          => null,
+			],
+			'jane@example.com'  => [
+				'email'         => 'jane@example.com',
+				'units'         => [
+					[ 'id' => 2, 'unit_id' => 102, 'name' => 'Kelso ESU', 'short_code' => 'KELSO', 'district' => 'Borders' ],
+				],
+				'unit_names'    => [ 'Kelso ESU' ],
+				'districts'     => [ 'Borders' ],
+				'access_status' => [ 'invited' => true, 'invited_at' => '2026-06-01 09:00:00', 'logged_in' => false, 'last_login_at' => null, 'user_id' => null ],
+				'user'          => null,
+			],
+		];
+
+		$repo = Mockery::mock( Unit_Repository::class );
+		$repo->shouldReceive( 'list_leaders_with_units' )->once()->andReturn( $leaders_data );
+		$repo->shouldReceive( 'get_leader_access_status' )
+			->with( 'global@example.com' )
+			->once()
+			->andReturn( [ 'invited' => false, 'invited_at' => null, 'logged_in' => false, 'last_login_at' => null, 'user_id' => null ] );
+
+		$page = Mockery::mock( Unit_Leader_Page::class . '[get_unit_repository]' );
+		$page->shouldAllowMockingProtectedMethods();
+		$page->shouldReceive( 'get_unit_repository' )->andReturn( $repo );
+
+		ob_start();
+		$page->render();
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'All Units', $output );
+		$this->assertStringContainsString( 'Revoke All-Units', $output );
+		$this->assertStringContainsString( 'Invited · Never logged in', $output );
+		$this->assertStringContainsString( 'Invite All Uninvited Leaders (2)', $output );
+
+		// All-Units leaders (global@example.com, jane@example.com) must appear before unit-only alpha@example.com.
+		$pos_global = strpos( $output, 'global@example.com' );
+		$pos_jane   = strpos( $output, 'jane@example.com' );
+		$pos_alpha  = strpos( $output, 'alpha@example.com' );
+		$this->assertNotFalse( $pos_global );
+		$this->assertNotFalse( $pos_jane );
+		$this->assertNotFalse( $pos_alpha );
+		$this->assertLessThan( $pos_alpha, $pos_global );
+		$this->assertLessThan( $pos_alpha, $pos_jane );
 	}
 
 	public function test_render_leaders_tab_flags_user_without_ems_leader_role(): void {

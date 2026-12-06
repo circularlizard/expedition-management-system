@@ -225,3 +225,213 @@
   color: #94a3b8;
   font-size: 12px;
 }
+
+/* ─── Units & OSM Sync: Unified Leader Access Screen ──────────────────────── */
+
+.ems-leader-access {
+  margin-top: 12px;
+}
+
+.ems-leader-access__toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: #ffffff;
+  border: 1px solid #dcdcde;
+  border-radius: 6px;
+}
+
+.ems-leader-access__toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ems-leader-access__toolbar-row--actions {
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f1;
+}
+
+.ems-leader-access__pill-count {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.ems-leader-access__search-wrap {
+  flex: 0 1 260px;
+  min-width: 200px;
+}
+
+.ems-leader-access__search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #c3c4c7;
+  border-radius: 4px;
+}
+
+.ems-leader-access__grant-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.ems-leader-access__grant-input {
+  min-width: 240px;
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #c3c4c7;
+  border-radius: 4px;
+}
+
+.ems-leader-access__grant-error {
+  color: #b32d2e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ems-leader-access__empty {
+  padding: 24px;
+  text-align: center;
+  max-width: 100%;
+}
+
+.ems-leader-access__empty h3 {
+  margin-top: 0;
+}
+
+.ems-leaders-table {
+  margin-top: 0;
+}
+
+.ems-leaders-table th,
+.ems-leaders-table td {
+  vertical-align: middle;
+}
+
+.ems-leaders-table__col-email {
+  width: 22%;
+}
+
+.ems-leaders-table__col-account {
+  width: 20%;
+}
+
+.ems-leaders-table__col-units {
+  width: 26%;
+}
+
+.ems-leaders-table__col-status {
+  width: 14%;
+}
+
+.ems-leaders-table__col-actions {
+  width: 18%;
+  text-align: right;
+}
+
+.ems-leaders-table__row--all-units {
+  background-color: #f8fffe !important;
+}
+
+.ems-leader-access__email {
+  word-break: break-word;
+}
+
+.ems-leader-access__user-id {
+  color: #646970;
+  font-size: 11px;
+}
+
+.ems-leader-access__role-warn {
+  margin-top: 4px;
+}
+
+.ems-leader-access__edit-link {
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.ems-leader-access__no-account,
+.ems-leader-access__muted {
+  color: #8c8f94;
+  font-style: italic;
+  font-size: 12.5px;
+}
+
+.ems-leader-access__units {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ems-leader-access__all-units-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background: #f0fdfa;
+  border: 1px solid #5eead4;
+  border-radius: 999px;
+  color: #0f766e;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.ems-leader-access__unit-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  background: #f6f7f7;
+  border: 1px solid #dcdcde;
+  border-radius: 4px;
+  color: #2c3338;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ems-leader-access__status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.ems-leader-access__status-meta {
+  font-size: 11px;
+  color: #646970;
+}
+
+.ems-leader-access__actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ems-leader-access__row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ems-leader-access__revoke-btn.button {
+  color: #b32d2e;
+  border-color: #d63638;
+}
+
+.ems-leader-access__revoke-btn.button:hover,
+.ems-leader-access__revoke-btn.button:focus {
+  color: #8a2424;
+  border-color: #8a2424;
+  background: #fcf0f1;
+}

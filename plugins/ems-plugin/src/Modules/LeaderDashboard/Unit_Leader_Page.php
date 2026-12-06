@@ -119,6 +119,9 @@ class Unit_Leader_Page {
 		$this->handle_post_actions();
 
 		$active_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'units';
+		if ( $active_tab === 'leader_access' ) {
+			$active_tab = 'leaders';
+		}
 		if ( $active_tab === 'email' ) {
 			wp_safe_redirect( admin_url( 'admin.php?page=ems-emails' ) );
 			return;
@@ -943,190 +946,268 @@ class Unit_Leader_Page {
 	// -------------------------------------------------------------
 
 	/**
+	 * Builds a unified, email-deduplicated list of all Leader Dashboard users,
+	 * merging unit-scoped leaders with All-Units coordinators and sorting
+	 * All-Units leaders to the top.
+	 *
+	 * @param Unit_Repository $unit_repo Unit repository instance.
+	 * @return array<string, array{
+	 *     email: string,
+	 *     units: array<int, array<string, mixed>>,
+	 *     unit_names: array<int, string>,
+	 *     districts: array<int, string>,
+	 *     is_all_units: bool,
+	 *     access_status: array{invited: bool, invited_at: ?string, logged_in: bool, last_login_at: ?string, user_id: ?int},
+	 *     user: ?\WP_User
+	 * }>
+	 */
+	public function build_unified_leaders_list( Unit_Repository $unit_repo ): array {
+		$unit_leaders = $unit_repo->list_leaders_with_units();
+		$raw_all      = get_option( 'ems_leader_all_units_emails', array() );
+		if ( ! is_array( $raw_all ) ) {
+			$raw_all = array();
+		}
+
+		$all_units_lookup = array();
+		foreach ( $raw_all as $raw_email ) {
+			$clean = strtolower( trim( (string) $raw_email ) );
+			if ( $clean !== '' && ( function_exists( 'is_email' ) ? is_email( $clean ) : filter_var( $clean, FILTER_VALIDATE_EMAIL ) !== false ) ) {
+				$all_units_lookup[ $clean ] = true;
+			}
+		}
+
+		$unified = array();
+		foreach ( $unit_leaders as $raw_key => $entry ) {
+			$email = strtolower( trim( $entry['email'] ) );
+			if ( $email === '' ) {
+				continue;
+			}
+			$unified[ $email ] = array(
+				'email'         => $email,
+				'units'         => array_values( $entry['units'] ),
+				'unit_names'    => array_values( $entry['unit_names'] ),
+				'districts'     => array_values( $entry['districts'] ),
+				'is_all_units'  => isset( $all_units_lookup[ $email ] ),
+				'access_status' => $entry['access_status'],
+				'user'          => ( isset( $entry['user'] ) && $entry['user'] instanceof \WP_User ) ? $entry['user'] : null,
+			);
+		}
+
+		foreach ( array_keys( $all_units_lookup ) as $email ) {
+			if ( isset( $unified[ $email ] ) ) {
+				$unified[ $email ]['is_all_units'] = true;
+				continue;
+			}
+			$status  = $unit_repo->get_leader_access_status( $email );
+			$wp_user = function_exists( 'get_user_by' ) ? get_user_by( 'email', $email ) : false;
+			$unified[ $email ] = array(
+				'email'         => $email,
+				'units'         => array(),
+				'unit_names'    => array(),
+				'districts'     => array(),
+				'is_all_units'  => true,
+				'access_status' => $status,
+				'user'          => ( $wp_user instanceof \WP_User ) ? $wp_user : null,
+			);
+		}
+
+		uasort(
+			$unified,
+			static function ( array $a, array $b ): int {
+				if ( $a['is_all_units'] !== $b['is_all_units'] ) {
+					return $a['is_all_units'] ? -1 : 1;
+				}
+				return strcasecmp( $a['email'], $b['email'] );
+			}
+		);
+
+		return $unified;
+	}
+
+	/**
 	 * Renders the Leaders & Portal Access tab.
 	 *
 	 * @return void
 	 */
 	public function render_leaders_tab(): void {
-		$unit_repo         = $this->get_unit_repository();
-		$leaders           = $unit_repo->list_leaders_with_units();
-		$total_leaders     = count( $leaders );
-		$invited_count     = 0;
-		$logged_in_count   = 0;
-		$not_invited_count = 0;
+		$unit_repo       = $this->get_unit_repository();
+		$leaders         = $this->build_unified_leaders_list( $unit_repo );
+		$form_action     = admin_url( 'admin.php?page=ems-units-sync&tab=leaders' );
+		$uninvited_count = 0;
 
-		foreach ( $leaders as $l ) {
-			if ( ! empty( $l['access_status']['invited'] ) ) {
-				++$invited_count;
-			} else {
-				++$not_invited_count;
+		$leaders_payload = array();
+		foreach ( $leaders as $leader_email => $l ) {
+			$status  = $l['access_status'];
+			$wp_user = $l['user'];
+
+			if ( empty( $status['invited'] ) && empty( $status['logged_in'] ) ) {
+				++$uninvited_count;
 			}
-			if ( ! empty( $l['access_status']['logged_in'] ) ) {
-				++$logged_in_count;
+
+			$units_payload = array();
+			foreach ( $l['units'] as $u ) {
+				$units_payload[] = array(
+					'id'        => isset( $u['id'] ) ? (int) $u['id'] : 0,
+					'unitId'    => isset( $u['unit_id'] ) ? (string) $u['unit_id'] : '',
+					'name'      => (string) ( $u['name'] ?? '' ),
+					'shortCode' => (string) ( $u['short_code'] ?? '' ),
+					'district'  => (string) ( $u['district'] ?? '' ),
+				);
 			}
+
+			$leaders_payload[] = array(
+				'email'        => $leader_email,
+				'isAllUnits'   => (bool) $l['is_all_units'],
+				'units'        => $units_payload,
+				'districts'    => array_values( $l['districts'] ),
+				'accessStatus' => array(
+					'invited'     => ! empty( $status['invited'] ),
+					'invitedAt'   => ! empty( $status['invited_at'] ) ? (string) $status['invited_at'] : null,
+					'loggedIn'    => ! empty( $status['logged_in'] ),
+					'lastLoginAt' => ! empty( $status['last_login_at'] ) ? (string) $status['last_login_at'] : null,
+					'userId'      => isset( $status['user_id'] ) && $status['user_id'] !== null ? (int) $status['user_id'] : null,
+				),
+				'user'         => ( $wp_user instanceof \WP_User ) ? array(
+					'id'            => (int) $wp_user->ID,
+					'displayName'   => (string) ( $wp_user->display_name ?: $wp_user->user_login ),
+					'userLogin'     => (string) $wp_user->user_login,
+					'hasLeaderRole' => in_array( 'ems_leader', (array) $wp_user->roles, true ),
+					'editUrl'       => function_exists( 'get_edit_user_link' ) ? (string) get_edit_user_link( (int) $wp_user->ID ) : '',
+				) : null,
+			);
 		}
-			$all_units_emails = get_option( 'ems_leader_all_units_emails', array() );
-			if ( ! is_array( $all_units_emails ) ) {
-				$all_units_emails = array();
-			}
-			?>
-		<div class="card" style="padding: 16px 20px; margin-top: 15px; margin-bottom: 20px; max-width: 100%; background: #fcfcfc; border-top: 3px solid #0f766e;">
-			<h3 style="margin: 0 0 6px 0;"><?php esc_html_e( 'All-Units Leader Dashboard Access', 'ems-plugin' ); ?></h3>
-			<p class="description" style="margin: 0 0 12px 0;">
-				<?php esc_html_e( 'Grant specific leaders read access to all units and teams on the Leader Dashboard without adding them to every individual unit.', 'ems-plugin' ); ?>
-			</p>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px;">
-				<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-				<input type="email" name="ems_all_units_leader_email" placeholder="regional-leader@scouts.org" required style="min-width: 260px;" />
-				<button type="submit" name="ems_add_all_units_leader" value="1" class="button button-secondary">
-					<?php esc_html_e( 'Grant All-Units Access', 'ems-plugin' ); ?>
-				</button>
-			</form>
-			<?php if ( ! empty( $all_units_emails ) ) : ?>
-				<div style="display: flex; flex-wrap: wrap; gap: 8px;">
-					<?php foreach ( $all_units_emails as $au_email ) : ?>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="display: inline-flex; align-items: center; gap: 6px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 999px; padding: 3px 10px; font-size: 12.5px;">
-							<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-							<span><strong><?php echo esc_html( (string) $au_email ); ?></strong></span>
-							<button type="submit" name="ems_remove_all_units_leader" value="<?php echo esc_attr( (string) $au_email ); ?>" class="button-link" style="color: #b32d2e; text-decoration: none;" title="<?php esc_attr_e( 'Revoke All-Units Access', 'ems-plugin' ); ?>">&times;</button>
-						</form>
-					<?php endforeach; ?>
-				</div>
-			<?php endif; ?>
-		</div>
-
-		<div class="card" style="padding: 16px 20px; margin-top: 15px; margin-bottom: 20px; max-width: 100%; background: #fcfcfc; border-top: 3px solid #2271b1;">
-			<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-				<div>
-					<h3 style="margin: 0 0 6px 0;"><?php esc_html_e( 'Unit Leader Invitations & Portal Access', 'ems-plugin' ); ?></h3>
-					<div style="display: flex; gap: 16px; align-items: center; font-size: 13px; color: #50575e; flex-wrap: wrap;">
-						<span><?php echo sprintf( esc_html__( 'Total Leaders: %d', 'ems-plugin' ), $total_leaders ); ?></span>
-						<span>&bull;</span>
-						<span style="color: #007017; font-weight: 600;"><?php echo sprintf( esc_html__( 'Invited: %d', 'ems-plugin' ), $invited_count ); ?></span>
-						<span>&bull;</span>
-						<span style="color: #135e96; font-weight: 600;"><?php echo sprintf( esc_html__( 'Logged In: %d', 'ems-plugin' ), $logged_in_count ); ?></span>
-						<span>&bull;</span>
-						<span style="color: #b32d2e; font-weight: 600;"><?php echo sprintf( esc_html__( 'Not Invited: %d', 'ems-plugin' ), $not_invited_count ); ?></span>
-					</div>
-				</div>
-				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="margin: 0;">
+		?>
+		<div id="ems-leader-invite-root" class="ems-leader-access">
+			<div class="ems-leader-access__toolbar">
+				<form method="post" action="<?php echo esc_url( $form_action ); ?>" class="ems-leader-access__grant-form">
 					<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-					<button type="submit" name="ems_bulk_invite_leaders" value="1" class="button button-primary" data-ems-leader-invite="bulk" data-leader-email="">
-						<span class="dashicons dashicons-email-alt" style="vertical-align: text-top; font-size: 15px; margin-right: 2px;"></span>
-						<?php esc_html_e( 'Invite All Uninvited Leaders', 'ems-plugin' ); ?>
+					<input type="email" name="ems_all_units_leader_email" class="ems-leader-access__grant-input" placeholder="<?php esc_attr_e( '+ Grant All-Units Access (email)', 'ems-plugin' ); ?>" required />
+					<button type="submit" name="ems_add_all_units_leader" value="1" class="button button-secondary">
+						<?php esc_html_e( 'Add', 'ems-plugin' ); ?>
+					</button>
+				</form>
+				<form method="post" action="<?php echo esc_url( $form_action ); ?>" style="margin: 0;">
+					<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+					<button type="submit" name="ems_bulk_invite_leaders" value="1" class="button button-primary" data-ems-leader-invite="bulk" data-leader-email=""<?php echo $uninvited_count === 0 ? ' disabled="disabled"' : ''; ?>>
+						<?php echo esc_html( sprintf( __( 'Invite All Uninvited Leaders (%d)', 'ems-plugin' ), $uninvited_count ) ); ?>
 					</button>
 				</form>
 			</div>
-		</div>
 
-		<?php if ( empty( $leaders ) ) : ?>
-			<div class="card" style="padding: 24px; text-align: center; max-width: 100%;">
-				<span class="dashicons dashicons-admin-users" style="font-size: 36px; width: 36px; height: 36px; color: #2271b1; margin-bottom: 8px;"></span>
-				<h3 style="margin-top: 0;"><?php esc_html_e( 'No Leaders Found', 'ems-plugin' ); ?></h3>
-				<p class="description" style="max-width: 600px; margin: 0 auto 15px;">
-					<?php esc_html_e( 'No unit leader email addresses are configured. Switch to "Units & Districts" to assign leader emails to your units.', 'ems-plugin' ); ?>
-				</p>
-			</div>
-		<?php else : ?>
-			<table class="wp-list-table widefat striped ems-leaders-table" style="margin-top: 10px;">
-				<thead>
-					<tr>
-						<th style="width: 20%;"><?php esc_html_e( 'Leader Email', 'ems-plugin' ); ?></th>
-						<th style="width: 20%;"><?php esc_html_e( 'WordPress Account', 'ems-plugin' ); ?></th>
-						<th style="width: 25%;"><?php esc_html_e( 'Assigned Units', 'ems-plugin' ); ?></th>
-						<th style="width: 13%;"><?php esc_html_e( 'Districts', 'ems-plugin' ); ?></th>
-						<th style="width: 12%;"><?php esc_html_e( 'Portal Access', 'ems-plugin' ); ?></th>
-						<th style="width: 10%; text-align: center;"><?php esc_html_e( 'Actions', 'ems-plugin' ); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ( $leaders as $leader_email => $l ) :
-						$status  = $l['access_status'];
-						$wp_user = $l['user'];
-						?>
+			<?php if ( empty( $leaders ) ) : ?>
+				<div class="card ems-leader-access__empty">
+					<h3><?php esc_html_e( 'No Leaders Found', 'ems-plugin' ); ?></h3>
+					<p class="description">
+						<?php esc_html_e( 'No unit leader email addresses are configured. Switch to "Units & Districts" to assign leader emails to your units, or grant All-Units access above.', 'ems-plugin' ); ?>
+					</p>
+				</div>
+			<?php else : ?>
+				<table class="wp-list-table widefat striped ems-leaders-table">
+					<thead>
 						<tr>
-							<td>
-								<strong><?php echo esc_html( $leader_email ); ?></strong>
-							</td>
-							<td>
-								<?php if ( $wp_user instanceof \WP_User ) : ?>
-									<?php $has_leader_role = in_array( 'ems_leader', (array) $wp_user->roles, true ); ?>
-									<div>
-										<strong><?php echo esc_html( $wp_user->display_name ?: $wp_user->user_login ); ?></strong>
-										<span style="color: #646970; font-size: 11px;">(ID: <?php echo (int) $wp_user->ID; ?>)</span>
-									</div>
-									<?php if ( ! $has_leader_role ) : ?>
-										<div style="margin-top: 4px;">
-											<span class="ems-status-badge ems-status-badge--failed" title="<?php esc_attr_e( 'This WordPress user does not currently have the EMS Leader role.', 'ems-plugin' ); ?>">
-												&#9888; <?php esc_html_e( 'Missing EMS Leader Role', 'ems-plugin' ); ?>
+							<th style="width: 22%;"><?php esc_html_e( 'Leader Email', 'ems-plugin' ); ?></th>
+							<th style="width: 20%;"><?php esc_html_e( 'WordPress Account', 'ems-plugin' ); ?></th>
+							<th style="width: 26%;"><?php esc_html_e( 'Assigned Units', 'ems-plugin' ); ?></th>
+							<th style="width: 14%;"><?php esc_html_e( 'Status', 'ems-plugin' ); ?></th>
+							<th style="width: 18%; text-align: right;"><?php esc_html_e( 'Actions', 'ems-plugin' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $leaders as $leader_email => $l ) :
+							$status       = $l['access_status'];
+							$wp_user      = $l['user'];
+							$is_all_units = (bool) $l['is_all_units'];
+							?>
+							<tr>
+								<td><strong><?php echo esc_html( $leader_email ); ?></strong></td>
+								<td>
+									<?php if ( $wp_user instanceof \WP_User ) : ?>
+										<?php $has_leader_role = in_array( 'ems_leader', (array) $wp_user->roles, true ); ?>
+										<div>
+											<strong><?php echo esc_html( $wp_user->display_name ?: $wp_user->user_login ); ?></strong>
+											<span class="ems-leader-access__user-id">(ID: <?php echo (int) $wp_user->ID; ?>)</span>
+										</div>
+										<?php if ( ! $has_leader_role ) : ?>
+											<div style="margin-top: 4px;">
+												<span class="ems-status-badge ems-status-badge--failed">
+													<?php esc_html_e( 'Missing EMS Leader Role', 'ems-plugin' ); ?>
+												</span>
+											</div>
+										<?php endif; ?>
+										<?php if ( function_exists( 'get_edit_user_link' ) ) : ?>
+											<div class="ems-leader-access__edit-link">
+												<a href="<?php echo esc_url( (string) get_edit_user_link( (int) $wp_user->ID ) ); ?>" target="_blank" rel="noopener noreferrer">
+													<?php esc_html_e( 'Edit User', 'ems-plugin' ); ?> &rarr;
+												</a>
+											</div>
+										<?php endif; ?>
+									<?php else : ?>
+										<span class="ems-leader-access__no-account"><?php esc_html_e( 'No WP account yet', 'ems-plugin' ); ?></span>
+									<?php endif; ?>
+								</td>
+								<td>
+									<div class="ems-leader-access__units">
+										<?php if ( $is_all_units ) : ?>
+											<span class="ems-leader-access__all-units-badge"><?php esc_html_e( 'All Units', 'ems-plugin' ); ?></span>
+										<?php endif; ?>
+										<?php foreach ( $l['units'] as $u ) :
+											$u_name = trim( (string) ( $u['name'] ?? $u['short_code'] ?? '' ) );
+											$u_dist = trim( (string) ( $u['district'] ?? '' ) );
+											$label  = $u_dist !== '' ? $u_name . ' · ' . $u_dist : $u_name;
+											?>
+											<span class="ems-leader-access__unit-tag" title="<?php echo esc_attr( sprintf( __( 'Unit ID: %s', 'ems-plugin' ), (string) ( $u['unit_id'] ?? '' ) ) ); ?>">
+												<?php echo esc_html( $label ); ?>
 											</span>
-										</div>
-									<?php endif; ?>
-									<?php if ( function_exists( 'get_edit_user_link' ) ) : ?>
-										<div style="font-size: 11px; margin-top: 2px;">
-											<a href="<?php echo esc_url( (string) get_edit_user_link( (int) $wp_user->ID ) ); ?>" target="_blank" rel="noopener noreferrer">
-												<?php esc_html_e( 'Edit User', 'ems-plugin' ); ?> &rarr;
-											</a>
-										</div>
-									<?php endif; ?>
-								<?php else : ?>
-									<span class="description" style="color: #8c8f94; font-style: italic;">
-										<?php esc_html_e( 'No WP account yet', 'ems-plugin' ); ?>
-									</span>
-								<?php endif; ?>
-							</td>
-							<td>
-								<div style="display: flex; flex-wrap: wrap; gap: 4px;">
-									<?php foreach ( $l['units'] as $u ) : ?>
-										<span style="display: inline-block; background: #f0f0f1; border: 1px solid #c3c4c7; border-radius: 4px; padding: 2px 6px; font-size: 12px;" title="<?php echo esc_attr( sprintf( __( 'Unit ID: %s', 'ems-plugin' ), $u['unit_id'] ?? '' ) ); ?>">
-											<strong><?php echo esc_html( $u['name'] ); ?></strong>
-											<?php if ( ! empty( $u['short_code'] ) && $u['short_code'] !== $u['name'] ) : ?>
-												<span style="color: #646970; font-size: 11px;">(<?php echo esc_html( $u['short_code'] ); ?>)</span>
-											<?php endif; ?>
+										<?php endforeach; ?>
+									</div>
+								</td>
+								<td>
+									<?php if ( ! empty( $status['logged_in'] ) ) : ?>
+										<span class="ems-status-badge ems-status-badge--active" title="<?php echo esc_attr( sprintf( __( 'Last login: %s', 'ems-plugin' ), (string) ( $status['last_login_at'] ?? '' ) ) ); ?>">
+											<?php esc_html_e( 'Active', 'ems-plugin' ); ?>
 										</span>
-									<?php endforeach; ?>
-								</div>
-							</td>
-							<td>
-								<?php echo esc_html( ! empty( $l['districts'] ) ? implode( ', ', $l['districts'] ) : '—' ); ?>
-							</td>
-							<td>
-								<div style="display: flex; flex-wrap: wrap; gap: 4px;">
-									<?php if ( $status['invited'] ) : ?>
-										<span class="ems-status-badge ems-status-badge--planning" title="<?php echo esc_attr( $status['invited_at'] ? sprintf( __( 'Invited: %s', 'ems-plugin' ), $status['invited_at'] ) : __( 'Invited', 'ems-plugin' ) ); ?>">
-											<?php esc_html_e( 'Invited', 'ems-plugin' ); ?>
+										<?php if ( ! empty( $status['last_login_at'] ) ) : ?>
+											<div class="ems-leader-access__status-meta"><?php echo esc_html( substr( (string) $status['last_login_at'], 0, 10 ) ); ?></div>
+										<?php endif; ?>
+									<?php elseif ( ! empty( $status['invited'] ) ) : ?>
+										<span class="ems-status-badge ems-status-badge--pending" title="<?php echo esc_attr( ! empty( $status['invited_at'] ) ? sprintf( __( 'Invited: %s', 'ems-plugin' ), (string) $status['invited_at'] ) : __( 'Invited', 'ems-plugin' ) ); ?>">
+											<?php esc_html_e( 'Invited · Never logged in', 'ems-plugin' ); ?>
 										</span>
 									<?php else : ?>
 										<span class="ems-status-badge ems-status-badge--archived">
 											<?php esc_html_e( 'Not Invited', 'ems-plugin' ); ?>
 										</span>
 									<?php endif; ?>
-
-									<?php if ( $status['logged_in'] ) : ?>
-										<span class="ems-status-badge ems-status-badge--active" title="<?php echo esc_attr( sprintf( __( 'Last login: %s', 'ems-plugin' ), $status['last_login_at'] ?? '' ) ); ?>">
-											✓ <?php esc_html_e( 'Logged In', 'ems-plugin' ); ?>
-										</span>
-									<?php elseif ( $status['invited'] ) : ?>
-										<span class="ems-status-badge ems-status-badge--pending">
-											<?php esc_html_e( 'Never Logged In', 'ems-plugin' ); ?>
-										</span>
-									<?php endif; ?>
-								</div>
-							</td>
-							<td style="text-align: center;">
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=ems-units-sync&tab=leaders' ) ); ?>" style="margin: 0;">
-									<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
-									<button type="submit" name="ems_invite_leader_email" value="<?php echo esc_attr( $leader_email ); ?>" class="button button-small" data-ems-leader-invite="single" data-leader-email="<?php echo esc_attr( $leader_email ); ?>" style="font-size: 11px; min-height: 24px; line-height: 22px; padding: 0 8px;">
-										<?php echo $status['invited'] ? esc_html__( 'Resend Invite', 'ems-plugin' ) : esc_html__( 'Send Invite', 'ems-plugin' ); ?>
-									</button>
-								</form>
-							</td>
-						</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		<?php endif; ?>
-		<div id="ems-leader-invite-root"></div>
+								</td>
+								<td class="ems-leader-access__actions-cell">
+									<div class="ems-leader-access__row-actions">
+										<form method="post" action="<?php echo esc_url( $form_action ); ?>" style="margin: 0;">
+											<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+											<button type="submit" name="ems_invite_leader_email" value="<?php echo esc_attr( $leader_email ); ?>" class="button button-small" data-ems-leader-invite="single" data-leader-email="<?php echo esc_attr( $leader_email ); ?>">
+												<?php echo ! empty( $status['invited'] ) ? esc_html__( 'Resend Invite', 'ems-plugin' ) : esc_html__( 'Send Invite', 'ems-plugin' ); ?>
+											</button>
+										</form>
+										<form method="post" action="<?php echo esc_url( $form_action ); ?>" style="margin: 0;">
+											<?php wp_nonce_field( 'ems_settings_unit_leaders' ); ?>
+											<?php if ( $is_all_units ) : ?>
+												<button type="submit" name="ems_remove_all_units_leader" value="<?php echo esc_attr( $leader_email ); ?>" class="button button-small ems-leader-access__revoke-btn">
+													<?php esc_html_e( 'Revoke All-Units', 'ems-plugin' ); ?>
+												</button>
+											<?php else : ?>
+												<input type="hidden" name="ems_all_units_leader_email" value="<?php echo esc_attr( $leader_email ); ?>" />
+												<button type="submit" name="ems_add_all_units_leader" value="1" class="button button-small">
+													<?php esc_html_e( 'Grant All-Units', 'ems-plugin' ); ?>
+												</button>
+											<?php endif; ?>
+										</form>
+									</div>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
+		</div>
 		<?php
 		if ( function_exists( 'wp_enqueue_script' ) && defined( 'EMS_PLUGIN_URL' ) ) {
 			$invite_js_path = defined( 'EMS_PLUGIN_FILE' ) ? plugin_dir_path( EMS_PLUGIN_FILE ) . 'assets/js/leader-invite.js' : '';
@@ -1145,8 +1226,11 @@ class Unit_Leader_Page {
 				'ems-leader-invite',
 				'emsLeaderInviteConfig',
 				array(
-					'restUrl' => esc_url_raw( rest_url( 'ems/v1' ) ),
-					'nonce'   => wp_create_nonce( 'wp_rest' ),
+					'restUrl'    => esc_url_raw( rest_url( 'ems/v1' ) ),
+					'nonce'      => wp_create_nonce( 'wp_rest' ),
+					'formAction' => esc_url_raw( $form_action ),
+					'formNonce'  => wp_create_nonce( 'ems_settings_unit_leaders' ),
+					'leaders'    => $leaders_payload,
 				)
 			);
 		}
