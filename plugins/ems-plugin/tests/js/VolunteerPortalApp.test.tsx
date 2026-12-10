@@ -1106,7 +1106,7 @@ describe('VolunteerPortalApp', () => {
         expect(payload.maxTotalEvents).toBe(2);
     });
 
-    it('gates the volunteer form behind a prominent OSM sign-in prompt when logged out, handles logo fallback, and reveals the form on skip login', async () => {
+    it('gates the volunteer form behind a calm logged-out sign-in card, shows accurate non-OSM guidance, handles logo fallback, and reveals the form on skip login', async () => {
         fetchMock.mockResolvedValueOnce({
             ok: true,
             json: async () => createNewPortalState(),
@@ -1121,12 +1121,24 @@ describe('VolunteerPortalApp', () => {
             />
         );
 
-        // Prominent OSM sign-in gate is visible at the top
+        // Calm logged-out sign-in card is visible with concise heading and no shouty badge or repeated skip note
         const osmHeading = await screen.findByRole('heading', {
-            name: /Sign in with Online Scout Manager \(OSM\)/i,
+            name: /^Sign in to load your profile$/i,
         });
         expect(osmHeading).toBeInTheDocument();
-        expect(screen.getByText(/users without OSM can still sign in/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Recommended/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Prefer to skip login/i)).not.toBeInTheDocument();
+
+        // Accurate non-OSM guidance: does not tell unregistered users to sign in with a portal account
+        expect(screen.queryByText(/sign in on the login page/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/using their portal account/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/no account signup needed/i)).toBeInTheDocument();
+        expect(screen.getByText(/personal link to update your response anytime/i)).toBeInTheDocument();
+
+        // No separate leaders/admin login link inside the card
+        const loginGate = osmHeading.closest('section');
+        expect(loginGate).not.toBeNull();
+        expect(within(loginGate as HTMLElement).getAllByRole('link')).toHaveLength(1);
 
         // Form is gated/hidden until user chooses to continue without signing in
         expect(screen.queryByText('Bronze Training Weekend')).not.toBeInTheDocument();
@@ -1155,6 +1167,7 @@ describe('VolunteerPortalApp', () => {
         expect(
             screen.getByRole('button', { name: /Submit Volunteer Availability/i })
         ).toBeInTheDocument();
+        expect(screen.queryByText(/users without OSM can still sign in with their email/i)).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Sign in with OSM/i })).toHaveAttribute(
             'href',
             'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F'
@@ -1189,7 +1202,108 @@ describe('VolunteerPortalApp', () => {
             screen.queryByRole('button', { name: /Continue without signing in/i })
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole('heading', { name: /Sign in with Online Scout Manager/i })
+            screen.queryByRole('heading', { name: /Sign in to load your profile/i })
         ).not.toBeInTheDocument();
+    });
+
+    it('reads ?token= from the URL and opens the personal returning view instead of the logged-out sign-in gate', async () => {
+        const returningState: VolunteerPortalStateDTO = {
+            mode: 'returning',
+            profile: {
+                id: 14,
+                firstName: 'Sam',
+                lastName: 'Kerr',
+                email: 'sam@example.org',
+                pathway: 'expeditions',
+                holdsAdultRole: true,
+                holdsScoutsPvg: null,
+                permitsQualifications: [],
+                nonEventRoles: [],
+            },
+            availability: [],
+            events: SAMPLE_EVENTS,
+            nonEventRoles: [],
+            accountExists: false,
+            emailMismatch: false,
+            magicTokenValid: true,
+        };
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => returningState,
+        });
+
+        window.history.replaceState({}, '', '/volunteer-portal/?token=email-link-tok-999');
+        try {
+            render(<VolunteerPortalApp configOverride={{ currentUser: null }} />);
+
+            await waitFor(() => {
+                expect(screen.getByRole('heading', { name: /^Welcome back$/i })).toBeInTheDocument();
+            });
+            expect(fetchMock).toHaveBeenCalledWith(
+                '/wp-json/ems/v1/volunteers/portal-state?token=email-link-tok-999',
+                expect.any(Object)
+            );
+            expect(
+                screen.queryByRole('heading', { name: /Sign in to load your profile/i })
+            ).not.toBeInTheDocument();
+        } finally {
+            window.history.replaceState({}, '', '/');
+        }
+    });
+
+    it('displays plain-language availability in returning summary matching confirmation emails', async () => {
+        const returningState: VolunteerPortalStateDTO = {
+            mode: 'returning',
+            profile: {
+                id: 15,
+                firstName: 'Alex',
+                lastName: 'Reid',
+                email: 'alex@example.org',
+                pathway: 'expeditions',
+                holdsAdultRole: true,
+                holdsScoutsPvg: null,
+                permitsQualifications: [],
+                nonEventRoles: [],
+            },
+            availability: [
+                {
+                    expeditionPostId: 101,
+                    status: 'yes',
+                    attendanceScope: 'full',
+                    partialDays: [],
+                    partialNights: [],
+                },
+                {
+                    expeditionPostId: 102,
+                    status: 'if_needed',
+                    attendanceScope: 'partial',
+                    partialDays: ['2026-06-06'],
+                    partialNights: [],
+                    partialOvernight: 'no',
+                },
+            ],
+            events: SAMPLE_EVENTS,
+            nonEventRoles: [],
+            accountExists: false,
+            emailMismatch: false,
+            magicTokenValid: true,
+        };
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => returningState,
+        });
+
+        render(
+            <VolunteerPortalApp
+                configOverride={{ currentUser: null, magicToken: 'valid-magic-tok' }}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText(/Yes, entire event/i)).toBeInTheDocument();
+        });
+        expect(screen.getByText(/If Needed, some of it/i)).toBeInTheDocument();
     });
 });

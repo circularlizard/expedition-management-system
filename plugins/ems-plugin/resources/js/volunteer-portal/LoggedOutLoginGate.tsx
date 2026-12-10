@@ -46,9 +46,9 @@ export const LoggedOutLoginGate: React.FC<LoggedOutLoginGateProps> = ({
             <div className="ems-vp-login-banner ems-vp-login-banner--osm" role="region" aria-label="Sign in with OSM">
                 <div className="ems-vp-login-banner-content">
                     <span>
-                        <strong>Have an Online Scout Manager (OSM) or portal account?</strong>{' '}
-                        Sign in to load your saved profile and pre-fill your details — users
-                        without OSM can still sign in with their email.
+                        <strong>Have an Online Scout Manager (OSM) account?</strong>{' '}
+                        Sign in to load your saved profile and pre-fill your details, or
+                        complete the form below without signing in.
                     </span>
                 </div>
                 <div className="oauth-login-button-container">
@@ -64,16 +64,17 @@ export const LoggedOutLoginGate: React.FC<LoggedOutLoginGateProps> = ({
             aria-labelledby="ems-vp-login-gate-heading"
         >
             <div className="ems-vp-login-gate-body">
-                <span className="ems-vp-login-gate-badge">Recommended</span>
                 <h2 id="ems-vp-login-gate-heading" className="ems-vp-login-gate-title">
-                    Sign in with Online Scout Manager (OSM)
+                    Sign in to load your profile
                 </h2>
                 <p className="ems-vp-login-gate-desc">
-                    Use your <strong>OSM</strong> account to sign in quickly, pre-fill your
-                    details, and view or update your saved expedition availability anytime.{' '}
-                    <strong>Don&apos;t have an OSM account?</strong> Users without OSM can still
-                    sign in on the login page using their portal account, or{' '}
-                    <strong>continue without signing in</strong> below.
+                    Use your <strong>Online Scout Manager (OSM)</strong> account to pre-fill your
+                    details and view or update your saved availability.
+                    <br />
+                    <strong>Don&apos;t have an OSM account?</strong> Click{' '}
+                    <strong>Continue without signing in</strong> to submit your details and
+                    availability directly — your confirmation email includes a personal link to
+                    update your response anytime, with no account signup needed.
                 </p>
                 <div className="ems-vp-login-gate-actions">
                     <div className="oauth-login-button-container">
@@ -87,10 +88,6 @@ export const LoggedOutLoginGate: React.FC<LoggedOutLoginGateProps> = ({
                         Continue without signing in
                     </button>
                 </div>
-                <p className="ems-vp-login-gate-note">
-                    Prefer to skip login? Click <strong>Continue without signing in</strong> to
-                    open the volunteer availability form directly.
-                </p>
             </div>
         </section>
     );

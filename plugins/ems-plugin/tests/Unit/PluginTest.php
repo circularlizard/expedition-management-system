@@ -321,8 +321,13 @@ class PluginTest extends EMSTestCase {
             return true;
         } );
 
-        $plugin = new Plugin();
-        $output = $plugin->render_volunteer_portal_shortcode();
+        $_GET['token'] = 'email-magic-token-123';
+        try {
+            $plugin = new Plugin();
+            $output = $plugin->render_volunteer_portal_shortcode();
+        } finally {
+            unset( $_GET['token'] );
+        }
 
         $this->assertSame( '<div id="ems-volunteer-portal-root" class="ems-volunteer-root"></div>', $output );
         $this->assertArrayHasKey( 'ems-volunteer-portal', $localized );
@@ -330,6 +335,7 @@ class PluginTest extends EMSTestCase {
 
         $data = $localized['ems-volunteer-portal']['data'];
         $this->assertNull( $data['currentUser'] );
+        $this->assertSame( 'email-magic-token-123', $data['magicToken'] );
         $this->assertSame( 'https://example.org/volunteer-portal/', $data['portalUrl'] );
         $this->assertSame(
             'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F',

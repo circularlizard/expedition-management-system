@@ -845,7 +845,7 @@ class Email_Template_Registry {
 				'reply_to_option'   => 'ems_volunteer_signup_confirmation_reply_to',
 				'body_option'       => 'ems_volunteer_signup_confirmation_body',
 				'default_subject'   => '[{{site_name}}] Volunteer Availability Confirmation',
-				'default_body'      => "<p>Hi {{volunteer_name}},</p>\n<p>Thank you for {{action_label}} your volunteer details with {{site_name}}.</p>\n<p><strong>Compliance &amp; Permits:</strong></p>\n{{compliance_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Expedition Availability (Yes / If Needed):</strong></p>\n{{availability_summary}}\n<p>You can update your availability or details at any time using your personal link:<br><a href=\"{{magic_link_url}}\">{{magic_link_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>",
+				'default_body'      => "<p>Hi {{volunteer_name}},</p>\n<p>Thank you for {{action_label}} your volunteer details with {{site_name}}.</p>\n<p><strong>Expedition Availability (Yes / If Needed):</strong></p>\n{{availability_summary}}\n<p><strong>Maximum Event Limits:</strong></p>\n{{event_limits_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Scouts Role, PVG &amp; Permits:</strong></p>\n{{compliance_summary}}\n<p>You can update your availability or details at any time using your personal link:</p>\n<p><a href=\"{{magic_link_url}}\">{{magic_link_url}}</a></p>\n<p>If you have any questions, please contact us at <a href=\"mailto:expeditions@sesscouts.org.uk\">expeditions@sesscouts.org.uk</a>.</p>\n<p>Regards,<br>{{site_name}}</p>",
 				'addressing_policy' => array(
 					'primary_to'              => 'volunteer',
 					'cc_rules'                => array(),
@@ -857,9 +857,10 @@ class Email_Template_Registry {
 				'tokens'            => array(
 					array( 'token' => '{{volunteer_name}}', 'label' => 'Volunteer Name', 'description' => 'Volunteer full name', 'example' => 'Jane Doe' ),
 					array( 'token' => '{{action_label}}', 'label' => 'Action Label', 'description' => 'submitting / updating', 'example' => 'submitting' ),
-					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary of adult role, membership, PVG, permits', 'example' => '<ul><li>Adult Role: Yes</li></ul>' ),
-					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list of non-event roles', 'example' => '<p>None</p>' ),
 					array( 'token' => '{{availability_summary}}', 'label' => 'Availability Summary', 'description' => 'HTML summary of Yes / If Needed events', 'example' => '<p>None</p>' ),
+					array( 'token' => '{{event_limits_summary}}', 'label' => 'Event Limits Summary', 'description' => 'HTML summary of maximum Practice / Qualifier / Total limits', 'example' => '<ul><li>Max Practice: 2</li></ul>' ),
+					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list of non-event roles', 'example' => '<p>None</p>' ),
+					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary of adult role, membership, PVG, permits', 'example' => '<ul><li>Adult Role: Yes</li></ul>' ),
 					array( 'token' => '{{magic_link_url}}', 'label' => 'Magic Link URL', 'description' => 'Returning portal link', 'example' => 'https://example.org/volunteer-portal/?token=...' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
@@ -876,7 +877,7 @@ class Email_Template_Registry {
 				'reply_to_option'   => 'ems_volunteer_signup_admin_reply_to',
 				'body_option'       => 'ems_volunteer_signup_admin_body',
 				'default_subject'   => '[{{site_name}}] Volunteer {{action_title}}: {{volunteer_name}}',
-				'default_body'      => "<p>A volunteer has {{action_label}} their details via the Volunteer Portal.</p>\n<p><strong>Name:</strong> {{volunteer_name}}<br><strong>Email:</strong> {{volunteer_email}}<br><strong>Phone:</strong> {{volunteer_phone}}<br><strong>Pathway:</strong> {{pathway}}</p>\n<p><strong>Compliance &amp; Permits:</strong></p>\n{{compliance_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Expedition Availability:</strong></p>\n{{availability_summary}}",
+				'default_body'      => "<p>A volunteer has {{action_label}} their details via the Volunteer Portal.</p>\n<p><strong>Name:</strong> {{volunteer_name}}<br><strong>Email:</strong> {{volunteer_email}}<br><strong>Phone:</strong> {{volunteer_phone}}<br><strong>Pathway:</strong> {{pathway}}</p>\n<p><strong>Expedition Availability:</strong></p>\n{{availability_summary}}\n<p><strong>Maximum Event Limits:</strong></p>\n{{event_limits_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Scouts Role, PVG &amp; Permits:</strong></p>\n{{compliance_summary}}",
 				'addressing_policy' => array(
 					'primary_to'              => 'admin',
 					'cc_rules'                => array(),
@@ -892,9 +893,10 @@ class Email_Template_Registry {
 					array( 'token' => '{{action_title}}', 'label' => 'Action Title', 'description' => 'Sign-Up / Update', 'example' => 'Sign-Up' ),
 					array( 'token' => '{{action_label}}', 'label' => 'Action Label', 'description' => 'submitted / updated', 'example' => 'submitted' ),
 					array( 'token' => '{{pathway}}', 'label' => 'Pathway', 'description' => 'expeditions / non_event / both', 'example' => 'both' ),
-					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary', 'example' => '' ),
-					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list', 'example' => '' ),
 					array( 'token' => '{{availability_summary}}', 'label' => 'Availability Summary', 'description' => 'HTML summary', 'example' => '' ),
+					array( 'token' => '{{event_limits_summary}}', 'label' => 'Event Limits Summary', 'description' => 'HTML summary of maximum Practice / Qualifier / Total limits', 'example' => '' ),
+					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list', 'example' => '' ),
+					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary', 'example' => '' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
 			)

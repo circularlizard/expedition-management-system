@@ -257,12 +257,10 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                                 <span
                                                     className={`ems-vp-badge ems-vp-badge-status-${entry.status}`}
                                                 >
-                                                    {entry.status === 'yes' ? 'Yes' : 'If Needed'}
-                                                </span>
-                                                <span className="ems-vp-badge">
+                                                    {entry.status === 'yes' ? 'Yes' : 'If Needed'},{' '}
                                                     {entry.attendanceScope === 'partial'
-                                                        ? 'Some of it'
-                                                        : 'Entire event'}
+                                                        ? 'some of it'
+                                                        : 'entire event'}
                                                 </span>
                                             </div>
                                             <h4 className="ems-vp-event-title">

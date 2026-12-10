@@ -108,6 +108,7 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 		}
 
 		$complianceSummary    = $this->format_volunteer_compliance_html( $payload );
+		$eventLimitsSummary   = $this->format_volunteer_event_limits_html( $payload );
 		$nonEventRolesSummary = $this->format_volunteer_non_event_roles_html( (array) ( $payload['non_event_roles'] ?? array() ) );
 		$availabilitySummary  = $this->format_volunteer_availability_html( $availability, $eventsById );
 
@@ -120,6 +121,7 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			'{{action_label}}'            => $isNew ? 'submitting' : 'updating',
 			'{{action_title}}'            => $isNew ? 'Sign-Up' : 'Update',
 			'{{compliance_summary}}'      => $complianceSummary,
+			'{{event_limits_summary}}'    => $eventLimitsSummary,
 			'{{non_event_roles_summary}}' => $nonEventRolesSummary,
 			'{{availability_summary}}'    => $availabilitySummary,
 			'{{magic_link_url}}'          => esc_url( $magicUrl ),
@@ -212,23 +214,32 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			$items[] = '<li><strong>Permits &amp; Qualifications:</strong> ' . $permText . '</li>';
 		}
 
-		$limitParts = array();
+		if ( empty( $items ) ) {
+			return '<p><em>None specified</em></p>';
+		}
+		return '<ul>' . implode( '', $items ) . '</ul>';
+	}
+
+	/**
+	 * Formats any set maximum event limits (Practice / Qualifier / Total).
+	 *
+	 * @param array<string, mixed> $payload
+	 */
+	private function format_volunteer_event_limits_html( array $payload ): string {
 		$limitLabels = array(
 			'max_practice_events'  => 'Max Practice',
 			'max_qualifier_events' => 'Max Qualifier',
 			'max_total_events'     => 'Max Total',
 		);
+		$items = array();
 		foreach ( $limitLabels as $key => $label ) {
 			if ( isset( $payload[ $key ] ) && $payload[ $key ] !== '' && $payload[ $key ] !== null ) {
-				$limitParts[] = esc_html( $label ) . ': ' . (int) $payload[ $key ];
+				$items[] = '<li><strong>' . esc_html( $label ) . ':</strong> ' . (int) $payload[ $key ] . '</li>';
 			}
-		}
-		if ( ! empty( $limitParts ) ) {
-			$items[] = '<li><strong>Event Limit Preferences:</strong> ' . implode( ', ', $limitParts ) . '</li>';
 		}
 
 		if ( empty( $items ) ) {
-			return '<p><em>None specified</em></p>';
+			return '<p><em>No maximum limits set</em></p>';
 		}
 		return '<ul>' . implode( '', $items ) . '</ul>';
 	}
@@ -252,6 +263,9 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 	}
 
 	/**
+	 * Formats volunteer availability leading with expedition dates (and time context),
+	 * followed by expedition name and plain-language availability.
+	 *
 	 * @param array<int, array<string, mixed>> $availability
 	 * @param array<int, array<string, mixed>> $eventsById
 	 */
@@ -268,9 +282,9 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			$expId = (int) ( $entry['expeditionId'] ?? $entry['expedition_post_id'] ?? 0 );
 			$ev    = $eventsById[ $expId ] ?? array();
 			$title = trim( (string) ( $entry['title'] ?? $ev['post_title'] ?? $ev['title'] ?? "Expedition #{$expId}" ) );
-			$dates = trim( (string) ( $ev['ems_start_date'] ?? $entry['startDate'] ?? '' ) );
-			$scope       = strtolower( trim( (string) ( $entry['attendanceScope'] ?? 'full' ) ) );
-			$notes       = trim( (string) ( $entry['partialNotes'] ?? '' ) );
+			$dateContext = $this->format_volunteer_event_date_context( $entry, $ev );
+			$scope       = strtolower( trim( (string) ( $entry['attendanceScope'] ?? $entry['attendance_scope'] ?? 'full' ) ) );
+			$notes       = trim( (string) ( $entry['partialNotes'] ?? $entry['partial_notes'] ?? '' ) );
 			$partialDays = $entry['partialDays'] ?? $entry['partial_days'] ?? ( is_array( $entry['partialDetails'] ?? null ) ? ( $entry['partialDetails']['days'] ?? array() ) : array() );
 			$daysList    = is_array( $partialDays )
 				? array_values( array_filter( array_map( static fn( $d ): string => trim( (string) $d ), $partialDays ) ) )
@@ -281,18 +295,34 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 				: array();
 			$overnight   = strtolower( trim( (string) ( $entry['partialOvernight'] ?? $entry['partial_overnight'] ?? ( is_array( $entry['partialDetails'] ?? null ) ? ( $entry['partialDetails']['canStayOvernight'] ?? '' ) : '' ) ) ) );
 
-			$line = '<strong>' . esc_html( $title ) . '</strong>';
-			if ( $dates !== '' ) {
-				$line .= ' (' . esc_html( $dates ) . ')';
+			$statusPrefix = $status === 'if_needed' ? 'If Needed' : 'Yes';
+			$plainAvailability = $scope === 'partial'
+				? "{$statusPrefix}, some of it"
+				: "{$statusPrefix}, entire event";
+
+			$parts = array();
+			if ( $dateContext !== '' ) {
+				$parts[] = '<strong>' . esc_html( $dateContext ) . '</strong>';
 			}
-			$line .= ' — ' . ( $status === 'if_needed' ? 'If Needed' : 'Yes' );
+			$parts[] = '<strong>' . esc_html( $title ) . '</strong>';
+			$parts[] = esc_html( $plainAvailability );
+			$line    = implode( ' — ', $parts );
+
 			if ( $scope === 'partial' ) {
 				$partialParts = array();
 				if ( ! empty( $daysList ) ) {
-					$partialParts[] = 'Days: ' . esc_html( implode( ', ', $daysList ) );
+					$formattedDays = array_map(
+						fn( string $d ): string => esc_html( $this->format_partial_date_label( $d, false ) ),
+						$daysList
+					);
+					$partialParts[] = 'Days: ' . implode( ', ', $formattedDays );
 				}
 				if ( ! empty( $nightsList ) ) {
-					$partialParts[] = 'Nights: ' . esc_html( implode( ', ', $nightsList ) );
+					$formattedNights = array_map(
+						fn( string $n ): string => esc_html( $this->format_partial_date_label( $n, true ) ),
+						$nightsList
+					);
+					$partialParts[] = 'Overnights: ' . implode( ', ', $formattedNights );
 				}
 				if ( $overnight === 'yes' ) {
 					$partialParts[] = 'Overnight: Yes';
@@ -304,9 +334,9 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 				if ( $notes !== '' ) {
 					$partialParts[] = esc_html( $notes );
 				}
-				$line .= ' (Partial' . ( ! empty( $partialParts ) ? ' — ' . implode( '; ', $partialParts ) : '' ) . ')';
-			} else {
-				$line .= ' (Full)';
+				if ( ! empty( $partialParts ) ) {
+					$line .= ' (' . implode( '; ', $partialParts ) . ')';
+				}
 			}
 			$items[] = '<li>' . $line . '</li>';
 		}
@@ -315,6 +345,67 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			return '<p><em>No expedition weekends selected</em></p>';
 		}
 		return '<ul>' . implode( '', $items ) . '</ul>';
+	}
+
+	/**
+	 * Formats the expedition date range and optional start/end time context.
+	 *
+	 * @param array<string, mixed> $entry
+	 * @param array<string, mixed> $ev
+	 */
+	private function format_volunteer_event_date_context( array $entry, array $ev ): string {
+		$startDate = trim( (string) ( $ev['ems_start_date'] ?? $ev['startDate'] ?? $entry['startDate'] ?? $entry['date'] ?? '' ) );
+		$endDate   = trim( (string) ( $ev['ems_end_date'] ?? $ev['endDate'] ?? $entry['endDate'] ?? '' ) );
+		$startTime = trim( (string) ( $ev['ems_start_time'] ?? $ev['startTime'] ?? $entry['startTime'] ?? '' ) );
+		$endTime   = trim( (string) ( $ev['ems_end_time'] ?? $ev['endTime'] ?? $entry['endTime'] ?? '' ) );
+
+		if ( $startDate === '' ) {
+			return '';
+		}
+
+		$dateLabel = $startDate;
+		try {
+			$startDt = new \DateTimeImmutable( $startDate );
+			$endDt   = $endDate !== '' ? new \DateTimeImmutable( $endDate ) : $startDt;
+			if ( $endDt <= $startDt ) {
+				$dateLabel = $startDt->format( 'j M Y' );
+			} elseif ( $startDt->format( 'Y-m' ) === $endDt->format( 'Y-m' ) ) {
+				$dateLabel = $startDt->format( 'j' ) . '–' . $endDt->format( 'j M Y' );
+			} elseif ( $startDt->format( 'Y' ) === $endDt->format( 'Y' ) ) {
+				$dateLabel = $startDt->format( 'j M' ) . ' – ' . $endDt->format( 'j M Y' );
+			} else {
+				$dateLabel = $startDt->format( 'j M Y' ) . ' – ' . $endDt->format( 'j M Y' );
+			}
+		} catch ( \Throwable ) {
+			if ( $endDate !== '' && $endDate !== $startDate ) {
+				$dateLabel = $startDate . ' – ' . $endDate;
+			}
+		}
+
+		if ( $startTime !== '' && $endTime !== '' ) {
+			return $dateLabel . ' (' . $startTime . ' – ' . $endTime . ')';
+		}
+		if ( $startTime !== '' ) {
+			return $dateLabel . ' (from ' . $startTime . ')';
+		}
+		if ( $endTime !== '' ) {
+			return $dateLabel . ' (until ' . $endTime . ')';
+		}
+
+		return $dateLabel;
+	}
+
+	private function format_partial_date_label( string $value, bool $isNight ): string {
+		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) === 1 ) {
+			try {
+				$dt    = new \DateTimeImmutable( $value );
+				$label = $dt->format( 'D j M' );
+				return $isNight ? $label . ' Overnight' : $label;
+			} catch ( \Throwable ) {
+				return $value;
+			}
+		}
+		return $value;
 	}
 
 	/**

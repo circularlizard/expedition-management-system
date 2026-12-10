@@ -1203,12 +1203,14 @@ class Settings_Page {
 					<?php esc_html_e( 'EMS Shortcode & Integration Reference', 'ems-plugin' ); ?>
 				</h2>
 				<p style="font-size: 14px; line-height: 1.6; color: #50575e;">
-					<?php esc_html_e( 'The Expedition Management System provides five frontend shortcodes that allow you to embed interactive portals, leader dashboards, volunteer forms, fast-track registration banners, and route card tools into any WordPress page, Elementor layout, or block template.', 'ems-plugin' ); ?>
+					<?php esc_html_e( 'The Expedition Management System provides seven frontend shortcodes that allow you to embed interactive portals, offer confirmation pages, leader dashboards, volunteer portals, fast-track registration banners, and route card tools into any WordPress page, Elementor layout, or block template.', 'ems-plugin' ); ?>
 				</p>
 				<p style="margin-bottom: 0;">
 					<strong><?php esc_html_e( 'Quick Jump:', 'ems-plugin' ); ?></strong>
 					<a href="#sc-portal" style="margin-left: 8px;"><code>[ems-portal]</code></a> &bull;
+					<a href="#sc-offer-confirm" style="margin-left: 8px;"><code>[ems-offer-confirm]</code></a> &bull;
 					<a href="#sc-leader" style="margin-left: 8px;"><code>[ems-leader-dashboard]</code></a> &bull;
+					<a href="#sc-volunteer-portal" style="margin-left: 8px;"><code>[ems-volunteer-portal]</code></a> &bull;
 					<a href="#sc-volunteer" style="margin-left: 8px;"><code>[ems-volunteer-signup]</code></a> &bull;
 					<a href="#sc-banner" style="margin-left: 8px;"><code>[ems_signup_banner]</code></a> &bull;
 					<a href="#sc-route" style="margin-left: 8px;"><code>[ems_route_card_studio]</code></a>
@@ -1250,6 +1252,22 @@ class Settings_Page {
 				<pre style="background: #f6f7f7; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; overflow-x: auto;"><code>[ems-portal]</code></pre>
 			</div>
 
+			<!-- 1b. [ems-offer-confirm] -->
+			<div id="sc-offer-confirm" class="card" style="max-width: 100%; padding: 20px 24px; margin-bottom: 24px;">
+				<h3 style="margin-top: 0; font-size: 1.25em;">
+					<code style="font-size: 1.1em; background: #f0f0f1; padding: 3px 8px; border-radius: 4px; color: #5c2d8b;">[ems-offer-confirm]</code>
+					<span style="font-weight: normal; margin-left: 8px; color: #646970;">— <?php esc_html_e( 'Signed Place Offer Confirmation Page', 'ems-plugin' ); ?></span>
+				</h3>
+				<p style="font-size: 14px; line-height: 1.5;">
+					<?php esc_html_e( 'Renders the passwordless Place Offer response view for signed HMAC email action links (?t=...). Strictly read-only on GET; only parent/carer or adult networker tokens can submit Accept, Query, or Decline responses.', 'ems-plugin' ); ?>
+				</p>
+				<ul style="list-style-type: disc; margin-left: 20px; color: #50575e; font-size: 13px;">
+					<li><?php esc_html_e( 'Feature Flag: Controlled by the "notifications" flag. Wrapped in Shortcode_Boundary and React ModuleErrorBoundary.', 'ems-plugin' ); ?></li>
+					<li><?php esc_html_e( 'Query Parameter: ?t=<signed-token> (optional ?action=accept|query|decline to pre-select UI tab without mutating state).', 'ems-plugin' ); ?></li>
+				</ul>
+				<pre style="background: #f6f7f7; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; overflow-x: auto;"><code>[ems-offer-confirm]</code></pre>
+			</div>
+
 			<!-- 2. [ems-leader-dashboard] -->
 			<div id="sc-leader" class="card" style="max-width: 100%; padding: 20px 24px; margin-bottom: 24px;">
 				<h3 style="margin-top: 0; font-size: 1.25em;">
@@ -1283,6 +1301,22 @@ class Settings_Page {
 				</ul>
 				<h4 style="margin: 15px 0 6px;"><?php esc_html_e( 'Example Usage:', 'ems-plugin' ); ?></h4>
 				<pre style="background: #f6f7f7; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; overflow-x: auto;"><code>[ems-leader-dashboard]</code></pre>
+			</div>
+
+			<!-- 3a. [ems-volunteer-portal] -->
+			<div id="sc-volunteer-portal" class="card" style="max-width: 100%; padding: 20px 24px; margin-bottom: 24px;">
+				<h3 style="margin-top: 0; font-size: 1.25em;">
+					<code style="font-size: 1.1em; background: #f0f0f1; padding: 3px 8px; border-radius: 4px; color: #5c2d8b;">[ems-volunteer-portal]</code>
+					<span style="font-weight: normal; margin-left: 8px; color: #646970;">— <?php esc_html_e( 'Volunteer Sign-Up & Returning Availability Portal', 'ems-plugin' ); ?></span>
+				</h3>
+				<p style="font-size: 14px; line-height: 1.5;">
+					<?php esc_html_e( 'Mounts the full Volunteer Portal (scoped inside .ems-volunteer-root), supporting OSM sign-in, guest sign-up, returning personal magic links (?token=...), partial day/overnight availability, maximum event limits, and behind-the-scenes support roles.', 'ems-plugin' ); ?>
+				</p>
+				<ul style="list-style-type: disc; margin-left: 20px; color: #50575e; font-size: 13px;">
+					<li><?php esc_html_e( 'Feature Flag: Controlled by the "volunteers" flag. Wrapped in Shortcode_Boundary and React ModuleErrorBoundary.', 'ems-plugin' ); ?></li>
+					<li><?php esc_html_e( 'Query Parameter: ?token=<signed-magic-token> (or ?ems_volunteer_token=...) to load a returning volunteer summary and edit availability.', 'ems-plugin' ); ?></li>
+				</ul>
+				<pre style="background: #f6f7f7; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; overflow-x: auto;"><code>[ems-volunteer-portal]</code></pre>
 			</div>
 
 			<!-- 3. [ems-volunteer-signup] -->

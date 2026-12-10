@@ -505,31 +505,64 @@ class VolunteerPortalTest extends EMSTestCase {
 		);
 		$this->assertNull( $emptyIcs );
 
-		// 3. NotificationsModule dispatches both volunteer confirmation (with .ics) and admin notice.
+		// 3. NotificationsModule dispatches both volunteer confirmation (with .ics) and admin notice,
+		//    leading with dates, plain-language availability, limits, roles, compliance, magic link on own line, and contact email.
 		$sentCalls = array();
 		Functions\when( 'wp_mail' )->alias( function ( $to, $subject, $message, $headers = array(), $attachments = array() ) use ( &$sentCalls ) {
 			$sentCalls[] = array(
 				'to'          => $to,
 				'subject'     => $subject,
+				'message'     => $message,
 				'attachments' => $attachments,
 			);
 			return true;
 		} );
 
+		$eventsById[10]['ems_start_time'] = '09:00';
+		$eventsById[10]['ems_end_time']   = '16:30';
+		$eventsById[12] = array(
+			'ID'             => 12,
+			'post_title'     => 'Gold Qualifier Cairngorms',
+			'ems_start_date' => '2026-10-03',
+			'ems_end_date'   => '2026-10-05',
+			'ems_start_time' => '08:30',
+			'ems_end_time'   => '17:00',
+		);
+
 		$mod = new NotificationsModule();
 		$mod->on_volunteer_signup(
 			array(
-				'volunteer_id'    => 88,
-				'is_new'          => true,
-				'email'           => 'vol@example.org',
-				'first_name'      => 'Jane',
-				'last_name'       => 'Doe',
-				'pathway'         => 'both',
-				'availability'    => array(
-					array( 'expeditionId' => 10, 'status' => 'yes', 'attendanceScope' => 'full' ),
+				'volunteer_id'             => 88,
+				'is_new'                   => true,
+				'email'                    => 'vol@example.org',
+				'first_name'               => 'Jane',
+				'last_name'                => 'Doe',
+				'pathway'                  => 'both',
+				'holds_adult_role'         => true,
+				'scouts_membership_number' => '123456',
+				'permits_qualifications'   => array(
+					'slugs'         => array( 'hillwalking_t1_summer_leadership' ),
+					'other_details' => '',
 				),
-				'events_by_id'    => $eventsById,
-				'magic_link_url'  => 'https://example.org/volunteer-portal/?token=abc',
+				'non_event_roles'          => array( 'equipment_kit_support' ),
+				'max_practice_events'      => 2,
+				'max_qualifier_events'     => 1,
+				'max_total_events'         => 3,
+				'availability'             => array(
+					array( 'expeditionId' => 10, 'status' => 'yes', 'attendanceScope' => 'full' ),
+					array(
+						'expeditionId'     => 12,
+						'status'           => 'if_needed',
+						'attendanceScope'  => 'partial',
+						'partialDays'      => array( '2026-10-03', '2026-10-04' ),
+						'partialNights'    => array( '2026-10-03' ),
+						'partialOvernight' => 'yes',
+						'partialNotes'     => 'Available Sat & Sun',
+					),
+					array( 'expeditionId' => 11, 'status' => 'no', 'attendanceScope' => 'full' ),
+				),
+				'events_by_id'             => $eventsById,
+				'magic_link_url'           => 'https://example.org/volunteer-portal/?token=abc',
 			)
 		);
 
@@ -539,6 +572,30 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringEndsWith( '.ics', $sentCalls[0]['attachments'][0] );
 		$this->assertSame( Volunteer_Constants::DEFAULT_ADMIN_EMAIL, $sentCalls[1]['to'] );
 		$this->assertEmpty( $sentCalls[1]['attachments'] );
+
+		$volunteerBody = $sentCalls[0]['message'];
+		// Leads with date + time context before expedition title and plain-language availability.
+		$this->assertStringContainsString(
+			'<strong>12–13 Sep 2026 (09:00 – 16:30)</strong> — <strong>Practice Weekend</strong> — Yes, entire event',
+			$volunteerBody
+		);
+		$this->assertStringContainsString(
+			'<strong>3–5 Oct 2026 (08:30 – 17:00)</strong> — <strong>Gold Qualifier Cairngorms</strong> — If Needed, some of it',
+			$volunteerBody
+		);
+		$this->assertStringContainsString( 'Days: Sat 3 Oct, Sun 4 Oct', $volunteerBody );
+		$this->assertStringContainsString( 'Overnights: Sat 3 Oct Overnight', $volunteerBody );
+		$this->assertStringContainsString( 'Overnight: Yes', $volunteerBody );
+		$this->assertStringNotContainsString( 'Qualifier Weekend', $volunteerBody );
+		// Clean sections for limits, roles, Scouts role/permits, magic link on own line, and contact email.
+		$this->assertStringContainsString( 'Max Practice:</strong> 2', $volunteerBody );
+		$this->assertStringContainsString( 'Max Qualifier:</strong> 1', $volunteerBody );
+		$this->assertStringContainsString( 'Max Total:</strong> 3', $volunteerBody );
+		$this->assertStringContainsString( 'Equipment & Kit Support', $volunteerBody );
+		$this->assertStringContainsString( 'Terrain 1 — Leadership', $volunteerBody );
+		$this->assertStringContainsString( 'Adult Role in Scouts:</strong> Yes', $volunteerBody );
+		$this->assertStringContainsString( '<p><a href="https://example.org/volunteer-portal/?token=abc">https://example.org/volunteer-portal/?token=abc</a></p>', $volunteerBody );
+		$this->assertStringContainsString( 'expeditions@sesscouts.org.uk', $volunteerBody );
 	}
 
 	public function test_public_events_expose_general_location_and_skip_raw_coordinates(): void {
@@ -731,9 +788,9 @@ class VolunteerPortalTest extends EMSTestCase {
 			)
 		);
 		$this->assertCount( 2, $bodies );
-		$this->assertStringContainsString( 'Max Practice: 2', $bodies[0] );
-		$this->assertStringContainsString( 'Max Qualifier: 1', $bodies[0] );
-		$this->assertStringContainsString( 'Max Total: 3', $bodies[0] );
+		$this->assertStringContainsString( 'Max Practice:</strong> 2', $bodies[0] );
+		$this->assertStringContainsString( 'Max Qualifier:</strong> 1', $bodies[0] );
+		$this->assertStringContainsString( 'Max Total:</strong> 3', $bodies[0] );
 	}
 
 	public function test_portal_settings_endpoints_validate_and_persist_non_event_roles_and_admin_email(): void {

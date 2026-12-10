@@ -28,6 +28,12 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
                   .emsVolunteerPortal ?? {})
             : {};
     const merged = { ...winConfig, ...override };
+    const urlMagicToken =
+        typeof window !== 'undefined' && override?.magicToken === undefined
+            ? new URLSearchParams(window.location.search).get('token') ||
+              new URLSearchParams(window.location.search).get('ems_volunteer_token') ||
+              ''
+            : '';
     return {
         restUrl: merged.restUrl || '/wp-json/ems/v1',
         nonce: merged.nonce || '',
@@ -37,7 +43,7 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
         pluginUrl: merged.pluginUrl || '',
         osmLogoUrl: merged.osmLogoUrl || '/wp-content/uploads/2026/02/osm-logo-wo.webp',
         currentUser: merged.currentUser ?? null,
-        magicToken: merged.magicToken || '',
+        magicToken: merged.magicToken || urlMagicToken,
         nonEventRoles:
             Array.isArray(merged.nonEventRoles) && merged.nonEventRoles.length > 0
                 ? merged.nonEventRoles
@@ -555,7 +561,16 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     </h2>
                     <p>
                         {submitSuccess.message ||
-                            'Your details and availability have been recorded, and a confirmation email has been sent.'}
+                            'Your details and availability have been recorded, and a confirmation email has been sent.'}{' '}
+                        Your confirmation email includes your personal update link (and an updated
+                        calendar .ics file if you selected expedition dates). Questions? Contact{' '}
+                        <a
+                            href="mailto:expeditions@sesscouts.org.uk"
+                            className="ems-vp-inline-link"
+                        >
+                            expeditions@sesscouts.org.uk
+                        </a>
+                        .
                     </p>
 
                     {(maxPracticeEvents.trim() !== '' ||

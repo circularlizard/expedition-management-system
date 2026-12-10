@@ -241,4 +241,27 @@ describe('OfferConfirmApp', () => {
         expect(screen.getByText(/This team allocation was updated/i)).toBeDefined();
         expect(screen.getByRole('link', { name: /Go to Expedition Portal/i })).toBeDefined();
     });
+
+    it('never renders self-approval controls when actor_role is explorer', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_exp_role&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () =>
+                makeOfferDTO({
+                    actor_role: 'explorer',
+                    can_respond: true,
+                }),
+        });
+
+        render(<OfferConfirmApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText(/Response Already Recorded/i)).toBeDefined();
+        });
+
+        expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Confirm Acceptance' })).toBeNull();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
 });

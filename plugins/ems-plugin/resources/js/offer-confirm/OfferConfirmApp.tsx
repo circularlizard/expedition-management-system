@@ -102,8 +102,15 @@ export const OfferConfirmApp: React.FC = () => {
         }
     };
 
+    const canRespond = (offerData: PublicOfferTokenDTO): boolean => {
+        if (offerData.actor_role === 'explorer') {
+            return false;
+        }
+        return Boolean(offerData.can_respond) && !offerData.is_expired && !offerData.is_superseded;
+    };
+
     const canSubmit = (): boolean => {
-        if (!offer || !offer.can_respond || offer.is_expired || offer.is_superseded || !selectedAction || submitting) {
+        if (!offer || !canRespond(offer) || !selectedAction || submitting) {
             return false;
         }
         if (selectedAction === 'accept') {
@@ -270,7 +277,7 @@ export const OfferConfirmApp: React.FC = () => {
                                     Go to Expedition Portal
                                 </a>
                             </div>
-                        ) : !offer.can_respond ? (
+                        ) : !canRespond(offer) ? (
                             <div className="ems-offer-confirm-alert ems-offer-confirm-alert--info" role="status">
                                 <strong>Response Already Recorded ({formatOfferStatus(offer.offer_status)})</strong>
                                 <p>

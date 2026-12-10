@@ -824,7 +824,7 @@ class Plugin {
 	public function render_volunteer_signup_shortcode(): string {
 		return \EMS\Core\Shortcode_Boundary::execute( function() {
 			if ( ! \EMS\Core\Feature_Flags::is_enabled( 'volunteers' ) ) {
-				return '<div class="ems-error-boundary ems-shortcode-disabled"><p>Volunteer signup is currently disabled or undergoing maintenance.</p></div>';
+				return '<div class="ems-volunteer-root"><div class="ems-error-boundary ems-shortcode-disabled"><p>Volunteer signup is currently disabled or undergoing maintenance.</p></div></div>';
 			}
 
 			wp_enqueue_style( 'ems-portal' );
@@ -853,7 +853,7 @@ class Plugin {
 				)
 			);
 
-			return '<div id="ems-volunteer-signup-root"></div>';
+			return '<div id="ems-volunteer-signup-root" class="ems-volunteer-root"></div>';
 		}, array(), null, 'ems-volunteer-signup' );
 	}
 
@@ -872,8 +872,9 @@ class Plugin {
 
 			$current_user = wp_get_current_user();
 			$portal_url   = get_permalink() ?: home_url( add_query_arg( array(), $GLOBALS['wp']->request ?? '' ) );
-			$magic_token  = isset( $_GET['ems_volunteer_token'] )
-				? sanitize_text_field( wp_unslash( (string) $_GET['ems_volunteer_token'] ) )
+			$raw_magic_token = $_GET['token'] ?? ( $_GET['ems_volunteer_token'] ?? '' );
+			$magic_token     = $raw_magic_token !== ''
+				? sanitize_text_field( wp_unslash( (string) $raw_magic_token ) )
 				: '';
 
 			$raw_roles = get_option( 'ems_volunteer_non_event_roles', array() );
@@ -959,7 +960,7 @@ class Plugin {
 			}
 
 			if ( ! \EMS\Core\Feature_Flags::is_enabled( 'portal' ) ) {
-				return '<div class="ems-error-boundary ems-shortcode-disabled"><p>The portal is currently disabled or undergoing maintenance.</p></div>';
+				return '<div class="ems-portal-root"><div class="ems-error-boundary ems-shortcode-disabled"><p>The portal is currently disabled or undergoing maintenance.</p></div></div>';
 			}
 
 			wp_enqueue_style( 'ems-portal' );
@@ -988,7 +989,7 @@ class Plugin {
 				)
 			);
 
-			return '<div id="ems-portal-root"></div>';
+			return '<div id="ems-portal-root" class="ems-portal-root"></div>';
 		}, array(), null, 'ems-portal' );
 	}
 
