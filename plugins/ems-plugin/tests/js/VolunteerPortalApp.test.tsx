@@ -1126,6 +1126,7 @@ describe('VolunteerPortalApp', () => {
             name: /Sign in with Online Scout Manager \(OSM\)/i,
         });
         expect(osmHeading).toBeInTheDocument();
+        expect(screen.getByText(/users without OSM can still sign in/i)).toBeInTheDocument();
 
         // Form is gated/hidden until user chooses to continue without signing in
         expect(screen.queryByText('Bronze Training Weekend')).not.toBeInTheDocument();

@@ -46,8 +46,9 @@ export const LoggedOutLoginGate: React.FC<LoggedOutLoginGateProps> = ({
             <div className="ems-vp-login-banner ems-vp-login-banner--osm" role="region" aria-label="Sign in with OSM">
                 <div className="ems-vp-login-banner-content">
                     <span>
-                        <strong>Have an Online Scout Manager (OSM) account?</strong> Sign in to
-                        load your saved profile and pre-fill your details.
+                        <strong>Have an Online Scout Manager (OSM) or portal account?</strong>{' '}
+                        Sign in to load your saved profile and pre-fill your details — users
+                        without OSM can still sign in with their email.
                     </span>
                 </div>
                 <div className="oauth-login-button-container">
@@ -69,7 +70,10 @@ export const LoggedOutLoginGate: React.FC<LoggedOutLoginGateProps> = ({
                 </h2>
                 <p className="ems-vp-login-gate-desc">
                     Use your <strong>OSM</strong> account to sign in quickly, pre-fill your
-                    details, and view or update your saved expedition availability anytime.
+                    details, and view or update your saved expedition availability anytime.{' '}
+                    <strong>Don&apos;t have an OSM account?</strong> Users without OSM can still
+                    sign in on the login page using their portal account, or{' '}
+                    <strong>continue without signing in</strong> below.
                 </p>
                 <div className="ems-vp-login-gate-actions">
                     <div className="oauth-login-button-container">
