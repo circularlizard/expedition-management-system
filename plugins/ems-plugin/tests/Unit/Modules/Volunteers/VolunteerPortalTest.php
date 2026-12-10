@@ -155,6 +155,8 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertArrayHasKey( 'hillwalking_t1_summer_leadership', $permits );
 		$this->assertArrayHasKey( 'biking_e2_summer_supervisory', $permits );
 		$this->assertArrayHasKey( 'other', $permits );
+		$this->assertSame( 'Terrain 1 — Leadership', $permits['hillwalking_t1_summer_leadership'] );
+		$this->assertSame( 'Environment 2 — Supervisory', $permits['biking_e2_summer_supervisory'] );
 	}
 
 	public function test_signup_validation_enforces_adult_role_membership_and_rejects_invalid_permits(): void {
@@ -234,18 +236,31 @@ class VolunteerPortalTest extends EMSTestCase {
 			'nonEventRoles'          => array( 'equipment_kit_support' ),
 			'availability'           => array(
 				array(
-					'expeditionId'    => 101,
-					'status'          => 'no',
-					'attendanceScope' => 'partial',
-					'partialDays'     => array( '2026-05-02' ),
-					'partialNotes'    => 'Should be cleared when status is no',
+					'expeditionId'     => 101,
+					'status'           => 'no',
+					'attendanceScope'  => 'partial',
+					'partialDays'      => array( '2026-05-02' ),
+					'partialNights'    => array( '2026-05-02' ),
+					'partialOvernight' => 'yes',
+					'partialNotes'     => 'Should be cleared when status is no',
 				),
 				array(
-					'expeditionId'    => 102,
-					'status'          => 'if_needed',
-					'attendanceScope' => 'partial',
-					'partialDays'     => array( '2026-06-13', '2026-06-14' ),
-					'partialNotes'    => 'Saturday day only, no overnight',
+					'expeditionId'     => 102,
+					'status'           => 'if_needed',
+					'attendanceScope'  => 'partial',
+					'partialDays'      => array( '2026-06-13', '2026-06-14' ),
+					'partialNights'    => array( '2026-06-13' ),
+					'partialOvernight' => '',
+					'partialNotes'     => 'Friday/Saturday only, 1 night',
+				),
+				array(
+					'expeditionId'     => 103,
+					'status'           => 'yes',
+					'attendanceScope'  => 'full',
+					'partialDays'      => array( '2026-07-10' ),
+					'partialNights'    => array( '2026-07-10' ),
+					'partialOvernight' => 'yes',
+					'partialNotes'     => 'Should be cleared when scope is full',
 				),
 			),
 		) );
@@ -263,15 +278,32 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertNull( $capturedSave['holds_scouts_pvg'] );
 		$this->assertSame( 'Water safety', $capturedSave['permits_qualifications']['other_details'] );
 
-		$this->assertCount( 2, $capturedAvail );
+		$this->assertCount( 3, $capturedAvail );
 		$this->assertSame( 'full', $capturedAvail[0]['attendanceScope'] );
 		$this->assertSame( array(), $capturedAvail[0]['partialDays'] );
+		$this->assertSame( array(), $capturedAvail[0]['partialNights'] );
+		$this->assertSame( '', $capturedAvail[0]['partialOvernight'] );
 		$this->assertNull( $capturedAvail[0]['partialNotes'] );
 		$this->assertNull( $capturedAvail[0]['partialDetails'] );
 		$this->assertSame( 'partial', $capturedAvail[1]['attendanceScope'] );
 		$this->assertSame( array( '2026-06-13', '2026-06-14' ), $capturedAvail[1]['partialDays'] );
-		$this->assertSame( array( 'days' => array( '2026-06-13', '2026-06-14' ) ), $capturedAvail[1]['partialDetails'] );
-		$this->assertSame( 'Saturday day only, no overnight', $capturedAvail[1]['partialNotes'] );
+		$this->assertSame( array( '2026-06-13' ), $capturedAvail[1]['partialNights'] );
+		$this->assertSame( '', $capturedAvail[1]['partialOvernight'] );
+		$this->assertSame(
+			array(
+				'days'             => array( '2026-06-13', '2026-06-14' ),
+				'nights'           => array( '2026-06-13' ),
+				'canStayOvernight' => '',
+			),
+			$capturedAvail[1]['partialDetails']
+		);
+		$this->assertSame( 'Friday/Saturday only, 1 night', $capturedAvail[1]['partialNotes'] );
+		$this->assertSame( 'full', $capturedAvail[2]['attendanceScope'] );
+		$this->assertSame( array(), $capturedAvail[2]['partialDays'] );
+		$this->assertSame( array(), $capturedAvail[2]['partialNights'] );
+		$this->assertSame( '', $capturedAvail[2]['partialOvernight'] );
+		$this->assertNull( $capturedAvail[2]['partialNotes'] );
+		$this->assertNull( $capturedAvail[2]['partialDetails'] );
 	}
 
 	public function test_get_public_events_filters_past_and_non_expedition_stages(): void {
@@ -306,10 +338,12 @@ class VolunteerPortalTest extends EMSTestCase {
 				'post_title'         => 'Upcoming Qualifier',
 				'ems_event_code'     => 'QUL-01',
 				'ems_type'           => 'qualifier',
-				'ems_level'          => 'Gold',
-				'ems_transport'      => 'Foot',
+				'ems_level'          => 'gold',
+				'ems_transport'      => 'foot',
 				'ems_start_date'     => $future,
 				'ems_end_date'       => $future2,
+				'ems_start_time'     => '08:30',
+				'ems_end_time'       => '17:00',
 				'ems_start_location' => 'Pentlands',
 				'ems_status'         => 'active',
 			),
@@ -323,7 +357,10 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertCount( 1, $events );
 		$this->assertSame( 3, $events[0]['id'] );
 		$this->assertSame( 'qualifier', $events[0]['stage'] );
-		$this->assertSame( 'gold', $events[0]['awardLevel'] );
+		$this->assertSame( 'Gold', $events[0]['awardLevel'] );
+		$this->assertSame( 'Foot', $events[0]['transportMode'] );
+		$this->assertSame( '08:30', $events[0]['startTime'] );
+		$this->assertSame( '17:00', $events[0]['endTime'] );
 	}
 
 	public function test_magic_link_verification_rejects_tampered_and_separates_mismatched_emails(): void {
@@ -371,7 +408,7 @@ class VolunteerPortalTest extends EMSTestCase {
 					'availability_status' => 'yes',
 					'attendance_scope'    => 'partial',
 					'partial_notes'       => 'Daytime only',
-					'partial_details'     => array( 'days' => array( '2026-09-12' ) ),
+					'partial_details'     => array( 'days' => array( '2026-09-12' ), 'nights' => array( '2026-09-12' ), 'canStayOvernight' => 'yes' ),
 				),
 			),
 		) );
@@ -387,6 +424,8 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertSame( 'volunteer@example.org', $data['profile']['email'] );
 		$this->assertSame( 'other.person@example.org', $data['authenticatedEmail'] );
 		$this->assertSame( array( '2026-09-12' ), $data['availability'][0]['partialDays'] );
+		$this->assertSame( array( '2026-09-12' ), $data['availability'][0]['partialNights'] );
+		$this->assertSame( 'yes', $data['availability'][0]['partialOvernight'] );
 		$this->assertNotEmpty( $data['nonEventRoles'][0]['infoUrl'] );
 	}
 
@@ -415,11 +454,13 @@ class VolunteerPortalTest extends EMSTestCase {
 		$ics = $icsGen->generateContent(
 			array(
 				array(
-					'expeditionId'    => 10,
-					'status'          => 'yes',
-					'attendanceScope' => 'partial',
-					'partialDays'     => array( '2026-09-12' ),
-					'partialNotes'    => 'Daytime only',
+					'expeditionId'     => 10,
+					'status'           => 'yes',
+					'attendanceScope'  => 'partial',
+					'partialDays'      => array( '2026-09-12' ),
+					'partialNights'    => array( '2026-09-12' ),
+					'partialOvernight' => 'yes',
+					'partialNotes'     => 'One night only',
 				),
 				array( 'expeditionId' => 11, 'status' => 'no', 'attendanceScope' => 'full' ),
 			),
@@ -429,6 +470,8 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertNotNull( $ics );
 		$this->assertStringContainsString( 'Practice Weekend', $ics );
 		$this->assertStringContainsString( 'Days: 2026-09-12', $ics );
+		$this->assertStringContainsString( 'Nights: 2026-09-12', $ics );
+		$this->assertStringContainsString( 'Overnight: Yes\\, can stay overnight', $ics );
 		$this->assertStringContainsString( 'STATUS:TENTATIVE', $ics );
 		$this->assertStringNotContainsString( 'Qualifier Weekend', $ics );
 

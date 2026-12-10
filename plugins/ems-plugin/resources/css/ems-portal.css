@@ -2828,19 +2828,19 @@
 
 .ems-volunteer-root .ems-vp-permits-groups {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
 }
 
 .ems-volunteer-root .ems-vp-permit-group {
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius, 8px);
-    padding: 0.85rem;
+    padding: 1rem 1.1rem;
     background: var(--ems-bg-main, #fafaf9);
 }
 
 .ems-volunteer-root .ems-vp-permit-category {
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.75rem;
     font-size: 0.95rem;
     font-weight: 700;
 }
@@ -2848,15 +2848,21 @@
 .ems-volunteer-root .ems-vp-permit-list {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.65rem;
 }
 
 .ems-volunteer-root .ems-vp-checkbox-row {
     display: flex;
     align-items: flex-start;
-    gap: 0.5rem;
-    font-size: 0.875rem;
+    gap: 0.6rem;
+    font-size: 0.9rem;
+    line-height: 1.45;
     cursor: pointer;
+}
+
+.ems-volunteer-root .ems-vp-checkbox-row input[type="checkbox"] {
+    margin-top: 0.2rem;
+    flex-shrink: 0;
 }
 
 .ems-volunteer-root .ems-vp-other-notes {
@@ -2894,42 +2900,135 @@
 
 .ems-volunteer-root .ems-vp-event-row {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    padding: 1rem;
+    flex-direction: row;
+    align-items: stretch;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius, 8px);
     background: #ffffff;
+    overflow: hidden;
 }
 
 .ems-volunteer-root .ems-vp-event-row.is-yes {
-    border-left: 4px solid var(--ems-primary, #15803d);
+    box-shadow: inset 0 0 0 1px var(--ems-primary, #15803d);
 }
 
 .ems-volunteer-root .ems-vp-event-row.is-if_needed {
-    border-left: 4px solid var(--ems-accent, #c2410c);
+    box-shadow: inset 0 0 0 1px var(--ems-accent, #c2410c);
 }
 
 .ems-volunteer-root .ems-vp-event-row.is-no {
     opacity: 0.8;
 }
 
-.ems-volunteer-root .ems-vp-event-info {
-    flex: 1 1 300px;
+.ems-volunteer-root .ems-vp-event-date-panel {
+    flex: 0 0 220px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 1rem;
+    border-right: 1px solid var(--ems-border, #e7e5e4);
+    background: var(--ems-theme-color-lighter, #f0f6fc);
 }
 
-.ems-volunteer-root .ems-vp-event-date-lead {
-    display: inline-block;
-    margin-bottom: 0.45rem;
-    padding: 0.2rem 0.6rem;
-    border-radius: var(--ems-radius, 6px);
+.ems-volunteer-root .ems-vp-award--bronze {
+    background: #f8f3ec;
+    border-left: 5px solid #ba8748;
+}
+
+.ems-volunteer-root .ems-vp-award--silver {
+    background: #f0f1f2;
+    border-left: 5px solid #a7a9ac;
+}
+
+.ems-volunteer-root .ems-vp-award--gold {
+    background: #f6f3ec;
+    border-left: 5px solid #b4975a;
+}
+
+.ems-volunteer-root .ems-vp-award--multiple {
+    background: #eef2ff;
+    border-left: 5px solid #4f46e5;
+}
+
+.ems-volunteer-root .ems-vp-award--default {
     background: var(--ems-theme-color-lighter, #f0f6fc);
-    color: #1e3a8a;
-    font-size: 0.9rem;
+    border-left: 5px solid var(--ems-theme-color, #2271b1);
+}
+
+.ems-volunteer-root .ems-vp-award-header {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.ems-volunteer-root .ems-vp-award-logo {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.ems-volunteer-root .ems-vp-award-pill {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--ems-radius-badge, 9999px);
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: -0.01em;
+    border: 1px solid transparent;
+}
+
+.ems-volunteer-root .ems-vp-award-pill--bronze {
+    background: #fdf4eb;
+    color: #8a4b16;
+    border-color: #e2b887;
+}
+
+.ems-volunteer-root .ems-vp-award-pill--silver {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #94a3b8;
+}
+
+.ems-volunteer-root .ems-vp-award-pill--gold {
+    background: #fef9e7;
+    color: #856404;
+    border-color: #e6c656;
+}
+
+.ems-volunteer-root .ems-vp-award-pill--multiple {
+    background: #e0e7ff;
+    color: #3730a3;
+    border-color: #a5b4fc;
+}
+
+.ems-volunteer-root .ems-vp-event-date-range {
+    display: block;
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #1c1917;
+    white-space: nowrap;
+}
+
+.ems-volunteer-root .ems-vp-event-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1rem;
+}
+
+.ems-volunteer-root .ems-vp-event-info {
+    width: 100%;
+    min-width: 0;
+}
+
+.ems-volunteer-root .ems-vp-event-description {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+    color: #44403c;
 }
 
 .ems-volunteer-root .ems-vp-event-header {
@@ -2978,16 +3077,20 @@
 }
 
 .ems-volunteer-root .ems-vp-event-controls {
-    flex: 0 1 320px;
+    width: 100%;
     display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    align-items: flex-end;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: flex-start;
 }
 
 .ems-volunteer-root .ems-vp-toggle-group,
 .ems-volunteer-root .ems-vp-scope-group {
     display: inline-flex;
+    flex-wrap: nowrap;
+    max-width: 100%;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius, 8px);
     overflow: hidden;
@@ -3002,6 +3105,7 @@
     color: #1c1917;
     font-size: 0.875rem;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -3031,10 +3135,9 @@
 }
 
 .ems-volunteer-root .ems-vp-scope-controls {
-    width: 100%;
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
+    flex-direction: row;
+    align-items: center;
     gap: 0.5rem;
 }
 
@@ -3042,15 +3145,17 @@
     width: 100%;
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
-    padding: 0.75rem;
+    gap: 0.9rem;
+    padding: 0.95rem 1rem;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius, 8px);
     background: var(--ems-bg-main, #fafaf9);
     text-align: left;
 }
 
-.ems-volunteer-root .ems-vp-partial-days {
+.ems-volunteer-root .ems-vp-partial-days,
+.ems-volunteer-root .ems-vp-partial-nights,
+.ems-volunteer-root .ems-vp-partial-overnight {
     border: 0;
     margin: 0;
     padding: 0;
@@ -3059,21 +3164,53 @@
 .ems-volunteer-root .ems-vp-partial-days-list {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-top: 0.35rem;
+    gap: 0.5rem;
+    margin-top: 0.45rem;
 }
 
 .ems-volunteer-root .ems-vp-day-chip {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.3rem 0.6rem;
+    padding: 0.35rem 0.7rem;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius-badge, 9999px);
     background: #ffffff;
+    color: #1c1917;
     font-size: 0.825rem;
     font-weight: 600;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ems-volunteer-root .ems-vp-day-chip.is-checked {
+    background: var(--ems-primary-light, #dcfce7);
+    border-color: var(--ems-primary, #15803d);
+    color: #14532d;
+}
+
+.ems-volunteer-root .ems-vp-day-chip.is-overnight {
+    background: #1e293b;
+    border-color: #0f172a;
+    color: #f8fafc;
+}
+
+.ems-volunteer-root .ems-vp-day-chip.is-overnight input[type="checkbox"] {
+    accent-color: #22c55e;
+}
+
+.ems-volunteer-root .ems-vp-day-chip.is-overnight.is-checked {
+    background: #0f172a;
+    border-color: #22c55e;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}
+
+.ems-volunteer-root .ems-vp-inline-error {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #991b1b;
 }
 
 .ems-volunteer-root .ems-vp-partial-notes {
@@ -3168,10 +3305,19 @@
 }
 
 .ems-volunteer-root .ems-vp-event-detail-card {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius, 8px);
-    padding: 0.9rem;
     background: var(--ems-bg-main, #fafaf9);
+    overflow: hidden;
+}
+
+.ems-volunteer-root .ems-vp-event-detail-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.9rem 1rem;
 }
 
 .ems-volunteer-root .ems-vp-success-card {
@@ -3182,17 +3328,41 @@
     box-shadow: var(--ems-shadow-md);
 }
 
-@media (max-width: 640px) {
-    .ems-volunteer-root .ems-vp-roles-list {
+@media (max-width: 720px) {
+    .ems-volunteer-root .ems-vp-roles-list,
+    .ems-volunteer-root .ems-vp-permits-groups {
         grid-template-columns: 1fr;
     }
 
-    .ems-volunteer-root .ems-vp-event-controls {
-        align-items: flex-start;
-        flex: 1 1 100%;
+    .ems-volunteer-root .ems-vp-event-row,
+    .ems-volunteer-root .ems-vp-event-detail-card {
+        flex-direction: column;
     }
 
-    .ems-volunteer-root .ems-vp-scope-controls {
-        align-items: flex-start;
+    .ems-volunteer-root .ems-vp-event-date-panel {
+        flex: none;
+        width: 100%;
+        border-right: 0;
+        border-bottom: 1px solid var(--ems-border, #e7e5e4);
+        padding: 0.75rem 1rem;
+    }
+
+    .ems-volunteer-root .ems-vp-event-date-range {
+        white-space: normal;
+    }
+
+    .ems-volunteer-root .ems-vp-toggle-group,
+    .ems-volunteer-root .ems-vp-scope-group {
+        width: auto;
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 420px) {
+    .ems-volunteer-root .ems-vp-toggle-btn,
+    .ems-volunteer-root .ems-vp-scope-btn {
+        padding: 0.4rem 0.65rem;
+        font-size: 0.825rem;
     }
 }

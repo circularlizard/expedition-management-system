@@ -11,81 +11,81 @@ export const CANONICAL_PERMIT_OPTIONS: VolunteerPermitOptionDTO[] = [
     // Scouts Hillwalking Permits (Summer)
     {
         slug: 'hillwalking_t1_summer_leadership',
-        label: 'Hillwalking — Terrain 1 (Summer) — Leadership',
+        label: 'Terrain 1 — Leadership',
         category: 'Scouts Hillwalking Permits (Summer)',
     },
     {
         slug: 'hillwalking_t1_summer_supervisory',
-        label: 'Hillwalking — Terrain 1 (Summer) — Supervisory',
+        label: 'Terrain 1 — Supervisory',
         category: 'Scouts Hillwalking Permits (Summer)',
     },
     {
         slug: 'hillwalking_t2_summer_leadership',
-        label: 'Hillwalking — Terrain 2 (Summer) — Leadership',
+        label: 'Terrain 2 — Leadership',
         category: 'Scouts Hillwalking Permits (Summer)',
     },
     {
         slug: 'hillwalking_t2_summer_supervisory',
-        label: 'Hillwalking — Terrain 2 (Summer) — Supervisory',
+        label: 'Terrain 2 — Supervisory',
         category: 'Scouts Hillwalking Permits (Summer)',
     },
     {
         slug: 'hillwalking_summer_restricted',
-        label: 'Hillwalking — Summer (Restricted / Other)',
+        label: 'Restricted / Other',
         category: 'Scouts Hillwalking Permits (Summer)',
     },
 
     // Scouts Biking Permits (Summer / Off-Road Cycling)
     {
         slug: 'biking_e1_summer_leadership',
-        label: 'Biking (Summer) — Environment 1 — Leadership',
+        label: 'Environment 1 — Leadership',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
     },
     {
         slug: 'biking_e1_summer_supervisory',
-        label: 'Biking (Summer) — Environment 1 — Supervisory',
+        label: 'Environment 1 — Supervisory',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
     },
     {
         slug: 'biking_e2_summer_leadership',
-        label: 'Biking (Summer) — Environment 2 — Leadership',
+        label: 'Environment 2 — Leadership',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
     },
     {
         slug: 'biking_e2_summer_supervisory',
-        label: 'Biking (Summer) — Environment 2 — Supervisory',
+        label: 'Environment 2 — Supervisory',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
     },
     {
         slug: 'biking_summer_restricted',
-        label: 'Biking — Summer (Restricted / Other)',
+        label: 'Restricted / Other',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
     },
 
     // Mountain Training / MTA Qualifications
     {
         slug: 'mta_lowland_leader',
-        label: 'Mountain Training — Lowland Leader (LL)',
+        label: 'Lowland Leader (LL)',
         category: 'Mountain Training / MTA Qualifications',
     },
     {
         slug: 'mta_hill_moorland_leader',
-        label: 'Mountain Training — Hill and Moorland Leader (HML)',
+        label: 'Hill and Moorland Leader (HML)',
         category: 'Mountain Training / MTA Qualifications',
     },
     {
         slug: 'mta_mountain_leader_summer',
-        label: 'Mountain Training — Mountain Leader (ML) Summer',
+        label: 'Mountain Leader (ML) Summer',
         category: 'Mountain Training / MTA Qualifications',
     },
     {
         slug: 'mta_mountain_leader_winter',
-        label: 'Mountain Training — Mountain Leader (ML) Winter',
+        label: 'Mountain Leader (ML) Winter',
         category: 'Mountain Training / MTA Qualifications',
     },
     {
         slug: 'mta_other',
-        label: 'Mountain Training — Other Qualification',
+        label: 'Other Qualification',
         category: 'Mountain Training / MTA Qualifications',
     },
 

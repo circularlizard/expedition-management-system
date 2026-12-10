@@ -3,6 +3,12 @@ export interface ExpeditionDayOption {
     label: string;
 }
 
+export interface ExpeditionPartialSlot {
+    kind: 'day' | 'night';
+    date: string;
+    label: string;
+}
+
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function parseUtcDate(dateStr?: string): Date | null {
@@ -34,11 +40,27 @@ function formatDayShort(dt: Date): string {
     }).format(dt);
 }
 
-function formatFullDate(dt: Date): string {
+function formatCompactDate(dt: Date): string {
     return new Intl.DateTimeFormat('en-GB', {
-        weekday: 'short',
         day: 'numeric',
         month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(dt);
+}
+
+function formatCompactDayMonth(dt: Date): string {
+    return new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+    }).format(dt);
+}
+
+function formatLongDate(dt: Date): string {
+    return new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric',
+        month: 'long',
         year: 'numeric',
         timeZone: 'UTC',
     }).format(dt);
@@ -53,26 +75,59 @@ export function formatExpeditionDateRange(startDate?: string, endDate?: string):
 
     const end = parseUtcDate(endDate);
     if (!end || end.getTime() <= start.getTime()) {
-        return formatFullDate(start);
+        return formatCompactDate(start);
     }
 
     const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
     const sameMonth = sameYear && start.getUTCMonth() === end.getUTCMonth();
 
     if (sameMonth) {
-        const startPart = new Intl.DateTimeFormat('en-GB', {
-            weekday: 'short',
-            day: 'numeric',
-            timeZone: 'UTC',
-        }).format(start);
-        return `${startPart} – ${formatFullDate(end)}`;
+        return `${start.getUTCDate()}–${formatCompactDate(end)}`;
     }
 
     if (sameYear) {
-        return `${formatDayShort(start)} – ${formatFullDate(end)}`;
+        return `${formatCompactDayMonth(start)} – ${formatCompactDate(end)}`;
     }
 
-    return `${formatFullDate(start)} – ${formatFullDate(end)}`;
+    return `${formatCompactDate(start)} – ${formatCompactDate(end)}`;
+}
+
+export function formatExpeditionDateTimeRange(
+    startDate?: string,
+    startTime?: string,
+    endDate?: string,
+    endTime?: string
+): string {
+    const start = parseUtcDate(startDate);
+    const sTime = (startTime || '').trim();
+    const eTime = (endTime || '').trim();
+
+    if (!start) {
+        const sPart = [startDate || '', sTime].filter(Boolean).join(', ');
+        const ePart = [endDate || startDate || '', eTime].filter(Boolean).join(', ');
+        if (sPart && ePart && sPart !== ePart) {
+            return `${sPart} to ${ePart}`;
+        }
+        return sPart || ePart;
+    }
+
+    const end = parseUtcDate(endDate) || start;
+    const effectiveEnd = end.getTime() >= start.getTime() ? end : start;
+
+    const startFormatted = sTime ? `${formatLongDate(start)}, ${sTime}` : formatLongDate(start);
+    const endFormatted = eTime
+        ? `${formatLongDate(effectiveEnd)}, ${eTime}`
+        : formatLongDate(effectiveEnd);
+
+    if (effectiveEnd.getTime() === start.getTime() && !sTime && !eTime) {
+        return startFormatted;
+    }
+
+    if (startFormatted === endFormatted) {
+        return startFormatted;
+    }
+
+    return `${startFormatted} to ${endFormatted}`;
 }
 
 export function getExpeditionDays(startDate?: string, endDate?: string): ExpeditionDayOption[] {
@@ -98,4 +153,64 @@ export function getExpeditionDays(startDate?: string, endDate?: string): Expedit
     }
 
     return days;
+}
+
+export function getExpeditionNights(startDate?: string, endDate?: string): ExpeditionDayOption[] {
+    const days = getExpeditionDays(startDate, endDate);
+    if (days.length <= 1) {
+        return [];
+    }
+    return days.slice(0, -1).map((day) => ({
+        date: day.date,
+        label: `${day.label} Overnight`,
+    }));
+}
+
+export function getExpeditionPartialSlots(
+    startDate?: string,
+    endDate?: string
+): ExpeditionPartialSlot[] {
+    const days = getExpeditionDays(startDate, endDate);
+    const slots: ExpeditionPartialSlot[] = [];
+    days.forEach((day, idx) => {
+        slots.push({
+            kind: 'day',
+            date: day.date,
+            label: day.label,
+        });
+        if (idx < days.length - 1) {
+            slots.push({
+                kind: 'night',
+                date: day.date,
+                label: `${day.label} Overnight`,
+            });
+        }
+    });
+    return slots;
+}
+
+export type AwardColorKey = 'bronze' | 'silver' | 'gold' | 'multiple' | 'default';
+
+export function getAwardKey(awardLevel?: string): AwardColorKey {
+    const norm = (awardLevel || '').trim().toLowerCase();
+    if (norm === 'bronze' || norm === 'silver' || norm === 'gold' || norm === 'multiple') {
+        return norm;
+    }
+    return 'default';
+}
+
+export function formatAwardLevel(awardLevel?: string): string {
+    const trimmed = (awardLevel || '').trim();
+    if (!trimmed) return '';
+    return trimmed
+        .split(/\s+/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+}
+
+export function formatTimeRange(startTime?: string, endTime?: string): string {
+    const start = (startTime || '').trim();
+    const end = (endTime || '').trim();
+    if (start && end) return `${start} – ${end}`;
+    return start || end;
 }

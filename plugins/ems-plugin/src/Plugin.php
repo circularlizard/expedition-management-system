@@ -940,6 +940,7 @@ class Plugin {
 					'portalUrl'     => $portal_url,
 					'loginUrl'      => wp_login_url( $portal_url ),
 					'registerUrl'   => wp_registration_url(),
+					'pluginUrl'     => defined( 'EMS_PLUGIN_URL' ) ? EMS_PLUGIN_URL : '',
 					'currentUser'   => $user_payload,
 					'magicToken'    => $magic_token,
 					'nonEventRoles' => $non_event_roles,

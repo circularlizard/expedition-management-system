@@ -462,6 +462,8 @@ export interface VolunteerNonEventRoleDTO {
   enabled: boolean;
 }
 
+export type VolunteerOvernightPreference = 'yes' | 'no' | 'unsure';
+
 export interface VolunteerPortalEventDTO {
   id: number;
   title: string;
@@ -471,12 +473,16 @@ export interface VolunteerPortalEventDTO {
   transportMode: string;
   startDate: string;
   endDate: string;
+  startTime?: string;
+  endTime?: string;
   location: string;
   details: string;
 }
 
 export interface VolunteerPartialDetailsDTO {
   days?: string[];
+  nights?: string[];
+  canStayOvernight?: VolunteerOvernightPreference | '';
 }
 
 export interface VolunteerAvailabilityEntryDTO {
@@ -484,6 +490,8 @@ export interface VolunteerAvailabilityEntryDTO {
   status: VolunteerAvailabilityStatus;
   attendanceScope: VolunteerAttendanceScope;
   partialDays?: string[];
+  partialNights?: string[];
+  partialOvernight?: VolunteerOvernightPreference | '';
   partialNotes?: string;
   partialDetails?: VolunteerPartialDetailsDTO | null;
 }
@@ -549,6 +557,7 @@ export interface VolunteerPortalConfigDTO {
   portalUrl: string;
   loginUrl: string;
   registerUrl: string;
+  pluginUrl?: string;
   currentUser: {
     id: number;
     email: string;

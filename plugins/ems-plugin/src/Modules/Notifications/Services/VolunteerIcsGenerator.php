@@ -62,6 +62,11 @@ class VolunteerIcsGenerator {
 			$daysList    = is_array( $partialDays )
 				? array_values( array_filter( array_map( static fn( $d ): string => trim( (string) $d ), $partialDays ) ) )
 				: array();
+			$partialNights = $item['partialNights'] ?? $item['partial_nights'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['nights'] ?? array() ) : array() );
+			$nightsList    = is_array( $partialNights )
+				? array_values( array_filter( array_map( static fn( $n ): string => trim( (string) $n ), $partialNights ) ) )
+				: array();
+			$overnight   = strtolower( trim( (string) ( $item['partialOvernight'] ?? $item['partial_overnight'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['canStayOvernight'] ?? '' ) : '' ) ) ) );
 
 			$summary = $code !== '' ? "[{$code}] {$title}" : $title;
 			$summary .= " ({$statusLabel})";
@@ -71,6 +76,16 @@ class VolunteerIcsGenerator {
 				$descParts[] = 'Attendance: Partial';
 				if ( ! empty( $daysList ) ) {
 					$descParts[] = 'Days: ' . implode( ', ', $daysList );
+				}
+				if ( ! empty( $nightsList ) ) {
+					$descParts[] = 'Nights: ' . implode( ', ', $nightsList );
+				}
+				if ( $overnight === 'yes' ) {
+					$descParts[] = 'Overnight: Yes, can stay overnight';
+				} elseif ( $overnight === 'no' ) {
+					$descParts[] = 'Overnight: Daytime only (no overnight)';
+				} elseif ( $overnight === 'unsure' ) {
+					$descParts[] = 'Overnight: Unsure';
 				}
 				if ( $notes !== '' ) {
 					$descParts[] = "Notes: {$notes}";

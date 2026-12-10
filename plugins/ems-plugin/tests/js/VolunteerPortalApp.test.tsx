@@ -7,6 +7,11 @@ import type {
     VolunteerSignupPayloadDTO,
 } from '@seee/contracts';
 import { VolunteerPortalApp } from '../../resources/js/volunteer-portal/VolunteerPortalApp';
+import {
+    formatExpeditionDateRange,
+    formatExpeditionDateTimeRange,
+    getExpeditionPartialSlots,
+} from '../../resources/js/volunteer-portal/dateUtils';
 import { CANONICAL_PERMIT_OPTIONS } from '../../resources/js/volunteer-portal/constants';
 
 const SAMPLE_EVENTS: VolunteerPortalEventDTO[] = [
@@ -15,10 +20,12 @@ const SAMPLE_EVENTS: VolunteerPortalEventDTO[] = [
         title: 'Bronze Training Weekend',
         code: 'TRN-01',
         stage: 'training',
-        awardLevel: 'Bronze',
+        awardLevel: 'bronze',
         transportMode: 'Foot',
         startDate: '2026-05-02',
         endDate: '2026-05-03',
+        startTime: '09:00',
+        endTime: '16:30',
         location: 'Pentland Hills',
         details: 'Navigation and campcraft training.',
     },
@@ -27,10 +34,12 @@ const SAMPLE_EVENTS: VolunteerPortalEventDTO[] = [
         title: 'Silver Practice Expedition',
         code: 'PRC-02',
         stage: 'practice',
-        awardLevel: 'Silver',
+        awardLevel: 'silver',
         transportMode: 'Cycle',
         startDate: '2026-06-13',
         endDate: '2026-06-15',
+        startTime: '08:30',
+        endTime: '17:00',
         location: 'Lammermuirs',
         details: 'Cycle practice expedition.',
     },
@@ -39,10 +48,12 @@ const SAMPLE_EVENTS: VolunteerPortalEventDTO[] = [
         title: 'Gold Qualifier Expedition',
         code: 'QLF-03',
         stage: 'qualifier',
-        awardLevel: 'Gold',
+        awardLevel: 'gold',
         transportMode: 'Foot',
         startDate: '2026-07-10',
         endDate: '2026-07-13',
+        startTime: '08:00',
+        endTime: '18:00',
         location: 'Cairngorms',
         details: 'Four-day Gold qualifying expedition.',
     },
@@ -93,7 +104,7 @@ describe('VolunteerPortalApp', () => {
             json: async () => createNewPortalState(),
         });
 
-        render(<VolunteerPortalApp />);
+        render(<VolunteerPortalApp configOverride={{ pluginUrl: 'https://example.org/wp-content/plugins/ems-plugin/' }} />);
 
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
@@ -108,9 +119,26 @@ describe('VolunteerPortalApp', () => {
         expect(headings[1]).toMatch(/^2\. Non-Expedition & Support Roles/);
         expect(headings[2]).toMatch(/^3\. Your Details, Scouts Role & Permits/);
 
-        // Prominent formatted dates rendered at lead of expedition rows
-        expect(screen.getByText(/Sat 2 – Sun,? 3 May 2026/)).toBeInTheDocument();
-        expect(screen.getByText(/Sat 13 – Mon,? 15 Jun 2026/)).toBeInTheDocument();
+        // Award-coloured left date panel with compact bold dates, award logo, title-cased award levels, and explicit date+times in details
+        const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        const bronzePanel = bronzeRow.querySelector('.ems-vp-event-date-panel')!;
+        expect(bronzePanel).toHaveClass('ems-vp-award--bronze');
+        expect(within(bronzePanel as HTMLElement).getByText('2–3 May 2026').tagName).toBe('STRONG');
+        expect(within(bronzePanel as HTMLElement).getByAltText('Bronze Award Logo')).toHaveAttribute(
+            'src',
+            'https://example.org/wp-content/plugins/ems-plugin/assets/images/dofe_logo_bronze.png'
+        );
+        expect(within(bronzeRow).getByText('2 May 2026, 09:00 to 3 May 2026, 16:30')).toBeInTheDocument();
+        expect(screen.getByText('13–15 Jun 2026')).toBeInTheDocument();
+        expect(screen.queryByText('silver')).not.toBeInTheDocument();
+        expect(screen.queryByText('gold')).not.toBeInTheDocument();
+
+        // Deduplicated permit labels under clear group headings
+        expect(screen.getByText('Terrain 1 — Leadership')).toBeInTheDocument();
+        expect(screen.getByText('Environment 1 — Leadership')).toBeInTheDocument();
+        expect(screen.getByText('Lowland Leader (LL)')).toBeInTheDocument();
+        expect(screen.queryByText(/Hillwalking — Terrain 1/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Biking \(Summer\) — Environment 1/)).not.toBeInTheDocument();
 
         // Non-event roles section is collapsed by default
         const toggleBtn = screen.getByRole('button', { name: /Browse support roles/i });
@@ -256,26 +284,69 @@ describe('VolunteerPortalApp', () => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
 
-        // Mark Bronze Training Weekend as Yes -> Partial with day selection + notes
+        // Mark Bronze Training Weekend as Yes -> Some of it with interleaved day/overnight checkboxes + notes
         const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        const bronzeMain = bronzeRow.querySelector('.ems-vp-event-main')!;
+        const bronzeChildren = Array.from(bronzeMain.children);
+        const infoIdx = bronzeChildren.findIndex((el) => el.classList.contains('ems-vp-event-info'));
+        const controlsIdx = bronzeChildren.findIndex((el) => el.classList.contains('ems-vp-event-controls'));
+        expect(infoIdx).toBeGreaterThanOrEqual(0);
+        expect(controlsIdx).toBeGreaterThan(infoIdx);
+
         fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Yes' }));
-        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Partial' }));
+        expect(within(bronzeRow).getByRole('button', { name: 'Entire event' })).toBeInTheDocument();
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Some of it' }));
+        // Partial panel sits full-width inside .ems-vp-event-main (not inside .ems-vp-event-controls)
+        const bronzePartialPanel = bronzeRow.querySelector('.ems-vp-partial-panel')!;
+        expect(bronzePartialPanel.parentElement).toHaveClass('ems-vp-event-main');
+        // Separate Overnight availability radio row is removed
+        expect(within(bronzeRow).queryByText(/Overnight availability/i)).not.toBeInTheDocument();
+        expect(within(bronzeRow).queryByLabelText('Yes, can stay overnight')).not.toBeInTheDocument();
+        expect(within(bronzeRow).queryByLabelText('No, daytime only')).not.toBeInTheDocument();
+
+        // Interleaved chronological checkboxes: Sat 2 May, Sat 2 May Overnight, Sun 3 May
+        // Overnight chips carry distinct .is-overnight class while day chips do not
+        const bronzeChips = Array.from(bronzePartialPanel.querySelectorAll('.ems-vp-day-chip'));
+        expect(bronzeChips.map((el) => el.querySelector('span')?.textContent)).toEqual([
+            'Sat 2 May',
+            'Sat 2 May Overnight',
+            'Sun 3 May',
+        ]);
+        expect(bronzeChips[0]).not.toHaveClass('is-overnight');
+        expect(bronzeChips[1]).toHaveClass('is-overnight');
+        expect(bronzeChips[2]).not.toHaveClass('is-overnight');
+
         fireEvent.click(within(bronzeRow).getByLabelText('Sat 2 May'));
+        fireEvent.click(within(bronzeRow).getByLabelText('Sat 2 May Overnight'));
+        expect(bronzeChips[0]).toHaveClass('is-checked');
+        expect(bronzeChips[1]).toHaveClass('is-checked');
         fireEvent.change(within(bronzeRow).getByLabelText(/Additional notes/i), {
-            target: { value: 'Saturday day only' },
+            target: { value: 'Saturday night only' },
         });
 
-        // Mark Silver Practice Expedition as If Needed -> Partial with day + notes, then switch to No (clears both)
+        // Mark Silver Practice Expedition as If Needed -> Some of it with day + overnight + notes, switch to Entire event (clears), then No
         const silverRow = screen.getByText('Silver Practice Expedition').closest('article')!;
         fireEvent.click(within(silverRow).getByRole('button', { name: 'If Needed' }));
-        fireEvent.click(within(silverRow).getByRole('button', { name: 'Partial' }));
+        fireEvent.click(within(silverRow).getByRole('button', { name: 'Some of it' }));
         fireEvent.click(within(silverRow).getByLabelText('Sun 14 Jun'));
+        fireEvent.click(within(silverRow).getByLabelText('Sun 14 Jun Overnight'));
         fireEvent.change(within(silverRow).getByLabelText(/Additional notes/i), {
             target: { value: 'Sunday morning only' },
         });
+        // Switching back to Entire event clears partial inputs
+        fireEvent.click(within(silverRow).getByRole('button', { name: 'Entire event' }));
+        expect(within(silverRow).queryByLabelText(/Additional notes/i)).not.toBeInTheDocument();
+        fireEvent.click(within(silverRow).getByRole('button', { name: 'Some of it' }));
+        expect(within(silverRow).getByLabelText('Sun 14 Jun')).not.toBeChecked();
+        expect(within(silverRow).getByLabelText('Sun 14 Jun Overnight')).not.toBeChecked();
+        expect(within(silverRow).getByLabelText(/Additional notes/i)).toHaveValue('');
+
+        // Re-select and then switch to No (clears all)
+        fireEvent.click(within(silverRow).getByLabelText('Sun 14 Jun'));
         fireEvent.click(within(silverRow).getByRole('button', { name: 'No' }));
         expect(within(silverRow).queryByLabelText(/Additional notes/i)).not.toBeInTheDocument();
         expect(within(silverRow).queryByLabelText('Sun 14 Jun')).not.toBeInTheDocument();
+        expect(within(silverRow).queryByLabelText('Sun 14 Jun Overnight')).not.toBeInTheDocument();
 
         // Filter to Qualifier only -> only Gold Qualifier Expedition is visible
         fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'qualifier' } });
@@ -298,8 +369,9 @@ describe('VolunteerPortalApp', () => {
             'true'
         );
         expect(within(bronzeRowAfter).getByLabelText('Sat 2 May')).toBeChecked();
+        expect(within(bronzeRowAfter).getByLabelText('Sat 2 May Overnight')).toBeChecked();
         expect(within(bronzeRowAfter).getByLabelText(/Additional notes/i)).toHaveValue(
-            'Saturday day only'
+            'Saturday night only'
         );
 
         // Fill compliance & submit to verify payload
@@ -330,6 +402,8 @@ describe('VolunteerPortalApp', () => {
             status: 'no',
             attendanceScope: 'full',
             partialDays: [],
+            partialNights: [],
+            partialOvernight: '',
             partialNotes: '',
             partialDetails: null,
         });
@@ -339,8 +413,14 @@ describe('VolunteerPortalApp', () => {
             status: 'yes',
             attendanceScope: 'partial',
             partialDays: ['2026-05-02'],
-            partialNotes: 'Saturday day only',
-            partialDetails: { days: ['2026-05-02'] },
+            partialNights: ['2026-05-02'],
+            partialOvernight: '',
+            partialNotes: 'Saturday night only',
+            partialDetails: {
+                days: ['2026-05-02'],
+                nights: ['2026-05-02'],
+                canStayOvernight: '',
+            },
         });
     });
 
@@ -519,5 +599,154 @@ describe('VolunteerPortalApp', () => {
         expect(
             screen.getByText(/Magic link token is invalid or has been tampered with/i)
         ).toBeInTheDocument();
+    });
+
+    it('formats explicit start/end date-times cleanly as 4 June 2027, 16:00 to 6 June 2027, 16:00 and interleaves multi-day slots while omitting single-day overnights', async () => {
+        expect(formatExpeditionDateRange('2027-06-04', '2027-06-06')).toBe('4–6 Jun 2027');
+        expect(formatExpeditionDateTimeRange('2027-06-04', '16:00', '2027-06-06', '16:00')).toBe(
+            '4 June 2027, 16:00 to 6 June 2027, 16:00'
+        );
+        expect(getExpeditionPartialSlots('2027-06-04', '2027-06-06')).toEqual([
+            { kind: 'day', date: '2027-06-04', label: 'Fri 4 Jun' },
+            { kind: 'night', date: '2027-06-04', label: 'Fri 4 Jun Overnight' },
+            { kind: 'day', date: '2027-06-05', label: 'Sat 5 Jun' },
+            { kind: 'night', date: '2027-06-05', label: 'Sat 5 Jun Overnight' },
+            { kind: 'day', date: '2027-06-06', label: 'Sun 6 Jun' },
+        ]);
+        expect(getExpeditionPartialSlots('2027-06-04', '2027-06-04')).toEqual([
+            { kind: 'day', date: '2027-06-04', label: 'Fri 4 Jun' },
+        ]);
+
+        const customEvents: VolunteerPortalEventDTO[] = [
+            {
+                id: 201,
+                title: 'June Multi-Day Expedition',
+                code: 'JUN-01',
+                stage: 'practice',
+                awardLevel: 'gold',
+                transportMode: 'Foot',
+                startDate: '2027-06-04',
+                endDate: '2027-06-06',
+                startTime: '16:00',
+                endTime: '16:00',
+                location: 'Pentland Hills',
+                details: 'Multi-day expedition.',
+            },
+            {
+                id: 202,
+                title: 'Single-Day Navigation',
+                code: 'DAY-01',
+                stage: 'training',
+                awardLevel: 'bronze',
+                transportMode: 'Foot',
+                startDate: '2027-06-12',
+                endDate: '2027-06-12',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Edinburgh',
+                details: 'Single-day training.',
+            },
+        ];
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(customEvents),
+        });
+
+        render(<VolunteerPortalApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('June Multi-Day Expedition')).toBeInTheDocument();
+        });
+
+        const multiRow = screen.getByText('June Multi-Day Expedition').closest('article')!;
+        expect(within(multiRow).getByText('4–6 Jun 2027').tagName).toBe('STRONG');
+        expect(within(multiRow).getByText('4 June 2027, 16:00 to 6 June 2027, 16:00')).toBeInTheDocument();
+        fireEvent.click(within(multiRow).getByRole('button', { name: 'Yes' }));
+        fireEvent.click(within(multiRow).getByRole('button', { name: 'Some of it' }));
+        const multiLabels = Array.from(
+            multiRow.querySelectorAll('.ems-vp-day-chip span')
+        ).map((el) => el.textContent);
+        expect(multiLabels).toEqual([
+            'Fri 4 Jun',
+            'Fri 4 Jun Overnight',
+            'Sat 5 Jun',
+            'Sat 5 Jun Overnight',
+            'Sun 6 Jun',
+        ]);
+
+        const singleRow = screen.getByText('Single-Day Navigation').closest('article')!;
+        fireEvent.click(within(singleRow).getByRole('button', { name: 'Yes' }));
+        fireEvent.click(within(singleRow).getByRole('button', { name: 'Some of it' }));
+        const singleLabels = Array.from(
+            singleRow.querySelectorAll('.ems-vp-day-chip span')
+        ).map((el) => el.textContent);
+        expect(singleLabels).toEqual(['Sat 12 Jun']);
+    });
+
+    it('blocks submission when Some of it has no day/overnight selected and no note, and unblocks once provided', async () => {
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => createNewPortalState(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 55,
+                    isUpdate: false,
+                    accountExists: false,
+                }),
+            });
+
+        render(<VolunteerPortalApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+
+        const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Yes' }));
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Some of it' }));
+
+        // Fill required compliance details
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Robin' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Hood' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), {
+            target: { value: 'robin@example.org' },
+        });
+        const adultRoleGroup = screen
+            .getByText(/Do you currently hold an adult role in Scouts/i)
+            .closest('fieldset')!;
+        fireEvent.click(within(adultRoleGroup).getByLabelText('Yes'));
+        fireEvent.change(screen.getByLabelText(/Scouts Membership Number/i), {
+            target: { value: '123456' },
+        });
+
+        // Attempt submit with no slot and no note -> blocked with inline error
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        expect(
+            within(bronzeRow).getByText(
+                /Please select at least one day\/overnight slot or enter notes for Bronze Training Weekend \(Some of it\)\./i
+            )
+        ).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        // Select an overnight slot -> inline error clears and submit succeeds
+        fireEvent.click(within(bronzeRow).getByLabelText('Sat 2 May Overnight'));
+        expect(
+            within(bronzeRow).queryByText(
+                /Please select at least one day\/overnight slot or enter notes/i
+            )
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering/i)).toBeInTheDocument();
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

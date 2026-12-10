@@ -260,6 +260,11 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			$daysList    = is_array( $partialDays )
 				? array_values( array_filter( array_map( static fn( $d ): string => trim( (string) $d ), $partialDays ) ) )
 				: array();
+			$partialNights = $entry['partialNights'] ?? $entry['partial_nights'] ?? ( is_array( $entry['partialDetails'] ?? null ) ? ( $entry['partialDetails']['nights'] ?? array() ) : array() );
+			$nightsList    = is_array( $partialNights )
+				? array_values( array_filter( array_map( static fn( $n ): string => trim( (string) $n ), $partialNights ) ) )
+				: array();
+			$overnight   = strtolower( trim( (string) ( $entry['partialOvernight'] ?? $entry['partial_overnight'] ?? ( is_array( $entry['partialDetails'] ?? null ) ? ( $entry['partialDetails']['canStayOvernight'] ?? '' ) : '' ) ) ) );
 
 			$line = '<strong>' . esc_html( $title ) . '</strong>';
 			if ( $dates !== '' ) {
@@ -270,6 +275,16 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 				$partialParts = array();
 				if ( ! empty( $daysList ) ) {
 					$partialParts[] = 'Days: ' . esc_html( implode( ', ', $daysList ) );
+				}
+				if ( ! empty( $nightsList ) ) {
+					$partialParts[] = 'Nights: ' . esc_html( implode( ', ', $nightsList ) );
+				}
+				if ( $overnight === 'yes' ) {
+					$partialParts[] = 'Overnight: Yes';
+				} elseif ( $overnight === 'no' ) {
+					$partialParts[] = 'Overnight: Daytime only';
+				} elseif ( $overnight === 'unsure' ) {
+					$partialParts[] = 'Overnight: Unsure';
 				}
 				if ( $notes !== '' ) {
 					$partialParts[] = esc_html( $notes );

@@ -28,25 +28,25 @@ class Volunteer_Constants {
 	public static function canonical_permits(): array {
 		return array(
 			// Scouts Hillwalking Permits (Summer)
-			'hillwalking_t1_summer_leadership'  => 'Hillwalking — Terrain 1 (Summer) — Leadership',
-			'hillwalking_t1_summer_supervisory' => 'Hillwalking — Terrain 1 (Summer) — Supervisory',
-			'hillwalking_t2_summer_leadership'  => 'Hillwalking — Terrain 2 (Summer) — Leadership',
-			'hillwalking_t2_summer_supervisory' => 'Hillwalking — Terrain 2 (Summer) — Supervisory',
-			'hillwalking_summer_restricted'     => 'Hillwalking — Summer (Restricted / Other)',
+			'hillwalking_t1_summer_leadership'  => 'Terrain 1 — Leadership',
+			'hillwalking_t1_summer_supervisory' => 'Terrain 1 — Supervisory',
+			'hillwalking_t2_summer_leadership'  => 'Terrain 2 — Leadership',
+			'hillwalking_t2_summer_supervisory' => 'Terrain 2 — Supervisory',
+			'hillwalking_summer_restricted'     => 'Restricted / Other',
 
 			// Scouts Biking Permits (Summer / Off-Road Cycling)
-			'biking_e1_summer_leadership'       => 'Biking (Summer) — Environment 1 — Leadership',
-			'biking_e1_summer_supervisory'      => 'Biking (Summer) — Environment 1 — Supervisory',
-			'biking_e2_summer_leadership'       => 'Biking (Summer) — Environment 2 — Leadership',
-			'biking_e2_summer_supervisory'      => 'Biking (Summer) — Environment 2 — Supervisory',
-			'biking_summer_restricted'          => 'Biking — Summer (Restricted / Other)',
+			'biking_e1_summer_leadership'       => 'Environment 1 — Leadership',
+			'biking_e1_summer_supervisory'      => 'Environment 1 — Supervisory',
+			'biking_e2_summer_leadership'       => 'Environment 2 — Leadership',
+			'biking_e2_summer_supervisory'      => 'Environment 2 — Supervisory',
+			'biking_summer_restricted'          => 'Restricted / Other',
 
 			// Mountain Training / MTA Qualifications
-			'mta_lowland_leader'                => 'Mountain Training — Lowland Leader (LL)',
-			'mta_hill_moorland_leader'          => 'Mountain Training — Hill and Moorland Leader (HML)',
-			'mta_mountain_leader_summer'        => 'Mountain Training — Mountain Leader (ML) Summer',
-			'mta_mountain_leader_winter'        => 'Mountain Training — Mountain Leader (ML) Winter',
-			'mta_other'                         => 'Mountain Training — Other Qualification',
+			'mta_lowland_leader'                => 'Lowland Leader (LL)',
+			'mta_hill_moorland_leader'          => 'Hill and Moorland Leader (HML)',
+			'mta_mountain_leader_summer'        => 'Mountain Leader (ML) Summer',
+			'mta_mountain_leader_winter'        => 'Mountain Leader (ML) Winter',
+			'mta_other'                         => 'Other Qualification',
 
 			// Minibus Licence, First Aid & Other
 			'minibus_licence'                   => 'Minibus Licence / Driver Status',

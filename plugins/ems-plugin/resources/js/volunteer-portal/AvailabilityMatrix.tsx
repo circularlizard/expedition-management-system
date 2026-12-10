@@ -6,13 +6,21 @@ import type {
     VolunteerPortalEventDTO,
 } from '@seee/contracts';
 
-import { formatExpeditionDateRange, getExpeditionDays } from './dateUtils';
+import {
+    formatAwardLevel,
+    formatExpeditionDateRange,
+    formatExpeditionDateTimeRange,
+    getAwardKey,
+    getExpeditionPartialSlots,
+} from './dateUtils';
 
 export interface AvailabilityMatrixProps {
     events: VolunteerPortalEventDTO[];
     availabilityByEventId: Record<number, VolunteerAvailabilityEntryDTO>;
     onChangeEntry: (eventId: number, entry: VolunteerAvailabilityEntryDTO) => void;
     onBulkMarkRemainingNo: (visibleEventIds: number[]) => void;
+    pluginUrl?: string;
+    partialErrorsByEventId?: Record<number, string>;
 }
 
 const STAGE_OPTIONS = ['training', 'practice', 'qualifier'];
@@ -32,6 +40,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     availabilityByEventId,
     onChangeEntry,
     onBulkMarkRemainingNo,
+    pluginUrl = '',
+    partialErrorsByEventId = {},
 }) => {
     const [stageFilter, setStageFilter] = useState<string>('all');
     const [transportFilter, setTransportFilter] = useState<string>('all');
@@ -48,7 +58,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     const awardOptions = useMemo(() => {
         const set = new Set<string>();
         events.forEach((ev) => {
-            if (ev.awardLevel) set.add(ev.awardLevel);
+            const formatted = formatAwardLevel(ev.awardLevel);
+            if (formatted) set.add(formatted);
         });
         return Array.from(set).sort();
     }, [events]);
@@ -62,7 +73,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             if (transportFilter !== 'all' && ev.transportMode !== transportFilter) {
                 return false;
             }
-            if (awardFilter !== 'all' && ev.awardLevel !== awardFilter) {
+            if (awardFilter !== 'all' && formatAwardLevel(ev.awardLevel) !== awardFilter) {
                 return false;
             }
             return true;
@@ -77,6 +88,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                 status: 'no',
                 attendanceScope: 'full',
                 partialDays: [],
+                partialNights: [],
+                partialOvernight: '',
                 partialNotes: '',
             });
             return;
@@ -88,6 +101,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             status,
             attendanceScope: existing?.attendanceScope || 'full',
             partialDays: keepPartial ? existing?.partialDays || [] : [],
+            partialNights: keepPartial ? existing?.partialNights || [] : [],
+            partialOvernight: keepPartial ? existing?.partialOvernight || '' : '',
             partialNotes: keepPartial ? existing?.partialNotes || '' : '',
         });
     };
@@ -100,6 +115,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             status: existing.status,
             attendanceScope: scope,
             partialDays: scope === 'partial' ? existing.partialDays || [] : [],
+            partialNights: scope === 'partial' ? existing.partialNights || [] : [],
+            partialOvernight: scope === 'partial' ? existing.partialOvernight || '' : '',
             partialNotes: scope === 'partial' ? existing.partialNotes || '' : '',
         });
     };
@@ -116,6 +133,26 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             status: existing.status,
             attendanceScope: 'partial',
             partialDays: nextDays,
+            partialNights: existing.partialNights || [],
+            partialOvernight: '',
+            partialNotes: existing.partialNotes || '',
+        });
+    };
+
+    const handleTogglePartialNight = (eventId: number, date: string) => {
+        const existing = availabilityByEventId[eventId];
+        if (!existing || existing.status === 'no') return;
+        const currentNights = existing.partialNights || [];
+        const nextNights = currentNights.includes(date)
+            ? currentNights.filter((d) => d !== date)
+            : [...currentNights, date];
+        onChangeEntry(eventId, {
+            expeditionPostId: eventId,
+            status: existing.status,
+            attendanceScope: 'partial',
+            partialDays: existing.partialDays || [],
+            partialNights: nextNights,
+            partialOvernight: '',
             partialNotes: existing.partialNotes || '',
         });
     };
@@ -128,6 +165,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             status: existing.status,
             attendanceScope: 'partial',
             partialDays: existing.partialDays || [],
+            partialNights: existing.partialNights || [],
+            partialOvernight: '',
             partialNotes: notes,
         });
     };
@@ -221,8 +260,21 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                         const scope = entry?.attendanceScope || 'full';
                         const isAvailable = status === 'yes' || status === 'if_needed';
                         const formattedDates = formatExpeditionDateRange(ev.startDate, ev.endDate);
-                        const expeditionDays = getExpeditionDays(ev.startDate, ev.endDate);
+                        const dateTimeRange = formatExpeditionDateTimeRange(
+                            ev.startDate,
+                            ev.startTime,
+                            ev.endDate,
+                            ev.endTime
+                        );
+                        const partialSlots = getExpeditionPartialSlots(ev.startDate, ev.endDate);
                         const selectedDays = entry?.partialDays || [];
+                        const selectedNights = entry?.partialNights || [];
+                        const awardKey = getAwardKey(ev.awardLevel);
+                        const awardLabel = formatAwardLevel(ev.awardLevel);
+                        const cleanPluginUrl = pluginUrl ? pluginUrl.replace(/\/+$/, '') + '/' : '';
+                        const hasAwardLogo =
+                            cleanPluginUrl !== '' &&
+                            (awardKey === 'bronze' || awardKey === 'silver' || awardKey === 'gold');
 
                         return (
                             <article
@@ -230,143 +282,194 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                 className={`ems-vp-event-row${status ? ` is-${status}` : ''}`}
                                 data-event-id={ev.id}
                             >
-                                <div className="ems-vp-event-info">
-                                    {formattedDates && (
-                                        <div className="ems-vp-event-date-lead">
-                                            {formattedDates}
-                                        </div>
-                                    )}
-                                    <div className="ems-vp-event-header">
-                                        {ev.code && <span className="ems-vp-badge ems-vp-badge-code">{ev.code}</span>}
-                                        {ev.stage && (
-                                            <span className="ems-vp-badge ems-vp-badge-stage">
-                                                {formatStageLabel(ev.stage)}
+                                <div className={`ems-vp-event-date-panel ems-vp-award--${awardKey}`}>
+                                    <div className="ems-vp-award-header">
+                                        {hasAwardLogo && (
+                                            <img
+                                                src={`${cleanPluginUrl}assets/images/dofe_logo_${awardKey}.png`}
+                                                alt={`${awardLabel} Award Logo`}
+                                                className="ems-vp-award-logo"
+                                            />
+                                        )}
+                                        {awardLabel && (
+                                            <span className={`ems-vp-award-pill ems-vp-award-pill--${awardKey}`}>
+                                                {awardLabel}
                                             </span>
                                         )}
-                                        {ev.awardLevel && (
-                                            <span className="ems-vp-badge">{ev.awardLevel}</span>
-                                        )}
-                                        {ev.transportMode && (
-                                            <span className="ems-vp-badge">{ev.transportMode}</span>
-                                        )}
                                     </div>
-                                    <h3 className="ems-vp-event-title">{ev.title}</h3>
-                                    {ev.location && (
-                                        <div className="ems-vp-event-meta">
-                                            <span>{ev.location}</span>
-                                        </div>
+                                    {formattedDates && (
+                                        <strong className="ems-vp-event-date-range">
+                                            {formattedDates}
+                                        </strong>
                                     )}
                                 </div>
 
-                                <div className="ems-vp-event-controls">
-                                    <div
-                                        className="ems-vp-toggle-group"
-                                        role="group"
-                                        aria-label={`Availability for ${ev.title}`}
-                                    >
-                                        {(
-                                            [
-                                                { value: 'yes', label: 'Yes' },
-                                                { value: 'no', label: 'No' },
-                                                { value: 'if_needed', label: 'If Needed' },
-                                            ] as Array<{ value: VolunteerAvailabilityStatus; label: string }>
-                                        ).map((opt) => (
-                                            <button
-                                                key={opt.value}
-                                                type="button"
-                                                aria-pressed={status === opt.value}
-                                                className={`ems-vp-toggle-btn${
-                                                    status === opt.value ? ` is-active is-${opt.value}` : ''
-                                                }`}
-                                                onClick={() => handleStatusChange(ev.id, opt.value)}
-                                            >
-                                                {opt.label}
-                                            </button>
-                                        ))}
+                                <div className="ems-vp-event-main">
+                                    <div className="ems-vp-event-info">
+                                        <div className="ems-vp-event-header">
+                                            {ev.code && (
+                                                <span className="ems-vp-badge ems-vp-badge-code">
+                                                    {ev.code}
+                                                </span>
+                                            )}
+                                            {ev.stage && (
+                                                <span className="ems-vp-badge ems-vp-badge-stage">
+                                                    {formatStageLabel(ev.stage)}
+                                                </span>
+                                            )}
+                                            {ev.transportMode && (
+                                                <span className="ems-vp-badge">
+                                                    {ev.transportMode}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <h3 className="ems-vp-event-title">{ev.title}</h3>
+                                        {(ev.location || dateTimeRange) && (
+                                            <div className="ems-vp-event-meta">
+                                                {ev.location && <span>{ev.location}</span>}
+                                                {dateTimeRange && (
+                                                    <span className="ems-vp-event-datetime">
+                                                        {dateTimeRange}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                        {ev.details && (
+                                            <p className="ems-vp-event-description">{ev.details}</p>
+                                        )}
                                     </div>
 
-                                    {isAvailable && (
-                                        <div className="ems-vp-scope-controls">
-                                            <div
-                                                className="ems-vp-scope-group"
-                                                role="group"
-                                                aria-label={`Attendance scope for ${ev.title}`}
-                                            >
+                                    <div className="ems-vp-event-controls">
+                                        <div
+                                            className="ems-vp-toggle-group"
+                                            role="group"
+                                            aria-label={`Availability for ${ev.title}`}
+                                        >
+                                            {(
+                                                [
+                                                    { value: 'yes', label: 'Yes' },
+                                                    { value: 'no', label: 'No' },
+                                                    { value: 'if_needed', label: 'If Needed' },
+                                                ] as Array<{ value: VolunteerAvailabilityStatus; label: string }>
+                                            ).map((opt) => (
                                                 <button
+                                                    key={opt.value}
                                                     type="button"
-                                                    aria-pressed={scope === 'full'}
-                                                    className={`ems-vp-scope-btn${
-                                                        scope === 'full' ? ' is-active' : ''
+                                                    aria-pressed={status === opt.value}
+                                                    className={`ems-vp-toggle-btn${
+                                                        status === opt.value ? ` is-active is-${opt.value}` : ''
                                                     }`}
-                                                    onClick={() => handleScopeChange(ev.id, 'full')}
+                                                    onClick={() => handleStatusChange(ev.id, opt.value)}
                                                 >
-                                                    Full
+                                                    {opt.label}
                                                 </button>
-                                                <button
-                                                    type="button"
-                                                    aria-pressed={scope === 'partial'}
-                                                    className={`ems-vp-scope-btn${
-                                                        scope === 'partial' ? ' is-active' : ''
-                                                    }`}
-                                                    onClick={() => handleScopeChange(ev.id, 'partial')}
+                                            ))}
+                                        </div>
+
+                                        {isAvailable && (
+                                            <div className="ems-vp-scope-controls">
+                                                <div
+                                                    className="ems-vp-scope-group"
+                                                    role="group"
+                                                    aria-label={`Attendance scope for ${ev.title}`}
                                                 >
-                                                    Partial
-                                                </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={scope === 'full'}
+                                                        className={`ems-vp-scope-btn${
+                                                            scope === 'full' ? ' is-active' : ''
+                                                        }`}
+                                                        onClick={() => handleScopeChange(ev.id, 'full')}
+                                                    >
+                                                        Entire event
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-pressed={scope === 'partial'}
+                                                        className={`ems-vp-scope-btn${
+                                                            scope === 'partial' ? ' is-active' : ''
+                                                        }`}
+                                                        onClick={() => handleScopeChange(ev.id, 'partial')}
+                                                    >
+                                                        Some of it
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {isAvailable && scope === 'partial' && (
+                                        <div className="ems-vp-partial-panel">
+                                            {partialSlots.length > 0 && (
+                                                <fieldset className="ems-vp-partial-days">
+                                                    <legend className="ems-vp-label">
+                                                        Available days &amp; overnights
+                                                    </legend>
+                                                    <div className="ems-vp-partial-days-list">
+                                                        {partialSlots.map((slot) => {
+                                                            const isChecked =
+                                                                slot.kind === 'day'
+                                                                    ? selectedDays.includes(
+                                                                          slot.date
+                                                                      )
+                                                                    : selectedNights.includes(
+                                                                          slot.date
+                                                                      );
+                                                            return (
+                                                                <label
+                                                                    key={`${slot.kind}-${slot.date}`}
+                                                                    className={`ems-vp-day-chip${
+                                                                        slot.kind === 'night'
+                                                                            ? ' is-overnight'
+                                                                            : ''
+                                                                    }${isChecked ? ' is-checked' : ''}`}
+                                                                >
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={isChecked}
+                                                                        onChange={() =>
+                                                                            slot.kind === 'day'
+                                                                                ? handleTogglePartialDay(
+                                                                                      ev.id,
+                                                                                      slot.date
+                                                                                  )
+                                                                                : handleTogglePartialNight(
+                                                                                      ev.id,
+                                                                                      slot.date
+                                                                                  )
+                                                                        }
+                                                                    />
+                                                                    <span>{slot.label}</span>
+                                                                </label>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </fieldset>
+                                            )}
+
+                                            <div className="ems-vp-partial-notes">
+                                                <label
+                                                    htmlFor={`ems-vp-partial-${ev.id}`}
+                                                    className="ems-vp-label"
+                                                >
+                                                    Additional notes (optional)
+                                                </label>
+                                                <textarea
+                                                    id={`ems-vp-partial-${ev.id}`}
+                                                    rows={2}
+                                                    value={entry?.partialNotes || ''}
+                                                    onChange={(e) =>
+                                                        handleNotesChange(ev.id, e.target.value)
+                                                    }
+                                                    className="ems-vp-textarea"
+                                                    placeholder="e.g. Arrival/departure times or specific caveats"
+                                                />
                                             </div>
 
-                                            {scope === 'partial' && (
-                                                <div className="ems-vp-partial-panel">
-                                                    {expeditionDays.length > 0 && (
-                                                        <fieldset className="ems-vp-partial-days">
-                                                            <legend className="ems-vp-label">
-                                                                Available days
-                                                            </legend>
-                                                            <div className="ems-vp-partial-days-list">
-                                                                {expeditionDays.map((day) => (
-                                                                    <label
-                                                                        key={day.date}
-                                                                        className="ems-vp-day-chip"
-                                                                    >
-                                                                        <input
-                                                                            type="checkbox"
-                                                                            checked={selectedDays.includes(
-                                                                                day.date
-                                                                            )}
-                                                                            onChange={() =>
-                                                                                handleTogglePartialDay(
-                                                                                    ev.id,
-                                                                                    day.date
-                                                                                )
-                                                                            }
-                                                                        />
-                                                                        <span>{day.label}</span>
-                                                                    </label>
-                                                                ))}
-                                                            </div>
-                                                        </fieldset>
-                                                    )}
-                                                    <div className="ems-vp-partial-notes">
-                                                        <label
-                                                            htmlFor={`ems-vp-partial-${ev.id}`}
-                                                            className="ems-vp-label"
-                                                        >
-                                                            Additional notes (optional)
-                                                        </label>
-                                                        <textarea
-                                                            id={`ems-vp-partial-${ev.id}`}
-                                                            rows={2}
-                                                            value={entry?.partialNotes || ''}
-                                                            onChange={(e) =>
-                                                                handleNotesChange(
-                                                                    ev.id,
-                                                                    e.target.value
-                                                                )
-                                                            }
-                                                            className="ems-vp-textarea"
-                                                            placeholder="e.g. Arrival/departure times, daytime only, no overnight"
-                                                        />
-                                                    </div>
-                                                </div>
+                                            {partialErrorsByEventId[ev.id] && (
+                                                <p className="ems-vp-inline-error" role="alert">
+                                                    {partialErrorsByEventId[ev.id]}
+                                                </p>
                                             )}
                                         </div>
                                     )}

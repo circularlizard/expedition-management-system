@@ -6,7 +6,12 @@ import type {
     VolunteerPortalStateDTO,
 } from '@seee/contracts';
 
-import { formatExpeditionDateRange } from './dateUtils';
+import {
+    formatAwardLevel,
+    formatExpeditionDateRange,
+    formatExpeditionDateTimeRange,
+    getAwardKey,
+} from './dateUtils';
 
 export interface ReturningPortalViewProps {
     state: VolunteerPortalStateDTO;
@@ -140,72 +145,127 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                         </p>
                     ) : (
                         <div className="ems-vp-event-details-list">
-                            {availableEntries.map(({ entry, event }) => (
-                                <article
-                                    key={entry.expeditionPostId}
-                                    className="ems-vp-event-detail-card"
-                                >
-                                    {event && (
-                                        <div className="ems-vp-event-date-lead">
-                                            {formatExpeditionDateRange(
-                                                event.startDate,
-                                                event.endDate
-                                            )}
-                                        </div>
-                                    )}
-                                    <div className="ems-vp-event-header">
-                                        {event?.code && (
-                                            <span className="ems-vp-badge ems-vp-badge-code">
-                                                {event.code}
-                                            </span>
-                                        )}
-                                        <span
-                                            className={`ems-vp-badge ems-vp-badge-status-${entry.status}`}
-                                        >
-                                            {entry.status === 'yes' ? 'Yes' : 'If Needed'}
-                                        </span>
-                                        <span className="ems-vp-badge">
-                                            {entry.attendanceScope === 'partial'
-                                                ? 'Partial Attendance'
-                                                : 'Full Weekend'}
-                                        </span>
-                                    </div>
-                                    <h4 className="ems-vp-event-title">
-                                        {event ? event.title : `Expedition #${entry.expeditionPostId}`}
-                                    </h4>
-                                    {event && (
-                                        <div className="ems-vp-event-meta">
-                                            {event.location && <span>{event.location}</span>}
-                                            {event.stage && <span>Stage: {event.stage}</span>}
-                                            {event.awardLevel && <span>{event.awardLevel}</span>}
-                                            {event.transportMode && (
-                                                <span>{event.transportMode}</span>
-                                            )}
-                                        </div>
-                                    )}
-                                    {event?.details && (
-                                        <p className="ems-vp-event-description">{event.details}</p>
-                                    )}
-                                    {entry.attendanceScope === 'partial' &&
-                                        ((entry.partialDays && entry.partialDays.length > 0) ||
-                                            entry.partialNotes) && (
-                                            <div className="ems-vp-partial-note-display">
-                                                {entry.partialDays && entry.partialDays.length > 0 && (
-                                                    <p>
-                                                        <strong>Selected days:</strong>{' '}
-                                                        {entry.partialDays.join(', ')}
-                                                    </p>
-                                                )}
-                                                {entry.partialNotes && (
-                                                    <p>
-                                                        <strong>Partial attendance note:</strong>{' '}
-                                                        {entry.partialNotes}
-                                                    </p>
-                                                )}
+                            {availableEntries.map(({ entry, event }) => {
+                                const awardKey = getAwardKey(event?.awardLevel);
+                                const awardLabel = formatAwardLevel(event?.awardLevel);
+                                const dateTimeRange = event
+                                    ? formatExpeditionDateTimeRange(
+                                          event.startDate,
+                                          event.startTime,
+                                          event.endDate,
+                                          event.endTime
+                                      )
+                                    : '';
+                                const selectedNights =
+                                    entry.partialNights ?? entry.partialDetails?.nights ?? [];
+                                const overnightPref =
+                                    entry.partialOvernight ??
+                                    entry.partialDetails?.canStayOvernight ??
+                                    '';
+                                const overnightLabel =
+                                    overnightPref === 'yes'
+                                        ? 'Yes, can stay overnight'
+                                        : overnightPref === 'no'
+                                        ? 'No, daytime only'
+                                        : overnightPref === 'unsure'
+                                        ? 'Unsure'
+                                        : '';
+                                return (
+                                    <article
+                                        key={entry.expeditionPostId}
+                                        className="ems-vp-event-detail-card"
+                                    >
+                                        {event && (
+                                            <div className={`ems-vp-event-date-panel ems-vp-award--${awardKey}`}>
+                                                <div className="ems-vp-award-header">
+                                                    {awardLabel && (
+                                                        <span className={`ems-vp-award-pill ems-vp-award-pill--${awardKey}`}>
+                                                            {awardLabel}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <strong className="ems-vp-event-date-range">
+                                                    {formatExpeditionDateRange(
+                                                        event.startDate,
+                                                        event.endDate
+                                                    )}
+                                                </strong>
                                             </div>
                                         )}
-                                </article>
-                            ))}
+                                        <div className="ems-vp-event-detail-body">
+                                            <div className="ems-vp-event-header">
+                                                {event?.code && (
+                                                    <span className="ems-vp-badge ems-vp-badge-code">
+                                                        {event.code}
+                                                    </span>
+                                                )}
+                                                <span
+                                                    className={`ems-vp-badge ems-vp-badge-status-${entry.status}`}
+                                                >
+                                                    {entry.status === 'yes' ? 'Yes' : 'If Needed'}
+                                                </span>
+                                                <span className="ems-vp-badge">
+                                                    {entry.attendanceScope === 'partial'
+                                                        ? 'Some of it'
+                                                        : 'Entire event'}
+                                                </span>
+                                            </div>
+                                            <h4 className="ems-vp-event-title">
+                                                {event ? event.title : `Expedition #${entry.expeditionPostId}`}
+                                            </h4>
+                                            {event && (
+                                                <div className="ems-vp-event-meta">
+                                                    {event.location && <span>{event.location}</span>}
+                                                    {dateTimeRange && (
+                                                        <span className="ems-vp-event-datetime">
+                                                            {dateTimeRange}
+                                                        </span>
+                                                    )}
+                                                    {event.stage && <span>Stage: {event.stage}</span>}
+                                                    {event.transportMode && (
+                                                        <span>{event.transportMode}</span>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {event?.details && (
+                                                <p className="ems-vp-event-description">{event.details}</p>
+                                            )}
+                                            {entry.attendanceScope === 'partial' &&
+                                                ((entry.partialDays && entry.partialDays.length > 0) ||
+                                                    selectedNights.length > 0 ||
+                                                    overnightLabel ||
+                                                    entry.partialNotes) && (
+                                                    <div className="ems-vp-partial-note-display">
+                                                        {entry.partialDays && entry.partialDays.length > 0 && (
+                                                            <p>
+                                                                <strong>Selected days:</strong>{' '}
+                                                                {entry.partialDays.join(', ')}
+                                                            </p>
+                                                        )}
+                                                        {selectedNights.length > 0 && (
+                                                            <p>
+                                                                <strong>Selected nights:</strong>{' '}
+                                                                {selectedNights.join(', ')}
+                                                            </p>
+                                                        )}
+                                                        {overnightLabel && (
+                                                            <p>
+                                                                <strong>Overnight availability:</strong>{' '}
+                                                                {overnightLabel}
+                                                            </p>
+                                                        )}
+                                                        {entry.partialNotes && (
+                                                            <p>
+                                                                <strong>Partial attendance note:</strong>{' '}
+                                                                {entry.partialNotes}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                        </div>
+                                    </article>
+                                );
+                            })}
                         </div>
                     )}
                 </div>

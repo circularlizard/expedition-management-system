@@ -33,6 +33,7 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
         portalUrl: merged.portalUrl || '',
         loginUrl: merged.loginUrl || '/wp-login.php',
         registerUrl: merged.registerUrl || '/wp-login.php?action=register',
+        pluginUrl: merged.pluginUrl || '',
         currentUser: merged.currentUser ?? null,
         magicToken: merged.magicToken || '',
         nonEventRoles:
@@ -74,6 +75,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     >({});
 
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
+    const [validationAttempted, setValidationAttempted] = useState<boolean>(false);
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [submitError, setSubmitError] = useState<string>('');
     const [submitSuccess, setSubmitSuccess] = useState<VolunteerSignupResponseDTO | null>(null);
@@ -106,11 +108,16 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         (state.availability || []).forEach((entry) => {
             const isPartial = entry.status !== 'no' && entry.attendanceScope === 'partial';
             const rawDays = entry.partialDays ?? entry.partialDetails?.days ?? [];
+            const rawOvernight =
+                entry.partialOvernight ?? entry.partialDetails?.canStayOvernight ?? '';
+            const rawNights = entry.partialNights ?? entry.partialDetails?.nights ?? [];
             map[entry.expeditionPostId] = {
                 expeditionPostId: entry.expeditionPostId,
                 status: entry.status,
                 attendanceScope: entry.status === 'no' ? 'full' : entry.attendanceScope || 'full',
                 partialDays: isPartial ? rawDays : [],
+                partialNights: isPartial && rawOvernight !== 'no' ? rawNights : [],
+                partialOvernight: isPartial ? rawOvernight : '',
                 partialNotes: isPartial ? entry.partialNotes || '' : '',
             };
         });
@@ -247,6 +254,8 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                         status: 'no',
                         attendanceScope: 'full',
                         partialDays: [],
+                        partialNights: [],
+                        partialOvernight: '',
                         partialNotes: '',
                     };
                 }
@@ -272,8 +281,39 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         }
     };
 
+    const getPartialEntryError = (entry: VolunteerAvailabilityEntryDTO): string => {
+        if (entry.status !== 'yes' && entry.status !== 'if_needed') return '';
+        if (entry.attendanceScope !== 'partial') return '';
+        const hasDays = Array.isArray(entry.partialDays) && entry.partialDays.length > 0;
+        const hasNights = Array.isArray(entry.partialNights) && entry.partialNights.length > 0;
+        const hasNotes = Boolean((entry.partialNotes || '').trim());
+        if (hasDays || hasNights || hasNotes) return '';
+        const evTitle =
+            events.find((ev) => ev.id === entry.expeditionPostId)?.title ||
+            `Expedition #${entry.expeditionPostId}`;
+        return `Please select at least one day/overnight slot or enter notes for ${evTitle} (Some of it).`;
+    };
+
+    const partialErrorsByEventId = useMemo(() => {
+        if (!validationAttempted) return {};
+        const errs: Record<number, string> = {};
+        Object.values(availabilityByEventId).forEach((entry) => {
+            const msg = getPartialEntryError(entry);
+            if (msg) {
+                errs[entry.expeditionPostId] = msg;
+            }
+        });
+        return errs;
+    }, [validationAttempted, availabilityByEventId, events]);
+
     const validateForm = (): string[] => {
         const errs: string[] = [];
+        Object.values(availabilityByEventId).forEach((entry) => {
+            const partialMsg = getPartialEntryError(entry);
+            if (partialMsg) {
+                errs.push(partialMsg);
+            }
+        });
         if (!firstName.trim()) errs.push('First name is required.');
         if (!lastName.trim()) errs.push('Last name is required.');
         if (!email.trim()) errs.push('Email address is required.');
@@ -292,6 +332,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setSubmitError('');
+        setValidationAttempted(true);
         const errs = validateForm();
         if (errs.length > 0) {
             setValidationErrors(errs);
@@ -305,14 +346,28 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         ).map((entry) => {
             const isPartial = entry.status !== 'no' && entry.attendanceScope === 'partial';
             const partialDays = isPartial ? entry.partialDays || [] : [];
+            const partialOvernight = isPartial ? entry.partialOvernight || '' : '';
+            const partialNights =
+                isPartial && partialOvernight !== 'no' ? entry.partialNights || [] : [];
             const partialNotes = isPartial ? (entry.partialNotes || '').trim() : '';
+            const hasPartialDetails =
+                partialDays.length > 0 || partialNights.length > 0 || partialOvernight !== '';
             return {
                 expeditionPostId: entry.expeditionPostId,
                 status: entry.status,
                 attendanceScope: entry.status === 'no' ? 'full' : entry.attendanceScope,
                 partialDays,
+                partialNights,
+                partialOvernight,
                 partialNotes,
-                partialDetails: isPartial && partialDays.length > 0 ? { days: partialDays } : null,
+                partialDetails:
+                    isPartial && hasPartialDetails
+                        ? {
+                              days: partialDays,
+                              nights: partialNights,
+                              canStayOvernight: partialOvernight,
+                          }
+                        : null,
             };
         });
 
@@ -521,6 +576,8 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     availabilityByEventId={availabilityByEventId}
                     onChangeEntry={handleChangeEntry}
                     onBulkMarkRemainingNo={handleBulkMarkRemainingNo}
+                    pluginUrl={config.pluginUrl}
+                    partialErrorsByEventId={partialErrorsByEventId}
                 />
 
                 <NonEventRolesPicker

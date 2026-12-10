@@ -147,15 +147,20 @@ class Volunteer_Controller {
 				$details = trim( (string) ( $event['ems_route_info'] ?? '' ) );
 			}
 
+			$raw_level = strtolower( trim( (string) ( $event['ems_level'] ?? '' ) ) );
+			$raw_trans = strtolower( trim( (string) ( $event['ems_transport'] ?? '' ) ) );
+
 			$events[] = array(
 				'id'            => (int) $event['ID'],
 				'title'         => (string) ( $event['post_title'] ?? '' ),
 				'code'          => (string) ( $event['ems_event_code'] ?? $event['ems_expedition_code'] ?? '' ),
 				'stage'         => $stage,
-				'awardLevel'    => strtolower( trim( (string) ( $event['ems_level'] ?? '' ) ) ),
-				'transportMode' => strtolower( trim( (string) ( $event['ems_transport'] ?? '' ) ) ),
+				'awardLevel'    => $raw_level !== '' ? ucfirst( $raw_level ) : '',
+				'transportMode' => $raw_trans !== '' ? ucfirst( $raw_trans ) : '',
 				'startDate'     => $start_date,
 				'endDate'       => $end_date,
+				'startTime'     => trim( (string) ( $event['ems_start_time'] ?? '' ) ),
+				'endTime'       => trim( (string) ( $event['ems_end_time'] ?? '' ) ),
 				'location'      => (string) ( $event['ems_start_location'] ?? '' ),
 				'details'       => $details,
 			);
@@ -218,10 +223,19 @@ class Volunteer_Controller {
 			foreach ( (array) ( $volunteer['availability'] ?? array() ) as $avail ) {
 				$exp_id          = (int) ( $avail['expedition_post_id'] ?? 0 );
 				$partial_details = is_array( $avail['partial_details'] ?? null ) ? $avail['partial_details'] : null;
-				$partial_days    = ( $avail['availability_status'] ?? 'yes' ) !== 'no'
-					&& ( $avail['attendance_scope'] ?? 'full' ) === 'partial'
-					&& is_array( $partial_details['days'] ?? null )
+				$is_partial      = ( $avail['availability_status'] ?? 'yes' ) !== 'no'
+					&& ( $avail['attendance_scope'] ?? 'full' ) === 'partial';
+				$partial_days    = $is_partial && is_array( $partial_details['days'] ?? null )
 					? array_values( array_filter( array_map( 'strval', $partial_details['days'] ) ) )
+					: array();
+				$raw_overnight   = $is_partial
+					? sanitize_key( (string) ( $partial_details['canStayOvernight'] ?? '' ) )
+					: '';
+				$partial_overnight = in_array( $raw_overnight, array( 'yes', 'no', 'unsure' ), true )
+					? $raw_overnight
+					: '';
+				$partial_nights  = $is_partial && $partial_overnight !== 'no' && is_array( $partial_details['nights'] ?? null )
+					? array_values( array_filter( array_map( 'strval', $partial_details['nights'] ) ) )
 					: array();
 				$availability[]  = array(
 					'expeditionId'     => $exp_id,
@@ -229,6 +243,8 @@ class Volunteer_Controller {
 					'status'           => (string) ( $avail['availability_status'] ?? 'yes' ),
 					'attendanceScope'  => (string) ( $avail['attendance_scope'] ?? 'full' ),
 					'partialDays'      => $partial_days,
+					'partialNights'    => $partial_nights,
+					'partialOvernight' => $partial_overnight,
 					'partialNotes'     => $avail['partial_notes'] ?? '',
 					'partialDetails'   => $partial_details,
 				);
@@ -460,15 +476,45 @@ class Volunteer_Controller {
 						$partial_days = array_values( array_unique( $partial_days ) );
 					}
 
+					$raw_overnight = $is_partial
+						? sanitize_key( (string) ( $item['partialOvernight'] ?? $item['partial_overnight'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['canStayOvernight'] ?? '' ) : '' ) ) )
+						: '';
+					$partial_overnight = in_array( $raw_overnight, array( 'yes', 'no', 'unsure' ), true )
+						? $raw_overnight
+						: '';
+
+					$raw_nights     = ( $is_partial && $partial_overnight !== 'no' )
+						? ( $item['partialNights'] ?? $item['partial_nights'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['nights'] ?? array() ) : array() ) )
+						: array();
+					$partial_nights = array();
+					if ( $is_partial && $partial_overnight !== 'no' && is_array( $raw_nights ) ) {
+						foreach ( $raw_nights as $night ) {
+							$clean_night = trim( sanitize_text_field( (string) $night ) );
+							if ( $clean_night !== '' ) {
+								$partial_nights[] = $clean_night;
+							}
+						}
+						$partial_nights = array_values( array_unique( $partial_nights ) );
+					}
+
+					$partial_details_payload = null;
+					if ( $is_partial && ( ! empty( $partial_days ) || ! empty( $partial_nights ) || $partial_overnight !== '' ) ) {
+						$partial_details_payload = array(
+							'days'             => $partial_days,
+							'nights'           => $partial_nights,
+							'canStayOvernight' => $partial_overnight,
+						);
+					}
+
 					$validated_avail[] = array(
-						'expeditionId'    => $exp_id,
-						'status'          => $avail_status,
-						'attendanceScope' => $avail_status === 'no' ? 'full' : $scope,
-						'partialDays'     => $partial_days,
-						'partialNotes'    => $notes !== '' ? $notes : null,
-						'partialDetails'  => ( $is_partial && ! empty( $partial_days ) )
-							? array( 'days' => $partial_days )
-							: null,
+						'expeditionId'     => $exp_id,
+						'status'           => $avail_status,
+						'attendanceScope'  => $avail_status === 'no' ? 'full' : $scope,
+						'partialDays'      => $partial_days,
+						'partialNights'    => $partial_nights,
+						'partialOvernight' => $partial_overnight,
+						'partialNotes'     => $notes !== '' ? $notes : null,
+						'partialDetails'   => $partial_details_payload,
 					);
 				}
 			}
