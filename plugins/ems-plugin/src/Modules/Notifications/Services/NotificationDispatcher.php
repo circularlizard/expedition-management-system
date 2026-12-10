@@ -126,7 +126,21 @@ class NotificationDispatcher {
 			true
 		);
 
-		$sent = function_exists( 'wp_mail' ) ? (bool) wp_mail( $to, $subject, $message, $headers ) : false;
+		$attachments = array();
+		if ( ! empty( $options['attachments'] ) && is_array( $options['attachments'] ) ) {
+			foreach ( $options['attachments'] as $att ) {
+				if ( is_string( $att ) && $att !== '' ) {
+					$attachments[] = $att;
+				}
+			}
+		}
+
+		$sent = false;
+		if ( function_exists( 'wp_mail' ) ) {
+			$sent = ! empty( $attachments )
+				? (bool) wp_mail( $to, $subject, $message, $headers, $attachments )
+				: (bool) wp_mail( $to, $subject, $message, $headers );
+		}
 
 		$this->recordLog(
 			array(
@@ -192,11 +206,24 @@ class NotificationDispatcher {
 			$all_headers[] = 'Bcc: ' . implode( ', ', $bcc );
 		}
 
+		$attachments = array();
+		if ( ! empty( $options['attachments'] ) && is_array( $options['attachments'] ) ) {
+			foreach ( $options['attachments'] as $att ) {
+				if ( is_string( $att ) && $att !== '' ) {
+					$attachments[] = $att;
+				}
+			}
+		}
+
 		$sent = false;
 		if ( function_exists( 'wp_mail' ) ) {
-			$sent = empty( $all_headers )
-				? (bool) wp_mail( $to, $subject, $body )
-				: (bool) wp_mail( $to, $subject, $body, $all_headers );
+			if ( ! empty( $attachments ) ) {
+				$sent = (bool) wp_mail( $to, $subject, $body, $all_headers, $attachments );
+			} else {
+				$sent = empty( $all_headers )
+					? (bool) wp_mail( $to, $subject, $body )
+					: (bool) wp_mail( $to, $subject, $body, $all_headers );
+			}
 		}
 
 		$this->recordLog(

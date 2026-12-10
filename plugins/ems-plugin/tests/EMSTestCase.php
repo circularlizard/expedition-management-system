@@ -26,6 +26,19 @@ class EMSTestCase extends TestCase {
         Functions\when( 'esc_url' )->alias( fn( $text ) => $text );
         Functions\when( 'esc_url_raw' )->alias( fn( $text ) => $text );
         Functions\when( 'current_time' )->justReturn( '2026-06-13 20:00:00' );
+        Functions\when( 'home_url' )->alias( fn( $path = '' ) => 'http://example.com' . $path );
+        Functions\when( 'add_query_arg' )->alias( function( $key, $val = '', $url = '' ) {
+            if ( is_array( $key ) ) {
+                $base = (string) $val;
+                $sep  = str_contains( $base, '?' ) ? '&' : '?';
+                return $base . $sep . http_build_query( $key );
+            }
+            $base = (string) $url;
+            $sep  = str_contains( $base, '?' ) ? '&' : '?';
+            return $base . $sep . rawurlencode( (string) $key ) . '=' . rawurlencode( (string) $val );
+        } );
+        Functions\when( 'wp_salt' )->justReturn( 'ems-test-salt-key' );
+        Functions\when( 'get_bloginfo' )->justReturn( 'EMS Test' );
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'add_shortcode' )->justReturn( true );
         Functions\when( 'shortcode_atts' )->alias( function( $pairs, $atts ) {

@@ -35,6 +35,7 @@ export default defineConfig({
                 'email-templates':   resolve( __dirname, 'resources/js/admin/email-templates/index.tsx' ),
                 'volunteers':        resolve( __dirname, 'resources/js/admin/volunteers/index.tsx' ),
                 'volunteer-signup':   resolve( __dirname, 'resources/js/admin/volunteers/signup-wizard.tsx' ),
+                'volunteer-portal':   resolve( __dirname, 'resources/js/volunteer-portal/index.tsx' ),
                 'ems-portal':         resolve( __dirname, 'resources/js/portal/index.tsx' ),
                 'ems-offer-confirm':  resolve( __dirname, 'resources/js/offer-confirm/index.tsx' ),
                 'leader-dashboard':   resolve( __dirname, 'resources/js/leader-dashboard/index.tsx' ),

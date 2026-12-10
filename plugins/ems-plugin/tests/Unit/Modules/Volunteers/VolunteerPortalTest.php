@@ -1,0 +1,457 @@
+<?php
+declare(strict_types=1);
+
+namespace EMS\Tests\Unit\Modules\Volunteers;
+
+use Brain\Monkey\Actions;
+use Brain\Monkey\Functions;
+use EMS\Core\Access_Control_Guard;
+use EMS\Core\Event_Bus;
+use EMS\Core\Feature_Flags;
+use EMS\Core\Role_Manager;
+use EMS\Core\Table_Installer;
+use EMS\Data\Expedition_Repository;
+use EMS\Data\Volunteer_Repository;
+use EMS\Modules\Notifications\Email_Template_Registry;
+use EMS\Modules\Notifications\NotificationsModule;
+use EMS\Modules\Notifications\Services\NotificationDispatcher;
+use EMS\Modules\Notifications\Services\TemplateRecipientResolver;
+use EMS\Modules\Notifications\Services\VolunteerIcsGenerator;
+use EMS\Modules\Volunteers\Volunteer_Constants;
+use EMS\Modules\Volunteers\Volunteer_Controller;
+use EMS\Modules\Volunteers\Volunteer_Magic_Link;
+use EMS\Tests\EMSTestCase;
+use EMSRoute\Core\REST\Route_Card_Controller;
+
+class VolunteerPortalTest extends EMSTestCase {
+
+	protected function setUp(): void {
+		parent::setUp();
+		Functions\when( 'get_option' )->alias( fn( $opt, $default = false ) => $default );
+		Functions\when( 'home_url' )->alias( fn( $path = '' ) => 'https://example.org' . $path );
+		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'https://example.org/wp-admin/' . ltrim( (string) $path, '/' ) );
+		Functions\when( 'wp_json_encode' )->alias( fn( $data ) => json_encode( $data ) );
+		Functions\when( 'is_email' )->alias( fn( $email ) => filter_var( $email, FILTER_VALIDATE_EMAIL ) !== false );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'email_exists' )->justReturn( false );
+		Functions\when( 'get_posts' )->justReturn( array() );
+	}
+
+	public function test_table_installer_bumps_db_version_and_includes_additive_columns(): void {
+		$this->assertSame( '1.0.55', Table_Installer::EMS_DB_VERSION );
+
+		$installer = new Table_Installer();
+		$refl      = new \ReflectionMethod( Table_Installer::class, 'generate_sql' );
+		$refl->setAccessible( true );
+		$sql = implode( "\n", $refl->invoke( $installer, 'wp_', 'utf8mb4_unicode_ci' ) );
+
+		$this->assertStringContainsString( 'holds_adult_role', $sql );
+		$this->assertStringContainsString( 'scouts_membership_number', $sql );
+		$this->assertStringContainsString( 'holds_scouts_pvg', $sql );
+		$this->assertStringContainsString( 'permits_qualifications_json', $sql );
+		$this->assertStringContainsString( 'non_event_roles_json', $sql );
+
+		$this->assertStringContainsString( 'availability_status', $sql );
+		$this->assertStringContainsString( 'attendance_scope', $sql );
+		$this->assertStringContainsString( 'partial_notes', $sql );
+		$this->assertStringContainsString( 'partial_details_json', $sql );
+	}
+
+	public function test_role_manager_registers_ems_volunteer_role(): void {
+		$addedRoles = array();
+		Functions\when( 'remove_role' )->justReturn( true );
+		Functions\when( 'get_role' )->alias( function ( $slug ) {
+			return null;
+		} );
+		Functions\when( 'add_role' )->alias( function ( $slug, $name, $caps ) use ( &$addedRoles ) {
+			$addedRoles[ $slug ] = array(
+				'name' => $name,
+				'caps' => $caps,
+			);
+			return true;
+		} );
+
+		( new Role_Manager() )->register_roles();
+
+		$this->assertArrayHasKey( 'ems_volunteer', $addedRoles );
+		$this->assertSame( array( 'read' => true ), $addedRoles['ems_volunteer']['caps'] );
+	}
+
+	public function test_feature_flag_disabled_blocks_rest_guard_and_controller(): void {
+		Functions\when( 'get_option' )->alias( function ( $opt, $default = false ) {
+			if ( $opt === 'ems_feature_flags' ) {
+				return array( 'volunteers' => false );
+			}
+			return $default;
+		} );
+
+		$this->assertFalse( Feature_Flags::is_enabled( 'volunteers' ) );
+
+		$guard   = new Access_Control_Guard();
+		$request = \Mockery::mock( \WP_REST_Request::class );
+		$request->shouldReceive( 'get_route' )->andReturn( '/ems/v1/volunteers/events' );
+		$result  = $guard->guard_rest_volunteers( null, null, $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ems_volunteers_disabled', $result->get_error_code() );
+		$this->assertSame( 503, $result->get_error_data()['status'] );
+
+		$controller = new Volunteer_Controller(
+			\Mockery::mock( Volunteer_Repository::class ),
+			\Mockery::mock( Expedition_Repository::class )
+		);
+		$ctrlResp = $controller->get_public_events( $request );
+		$this->assertInstanceOf( \WP_Error::class, $ctrlResp );
+		$this->assertSame( 'ems_volunteers_disabled', $ctrlResp->get_error_code() );
+	}
+
+	public function test_access_control_guard_redirects_ems_volunteer_login_to_portal(): void {
+		Functions\when( 'get_posts' )->justReturn( array(
+			(object) array(
+				'ID'           => 99,
+				'post_content' => 'Welcome [ems-volunteer-portal] here',
+			),
+		) );
+		Functions\when( 'get_permalink' )->alias( fn( $id ) => "https://example.org/page-{$id}/" );
+
+		$guard = new Access_Control_Guard();
+
+		$volunteerUser        = new \WP_User( 12 );
+		$volunteerUser->roles = array( 'ems_volunteer' );
+
+		// No explicit redirect_to -> goes to [ems-volunteer-portal] page.
+		$redirect = $guard->redirect_volunteer_login( 'https://example.org/wp-admin/', '', $volunteerUser );
+		$this->assertSame( 'https://example.org/page-99/', $redirect );
+
+		// Explicit redirect_to -> preserved.
+		$explicit = $guard->redirect_volunteer_login( 'https://example.org/custom/', 'https://example.org/custom/', $volunteerUser );
+		$this->assertSame( 'https://example.org/custom/', $explicit );
+	}
+
+	public function test_route_card_controller_denies_general_volunteer(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
+		Functions\when( 'get_current_user_id' )->justReturn( 77 );
+		Functions\when( 'wp_get_current_user' )->alias( function () {
+			$u        = new \WP_User( 77 );
+			$u->roles = array( 'ems_volunteer' );
+			return $u;
+		} );
+
+		$routeCardCtrl = new Route_Card_Controller();
+		$request       = new \WP_REST_Request( 'GET', '/ems-route/v1/card/1/2/1' );
+		$allowed       = $routeCardCtrl->check_leader_permission( $request );
+
+		$this->assertFalse( $allowed );
+	}
+
+	public function test_canonical_permits_exclude_winter_and_climbing_permits(): void {
+		$permits = Volunteer_Constants::canonical_permits();
+		foreach ( array_keys( $permits ) as $slug ) {
+			$this->assertStringNotContainsString( 'climbing', $slug );
+			if ( ! str_starts_with( $slug, 'mta_' ) ) {
+				$this->assertStringNotContainsString( 'winter', $slug );
+			}
+		}
+		$this->assertArrayHasKey( 'hillwalking_t1_summer_leadership', $permits );
+		$this->assertArrayHasKey( 'biking_e2_summer_supervisory', $permits );
+		$this->assertArrayHasKey( 'other', $permits );
+	}
+
+	public function test_signup_validation_enforces_adult_role_membership_and_rejects_invalid_permits(): void {
+		$repo       = \Mockery::mock( Volunteer_Repository::class );
+		$controller = new Volunteer_Controller( $repo, \Mockery::mock( Expedition_Repository::class ) );
+
+		// 1. Adult role = true without membership number -> 400.
+		$req1 = \Mockery::mock( \WP_REST_Request::class );
+		$req1->shouldReceive( 'get_json_params' )->andReturn( array(
+			'pathway'        => 'non_event',
+			'firstName'      => 'Alex',
+			'lastName'       => 'Smith',
+			'email'          => 'Alex.Smith@Example.org',
+			'holdsAdultRole' => true,
+		) );
+		$res1 = $controller->signup( $req1 );
+		$this->assertInstanceOf( \WP_Error::class, $res1 );
+		$this->assertSame( 'ems_membership_number_required', $res1->get_error_code() );
+
+		// 2. Invalid/winter/climbing permit -> 400.
+		$req2 = \Mockery::mock( \WP_REST_Request::class );
+		$req2->shouldReceive( 'get_json_params' )->andReturn( array(
+			'pathway'                => 'non_event',
+			'firstName'              => 'Alex',
+			'lastName'               => 'Smith',
+			'email'                  => 'alex@example.org',
+			'holdsAdultRole'         => false,
+			'holdsScoutsPvg'         => 'in_progress',
+			'permitsQualifications'  => array( 'climbing_single_pitch' ),
+		) );
+		$res2 = $controller->signup( $req2 );
+		$this->assertInstanceOf( \WP_Error::class, $res2 );
+		$this->assertSame( 'ems_invalid_permit', $res2->get_error_code() );
+	}
+
+	public function test_signup_normalizes_email_forces_pvg_null_for_adults_and_clears_partial_notes_on_no(): void {
+		$capturedSave  = null;
+		$capturedAvail = null;
+
+		$repo = \Mockery::mock( Volunteer_Repository::class );
+		$repo->shouldReceive( 'save_volunteer' )->once()->andReturnUsing( function ( $data ) use ( &$capturedSave ) {
+			$capturedSave = $data;
+			return array(
+				'id'         => 55,
+				'email'      => $data['email'],
+				'first_name' => 'Alex',
+				'last_name'  => 'Smith',
+				'is_new'     => true,
+			);
+		} );
+		$repo->shouldReceive( 'save_portal_availability' )->once()->andReturnUsing( function ( $vid, $avail ) use ( &$capturedAvail ) {
+			$capturedAvail = $avail;
+		} );
+
+		Actions\expectDone( 'ems.volunteer.signup_submitted' )
+			->once()
+			->with( \Mockery::on( function ( $payload ) {
+				return is_object( $payload )
+					&& ( $payload->email ?? '' ) === 'alex.smith@example.org'
+					&& ( $payload->volunteer_id ?? 0 ) === 55;
+			} ) );
+
+		$controller = new Volunteer_Controller( $repo, \Mockery::mock( Expedition_Repository::class ) );
+		$req        = \Mockery::mock( \WP_REST_Request::class );
+		$req->shouldReceive( 'get_json_params' )->andReturn( array(
+			'pathway'                => 'both',
+			'firstName'              => 'Alex',
+			'lastName'               => 'Smith',
+			'email'                  => '  ALEX.Smith@Example.ORG ',
+			'holdsAdultRole'         => true,
+			'scoutsMembershipNumber' => '12345678',
+			'holdsScoutsPvg'         => 'yes', // Must be forced null when holdsAdultRole = true.
+			'permitsQualifications'  => array(
+				'slugs'         => array( 'hillwalking_t1_summer_leadership', 'other' ),
+				'other_details' => 'Water safety',
+			),
+			'nonEventRoles'          => array( 'equipment_kit_support' ),
+			'availability'           => array(
+				array(
+					'expeditionId'    => 101,
+					'status'          => 'no',
+					'attendanceScope' => 'partial',
+					'partialNotes'    => 'Should be cleared when status is no',
+				),
+				array(
+					'expeditionId'    => 102,
+					'status'          => 'if_needed',
+					'attendanceScope' => 'partial',
+					'partialNotes'    => 'Saturday day only, no overnight',
+				),
+			),
+		) );
+
+		$resp = $controller->signup( $req );
+		$this->assertInstanceOf(
+			\WP_REST_Response::class,
+			$resp,
+			$resp instanceof \WP_Error ? $resp->get_error_code() . ': ' . $resp->get_error_message() : ''
+		);
+		$this->assertSame( 200, $resp->get_status() );
+
+		$this->assertSame( 'alex.smith@example.org', $capturedSave['email'] );
+		$this->assertTrue( $capturedSave['holds_adult_role'] );
+		$this->assertNull( $capturedSave['holds_scouts_pvg'] );
+		$this->assertSame( 'Water safety', $capturedSave['permits_qualifications']['other_details'] );
+
+		$this->assertCount( 2, $capturedAvail );
+		$this->assertSame( 'full', $capturedAvail[0]['attendanceScope'] );
+		$this->assertNull( $capturedAvail[0]['partialNotes'] );
+		$this->assertSame( 'partial', $capturedAvail[1]['attendanceScope'] );
+		$this->assertSame( 'Saturday day only, no overnight', $capturedAvail[1]['partialNotes'] );
+	}
+
+	public function test_get_public_events_filters_past_and_non_expedition_stages(): void {
+		Functions\when( 'wp_timezone' )->justReturn( new \DateTimeZone( 'Europe/London' ) );
+		$today    = ( new \DateTimeImmutable( 'now', new \DateTimeZone( 'Europe/London' ) ) );
+		$past     = $today->modify( '-5 days' )->format( 'Y-m-d' );
+		$future   = $today->modify( '+14 days' )->format( 'Y-m-d' );
+		$future2  = $today->modify( '+16 days' )->format( 'Y-m-d' );
+
+		$expRepo = \Mockery::mock( Expedition_Repository::class );
+		$expRepo->shouldReceive( 'list_all_chronological' )->once()->andReturn( array(
+			array(
+				'ID'                 => 1,
+				'post_title'         => 'Past Training',
+				'ems_event_code'     => 'TRN-00',
+				'ems_type'           => 'training',
+				'ems_start_date'     => $past,
+				'ems_end_date'       => $past,
+				'ems_status'         => 'active',
+			),
+			array(
+				'ID'                 => 2,
+				'post_title'         => 'Social Night',
+				'ems_event_code'     => 'SOC-01',
+				'ems_type'           => 'social',
+				'ems_start_date'     => $future,
+				'ems_end_date'       => $future2,
+				'ems_status'         => 'active',
+			),
+			array(
+				'ID'                 => 3,
+				'post_title'         => 'Upcoming Qualifier',
+				'ems_event_code'     => 'QUL-01',
+				'ems_type'           => 'qualifier',
+				'ems_level'          => 'Gold',
+				'ems_transport'      => 'Foot',
+				'ems_start_date'     => $future,
+				'ems_end_date'       => $future2,
+				'ems_start_location' => 'Pentlands',
+				'ems_status'         => 'active',
+			),
+		) );
+
+		$controller = new Volunteer_Controller( \Mockery::mock( Volunteer_Repository::class ), $expRepo );
+		$resp       = $controller->get_public_events( new \WP_REST_Request( 'GET', '/ems/v1/volunteers/events' ) );
+
+		$this->assertSame( 200, $resp->get_status() );
+		$events = $resp->get_data()['events'];
+		$this->assertCount( 1, $events );
+		$this->assertSame( 3, $events[0]['id'] );
+		$this->assertSame( 'qualifier', $events[0]['stage'] );
+		$this->assertSame( 'gold', $events[0]['awardLevel'] );
+	}
+
+	public function test_magic_link_verification_rejects_tampered_and_separates_mismatched_emails(): void {
+		$magic = new Volunteer_Magic_Link( 'unit-test-secret-key' );
+		$token = $magic->generate( 42, 'volunteer@example.org' );
+
+		$verified = $magic->verify( $token );
+		$this->assertNotNull( $verified );
+		$this->assertSame( 42, $verified['volunteer_id'] );
+		$this->assertSame( 'volunteer@example.org', $verified['email'] );
+
+		// Tampered signature / malformed token rejected outright.
+		$this->assertNull( $magic->verify( $token . 'tampered' ) );
+		$this->assertNull( $magic->verify( 'not-a-valid-token' ) );
+
+		// Expired token rejected.
+		$expiredPayload = rtrim( strtr( base64_encode( json_encode( array( 'vid' => 42, 'email' => 'volunteer@example.org', 'exp' => time() - 10 ) ) ), '+/', '-_' ), '=' );
+		$this->assertNull( $magic->verify( $expiredPayload . '.invalidsig' ) );
+
+		// Portal state with tampered token -> 403.
+		$repo       = \Mockery::mock( Volunteer_Repository::class );
+		$expRepo    = \Mockery::mock( Expedition_Repository::class );
+		$controller = new Volunteer_Controller( $repo, $expRepo, $magic );
+		$badReq     = new \WP_REST_Request( 'GET', '/ems/v1/volunteers/portal-state' );
+		$badReq->set_param( 'token', $token . 'x' );
+		$badResp = $controller->get_portal_state( $badReq );
+		$this->assertInstanceOf( \WP_Error::class, $badResp );
+		$this->assertSame( 403, $badResp->get_error_data()['status'] );
+
+		// Portal state with valid token + different logged-in user -> emailMismatch = true, record email preserved.
+		Functions\when( 'is_user_logged_in' )->justReturn( true );
+		Functions\when( 'wp_get_current_user' )->alias( function () {
+			$u             = new \WP_User( 5 );
+			$u->user_email = 'other.person@example.org';
+			return $u;
+		} );
+		$repo->shouldReceive( 'find_by_id' )->with( 42 )->andReturn( array(
+			'id'           => 42,
+			'first_name'   => 'Sam',
+			'last_name'    => 'Taylor',
+			'email'        => 'volunteer@example.org',
+			'availability' => array(),
+		) );
+		$expRepo->shouldReceive( 'list_all_chronological' )->andReturn( array() );
+
+		$okReq = new \WP_REST_Request( 'GET', '/ems/v1/volunteers/portal-state' );
+		$okReq->set_param( 'token', $token );
+		$okResp = $controller->get_portal_state( $okReq );
+
+		$this->assertSame( 200, $okResp->get_status() );
+		$data = $okResp->get_data();
+		$this->assertTrue( $data['emailMismatch'] );
+		$this->assertSame( 'volunteer@example.org', $data['profile']['email'] );
+		$this->assertSame( 'other.person@example.org', $data['authenticatedEmail'] );
+	}
+
+	public function test_ics_generator_and_notifications_module_attachment_rules(): void {
+		$icsGen     = new VolunteerIcsGenerator();
+		$eventsById = array(
+			10 => array(
+				'ID'                 => 10,
+				'post_title'         => 'Practice Weekend',
+				'ems_event_code'     => 'PRC-01',
+				'ems_start_date'     => '2026-09-12',
+				'ems_end_date'       => '2026-09-13',
+				'ems_start_location' => 'Pentland Hills',
+			),
+			11 => array(
+				'ID'                 => 11,
+				'post_title'         => 'Qualifier Weekend',
+				'ems_event_code'     => 'QUL-01',
+				'ems_start_date'     => '2026-10-03',
+				'ems_end_date'       => '2026-10-04',
+				'ems_start_location' => 'Cairngorms',
+			),
+		);
+
+		// 1. Mixed yes, if_needed, and no -> only yes and if_needed included.
+		$ics = $icsGen->generateContent(
+			array(
+				array( 'expeditionId' => 10, 'status' => 'yes', 'attendanceScope' => 'full' ),
+				array( 'expeditionId' => 11, 'status' => 'no', 'attendanceScope' => 'full' ),
+			),
+			$eventsById,
+			'vol@example.org'
+		);
+		$this->assertNotNull( $ics );
+		$this->assertStringContainsString( 'Practice Weekend', $ics );
+		$this->assertStringContainsString( 'STATUS:TENTATIVE', $ics );
+		$this->assertStringNotContainsString( 'Qualifier Weekend', $ics );
+
+		// 2. All 'no' -> returns null (never creates an empty .ics).
+		$emptyIcs = $icsGen->generateContent(
+			array(
+				array( 'expeditionId' => 10, 'status' => 'no', 'attendanceScope' => 'full' ),
+			),
+			$eventsById,
+			'vol@example.org'
+		);
+		$this->assertNull( $emptyIcs );
+
+		// 3. NotificationsModule dispatches both volunteer confirmation (with .ics) and admin notice.
+		$sentCalls = array();
+		Functions\when( 'wp_mail' )->alias( function ( $to, $subject, $message, $headers = array(), $attachments = array() ) use ( &$sentCalls ) {
+			$sentCalls[] = array(
+				'to'          => $to,
+				'subject'     => $subject,
+				'attachments' => $attachments,
+			);
+			return true;
+		} );
+
+		$mod = new NotificationsModule();
+		$mod->on_volunteer_signup(
+			array(
+				'volunteer_id'    => 88,
+				'is_new'          => true,
+				'email'           => 'vol@example.org',
+				'first_name'      => 'Jane',
+				'last_name'       => 'Doe',
+				'pathway'         => 'both',
+				'availability'    => array(
+					array( 'expeditionId' => 10, 'status' => 'yes', 'attendanceScope' => 'full' ),
+				),
+				'events_by_id'    => $eventsById,
+				'magic_link_url'  => 'https://example.org/volunteer-portal/?token=abc',
+			)
+		);
+
+		$this->assertCount( 2, $sentCalls );
+		$this->assertSame( 'vol@example.org', $sentCalls[0]['to'] );
+		$this->assertCount( 1, $sentCalls[0]['attachments'] );
+		$this->assertStringEndsWith( '.ics', $sentCalls[0]['attachments'][0] );
+		$this->assertSame( Volunteer_Constants::DEFAULT_ADMIN_EMAIL, $sentCalls[1]['to'] );
+		$this->assertEmpty( $sentCalls[1]['attachments'] );
+	}
+}

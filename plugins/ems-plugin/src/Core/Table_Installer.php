@@ -2,7 +2,7 @@
 namespace EMS\Core;
 
 class Table_Installer {
-	public const EMS_DB_VERSION = '1.0.54';
+	public const EMS_DB_VERSION = '1.0.55';
 
 	public function install(): void {
 		global $wpdb;
@@ -19,6 +19,22 @@ class Table_Installer {
 
 		if ( function_exists( 'update_option' ) ) {
 			update_option( 'ems_db_schema_version', self::EMS_DB_VERSION );
+		}
+
+		if ( function_exists( 'get_option' ) && function_exists( 'update_option' ) ) {
+			if ( get_option( \EMS\Modules\Volunteers\Volunteer_Constants::OPTION_NON_EVENT_ROLES, null ) === null ) {
+				update_option(
+					\EMS\Modules\Volunteers\Volunteer_Constants::OPTION_NON_EVENT_ROLES,
+					\EMS\Modules\Volunteers\Volunteer_Constants::default_non_event_roles()
+				);
+			}
+			$admin_email = get_option( \EMS\Modules\Volunteers\Volunteer_Constants::OPTION_ADMIN_EMAIL, '' );
+			if ( ! is_string( $admin_email ) || trim( $admin_email ) === '' ) {
+				update_option(
+					\EMS\Modules\Volunteers\Volunteer_Constants::OPTION_ADMIN_EMAIL,
+					\EMS\Modules\Volunteers\Volunteer_Constants::DEFAULT_ADMIN_EMAIL
+				);
+			}
 		}
 	}
 
@@ -273,10 +289,55 @@ class Table_Installer {
 			$wpdb->query( "ALTER TABLE {$avail_table} ADD COLUMN signup_type VARCHAR(20) NOT NULL DEFAULT 'part' AFTER updated_at" );
 		}
 
+		if ( ! $this->column_exists( $wpdb, $avail_table, 'availability_status' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$avail_table} ADD COLUMN availability_status VARCHAR(24) NOT NULL DEFAULT 'yes' AFTER signup_type" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $avail_table, 'attendance_scope' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$avail_table} ADD COLUMN attendance_scope VARCHAR(16) NOT NULL DEFAULT 'full' AFTER availability_status" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $avail_table, 'partial_notes' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$avail_table} ADD COLUMN partial_notes TEXT DEFAULT NULL AFTER attendance_scope" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $avail_table, 'partial_details_json' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$avail_table} ADD COLUMN partial_details_json TEXT DEFAULT NULL AFTER partial_notes" );
+		}
+
 		$vol_table = $wpdb->prefix . 'ems_volunteers';
 		if ( ! $this->column_exists( $wpdb, $vol_table, 'constraints' ) ) {
             // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN constraints TEXT DEFAULT NULL AFTER preferred_roles" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'holds_adult_role' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN holds_adult_role TINYINT(1) DEFAULT NULL AFTER constraints" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'scouts_membership_number' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN scouts_membership_number VARCHAR(64) DEFAULT NULL AFTER holds_adult_role" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'holds_scouts_pvg' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN holds_scouts_pvg VARCHAR(24) DEFAULT NULL AFTER scouts_membership_number" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'permits_qualifications_json' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN permits_qualifications_json TEXT DEFAULT NULL AFTER holds_scouts_pvg" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'non_event_roles_json' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN non_event_roles_json TEXT DEFAULT NULL AFTER permits_qualifications_json" );
 		}
 
 		$explorers_table = $wpdb->prefix . 'ems_osm_explorers';
@@ -566,9 +627,14 @@ class Table_Installer {
             phone           VARCHAR(50)              DEFAULT NULL,
             dbs_number      VARCHAR(100)             DEFAULT NULL,
             qualifications  LONGTEXT                 DEFAULT NULL,
-            preferred_roles LONGTEXT                 DEFAULT NULL,
-            constraints     TEXT                     DEFAULT NULL,
-            created_at      DATETIME        NOT NULL,
+            preferred_roles             LONGTEXT                 DEFAULT NULL,
+            constraints                 TEXT                     DEFAULT NULL,
+            holds_adult_role            TINYINT(1)               DEFAULT NULL,
+            scouts_membership_number    VARCHAR(64)              DEFAULT NULL,
+            holds_scouts_pvg            VARCHAR(24)              DEFAULT NULL,
+            permits_qualifications_json TEXT                     DEFAULT NULL,
+            non_event_roles_json        TEXT                     DEFAULT NULL,
+            created_at                  DATETIME        NOT NULL,
             updated_at      DATETIME        NOT NULL,
             PRIMARY KEY (id),
             KEY idx_email (email),
@@ -587,6 +653,10 @@ class Table_Installer {
             confirmed_by        BIGINT UNSIGNED          DEFAULT NULL,
             updated_at          DATETIME                 DEFAULT NULL,
             signup_type         VARCHAR(20)     NOT NULL DEFAULT 'part',
+            availability_status VARCHAR(24)     NOT NULL DEFAULT 'yes',
+            attendance_scope    VARCHAR(16)     NOT NULL DEFAULT 'full',
+            partial_notes       TEXT                     DEFAULT NULL,
+            partial_details_json TEXT                    DEFAULT NULL,
             PRIMARY KEY (id),
             KEY idx_volunteer_expedition (volunteer_id, expedition_post_id),
             KEY idx_user_expedition (user_id, expedition_post_id),

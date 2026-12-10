@@ -42,6 +42,8 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 
 	public function boot(): void {
 		Event_Bus::listen( 'ems.signup.form_submitted', array( $this, 'on_signup_form_submitted' ) );
+		Event_Bus::listen( 'ems.volunteer.signup_submitted', array( $this, 'on_volunteer_signup' ) );
+		Event_Bus::listen( 'ems.volunteer.signup_updated', array( $this, 'on_volunteer_signup' ) );
 		add_filter( 'ems_customize_leader_invite_email', array( $this, 'filter_leader_invite_email' ), 10, 2 );
 	}
 
@@ -52,6 +54,226 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 	 */
 	public function on_signup_form_submitted( $payload ): void {
 		// Log or dispatch transactional email chaser
+	}
+
+	/**
+	 * Handles volunteer signup/update events via Event_Bus:
+	 * sends confirmation email (with .ics attachment only when yes/if_needed events exist)
+	 * and expedition admin mailbox copy, logging both in ems_notification_logs.
+	 *
+	 * @param array<string, mixed>|mixed $payload
+	 */
+	public function on_volunteer_signup(
+		mixed $payload,
+		?Services\NotificationDispatcher $dispatcher = null,
+		?Services\VolunteerIcsGenerator $icsGenerator = null
+	): void {
+		if ( is_object( $payload ) ) {
+			$payload = get_object_vars( $payload );
+		}
+		if ( ! Feature_Flags::is_enabled( 'notifications' ) || ! is_array( $payload ) ) {
+			return;
+		}
+
+		$email = \EMS\Data\Volunteer_Repository::normalize_email( (string) ( $payload['email'] ?? '' ) );
+		if ( $email === '' ) {
+			return;
+		}
+
+		$dispatcher   = $dispatcher ?? new Services\NotificationDispatcher();
+		$icsGenerator = $icsGenerator ?? new Services\VolunteerIcsGenerator();
+
+		$isNew      = ! empty( $payload['is_new'] );
+		$firstName  = trim( (string) ( $payload['first_name'] ?? '' ) );
+		$lastName   = trim( (string) ( $payload['last_name'] ?? '' ) );
+		$fullName   = trim( $firstName . ' ' . $lastName );
+		$fullName   = $fullName !== '' ? $fullName : $email;
+		$phone      = trim( (string) ( $payload['phone'] ?? '' ) );
+		$pathway    = (string) ( $payload['pathway'] ?? 'expeditions' );
+		$magicUrl   = (string) ( $payload['magic_link_url'] ?? '' );
+		$siteName   = function_exists( 'get_bloginfo' ) ? (string) get_bloginfo( 'name' ) : 'SE Explorer Expeditions';
+		if ( $siteName === '' ) {
+			$siteName = 'SE Explorer Expeditions';
+		}
+
+		$availability = is_array( $payload['availability'] ?? null ) ? $payload['availability'] : array();
+		$eventsById   = is_array( $payload['events_by_id'] ?? null ) ? $payload['events_by_id'] : array();
+		if ( empty( $eventsById ) && ! empty( $availability ) && function_exists( 'get_posts' ) ) {
+			$rawEvents = ( new \EMS\Data\Expedition_Repository() )->list_all_chronological();
+			foreach ( $rawEvents as $ev ) {
+				if ( isset( $ev['ID'] ) ) {
+					$eventsById[ (int) $ev['ID'] ] = $ev;
+				}
+			}
+		}
+
+		$complianceSummary    = $this->format_volunteer_compliance_html( $payload );
+		$nonEventRolesSummary = $this->format_volunteer_non_event_roles_html( (array) ( $payload['non_event_roles'] ?? array() ) );
+		$availabilitySummary  = $this->format_volunteer_availability_html( $availability, $eventsById );
+
+		$replacements = array(
+			'{{site_name}}'               => esc_html( $siteName ),
+			'{{volunteer_name}}'          => esc_html( $fullName ),
+			'{{volunteer_email}}'         => esc_html( $email ),
+			'{{volunteer_phone}}'         => esc_html( $phone !== '' ? $phone : 'Not provided' ),
+			'{{pathway}}'                 => esc_html( $pathway ),
+			'{{action_label}}'            => $isNew ? 'submitting' : 'updating',
+			'{{action_title}}'            => $isNew ? 'Sign-Up' : 'Update',
+			'{{compliance_summary}}'      => $complianceSummary,
+			'{{non_event_roles_summary}}' => $nonEventRolesSummary,
+			'{{availability_summary}}'    => $availabilitySummary,
+			'{{magic_link_url}}'          => esc_url( $magicUrl ),
+		);
+
+		$icsPath = $icsGenerator->generateTempFile( $availability, $eventsById, $email );
+
+		try {
+			$dispatcher->sendTemplated(
+				'volunteer_signup_confirmation',
+				array(
+					'volunteer_email' => $email,
+					'email'           => $email,
+				),
+				$replacements,
+				array(
+					'trigger_type'       => 'event_bus',
+					'target_signup_id'   => isset( $payload['volunteer_id'] ) ? (int) $payload['volunteer_id'] : null,
+					'target_signup_type' => 'volunteer',
+					'attachments'        => $icsPath !== null ? array( $icsPath ) : array(),
+					'metadata'           => array(
+						'event'        => $isNew ? 'ems.volunteer.signup_submitted' : 'ems.volunteer.signup_updated',
+						'has_ics'      => $icsPath !== null,
+						'volunteer_id' => $payload['volunteer_id'] ?? null,
+					),
+				)
+			);
+		} finally {
+			if ( $icsPath !== null && file_exists( $icsPath ) ) {
+				@unlink( $icsPath );
+			}
+		}
+
+		$adminEmail        = \EMS\Modules\Volunteers\Volunteer_Constants::get_admin_email();
+		$adminReplacements = $replacements;
+		$adminReplacements['{{action_label}}'] = $isNew ? 'submitted' : 'updated';
+
+		$dispatcher->sendTemplated(
+			'volunteer_signup_admin_notice',
+			array(
+				'shared_mailbox' => $adminEmail,
+			),
+			$adminReplacements,
+			array(
+				'trigger_type'       => 'event_bus',
+				'target_signup_id'   => isset( $payload['volunteer_id'] ) ? (int) $payload['volunteer_id'] : null,
+				'target_signup_type' => 'volunteer',
+				'metadata'           => array(
+					'event'        => $isNew ? 'ems.volunteer.signup_submitted' : 'ems.volunteer.signup_updated',
+					'audience'     => 'volunteer_admin',
+					'volunteer_id' => $payload['volunteer_id'] ?? null,
+				),
+			)
+		);
+	}
+
+	/**
+	 * @param array<string, mixed> $payload
+	 */
+	private function format_volunteer_compliance_html( array $payload ): string {
+		$items      = array();
+		$adultRole  = $payload['holds_adult_role'] ?? null;
+		if ( $adultRole === true || $adultRole === 1 ) {
+			$items[] = '<li><strong>Adult Role in Scouts:</strong> Yes</li>';
+			$mem     = trim( (string) ( $payload['scouts_membership_number'] ?? '' ) );
+			if ( $mem !== '' ) {
+				$items[] = '<li><strong>Scouts Membership Number:</strong> ' . esc_html( $mem ) . '</li>';
+			}
+		} elseif ( $adultRole === false || $adultRole === 0 ) {
+			$items[] = '<li><strong>Adult Role in Scouts:</strong> No</li>';
+			$pvg     = trim( (string) ( $payload['holds_scouts_pvg'] ?? '' ) );
+			if ( $pvg !== '' ) {
+				$items[] = '<li><strong>Scouts PVG:</strong> ' . esc_html( ucfirst( str_replace( '_', ' ', $pvg ) ) ) . '</li>';
+			}
+		}
+
+		$permits = is_array( $payload['permits_qualifications'] ?? null ) ? $payload['permits_qualifications'] : array();
+		$slugs   = is_array( $permits['slugs'] ?? null ) ? $permits['slugs'] : array();
+		$catalog = \EMS\Modules\Volunteers\Volunteer_Constants::canonical_permits();
+		if ( ! empty( $slugs ) ) {
+			$labels = array();
+			foreach ( $slugs as $slug ) {
+				$labels[] = esc_html( $catalog[ $slug ] ?? (string) $slug );
+			}
+			$permText = implode( ', ', $labels );
+			$other    = trim( (string) ( $permits['other_details'] ?? '' ) );
+			if ( $other !== '' ) {
+				$permText .= ' (' . esc_html( $other ) . ')';
+			}
+			$items[] = '<li><strong>Permits &amp; Qualifications:</strong> ' . $permText . '</li>';
+		}
+
+		if ( empty( $items ) ) {
+			return '<p><em>None specified</em></p>';
+		}
+		return '<ul>' . implode( '', $items ) . '</ul>';
+	}
+
+	/**
+	 * @param array<int, string> $roleSlugs
+	 */
+	private function format_volunteer_non_event_roles_html( array $roleSlugs ): string {
+		if ( empty( $roleSlugs ) ) {
+			return '<p><em>None selected</em></p>';
+		}
+		$catalog = array();
+		foreach ( \EMS\Modules\Volunteers\Volunteer_Constants::get_non_event_roles( false ) as $role ) {
+			$catalog[ $role['slug'] ] = $role['label'];
+		}
+		$items = array();
+		foreach ( $roleSlugs as $slug ) {
+			$items[] = '<li>' . esc_html( $catalog[ $slug ] ?? $slug ) . '</li>';
+		}
+		return '<ul>' . implode( '', $items ) . '</ul>';
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $availability
+	 * @param array<int, array<string, mixed>> $eventsById
+	 */
+	private function format_volunteer_availability_html( array $availability, array $eventsById ): string {
+		$items = array();
+		foreach ( $availability as $entry ) {
+			if ( ! is_array( $entry ) ) {
+				continue;
+			}
+			$status = strtolower( trim( (string) ( $entry['status'] ?? $entry['availability_status'] ?? 'no' ) ) );
+			if ( ! in_array( $status, array( 'yes', 'if_needed' ), true ) ) {
+				continue;
+			}
+			$expId = (int) ( $entry['expeditionId'] ?? $entry['expedition_post_id'] ?? 0 );
+			$ev    = $eventsById[ $expId ] ?? array();
+			$title = trim( (string) ( $entry['title'] ?? $ev['post_title'] ?? $ev['title'] ?? "Expedition #{$expId}" ) );
+			$dates = trim( (string) ( $ev['ems_start_date'] ?? $entry['startDate'] ?? '' ) );
+			$scope = strtolower( trim( (string) ( $entry['attendanceScope'] ?? 'full' ) ) );
+			$notes = trim( (string) ( $entry['partialNotes'] ?? '' ) );
+
+			$line = '<strong>' . esc_html( $title ) . '</strong>';
+			if ( $dates !== '' ) {
+				$line .= ' (' . esc_html( $dates ) . ')';
+			}
+			$line .= ' — ' . ( $status === 'if_needed' ? 'If Needed' : 'Yes' );
+			if ( $scope === 'partial' ) {
+				$line .= ' (Partial' . ( $notes !== '' ? ': ' . esc_html( $notes ) : '' ) . ')';
+			} else {
+				$line .= ' (Full)';
+			}
+			$items[] = '<li>' . $line . '</li>';
+		}
+
+		if ( empty( $items ) ) {
+			return '<p><em>No expedition weekends selected</em></p>';
+		}
+		return '<ul>' . implode( '', $items ) . '</ul>';
 	}
 
 	/**

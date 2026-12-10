@@ -19,29 +19,81 @@ class Volunteer_Repository {
 		return $this->wpdb->prefix . 'ems_volunteer_availability';
 	}
 
+	public static function normalize_email( string $email ): string {
+		$sanitized = function_exists( 'sanitize_email' ) ? sanitize_email( $email ) : trim( $email );
+		return strtolower( trim( (string) $sanitized ) );
+	}
+
 	public function save_volunteer( array $data, bool $is_admin = false ): array {
-		$email = sanitize_email( $data['email'] ?? '' );
+		$email = self::normalize_email( (string) ( $data['email'] ?? '' ) );
 		if ( empty( $email ) ) {
 			throw new \Exception( 'Email is required for volunteer signup.' );
 		}
 
 		$table    = $this->get_table();
 		$existing = $this->wpdb->get_row(
-			$this->wpdb->prepare( "SELECT * FROM {$table} WHERE email = %s", $email )
+			$this->wpdb->prepare( "SELECT * FROM {$table} WHERE LOWER(email) = %s", $email )
 		);
 
-		$now    = current_time( 'mysql' );
+		$now = current_time( 'mysql' );
+
+		$first_name = sanitize_text_field( (string) ( $data['first_name'] ?? $data['firstName'] ?? '' ) );
+		$last_name  = sanitize_text_field( (string) ( $data['last_name'] ?? $data['lastName'] ?? '' ) );
+		$phone      = sanitize_text_field( (string) ( $data['phone'] ?? '' ) );
+
 		$fields = array(
-			'first_name'      => sanitize_text_field( $data['first_name'] ?? '' ),
-			'last_name'       => sanitize_text_field( $data['last_name'] ?? '' ),
+			'first_name'      => $first_name,
+			'last_name'       => $last_name,
 			'email'           => $email,
-			'phone'           => sanitize_text_field( $data['phone'] ?? '' ),
-			'dbs_number'      => sanitize_text_field( $data['dbs_number'] ?? '' ),
-			'qualifications'  => isset( $data['qualifications'] ) ? json_encode( $data['qualifications'] ) : null,
-			'preferred_roles' => isset( $data['preferred_roles'] ) ? json_encode( $data['preferred_roles'] ) : null,
-			'constraints'     => isset( $data['constraints'] ) ? ( is_array( $data['constraints'] ) ? json_encode( $data['constraints'] ) : $data['constraints'] ) : null,
+			'phone'           => $phone,
+			'dbs_number'      => sanitize_text_field( (string) ( $data['dbs_number'] ?? '' ) ),
+			'qualifications'  => isset( $data['qualifications'] ) ? wp_json_encode( $data['qualifications'] ) : null,
+			'preferred_roles' => isset( $data['preferred_roles'] ) ? wp_json_encode( $data['preferred_roles'] ) : null,
+			'constraints'     => isset( $data['constraints'] ) ? ( is_array( $data['constraints'] ) ? wp_json_encode( $data['constraints'] ) : $data['constraints'] ) : null,
 			'updated_at'      => $now,
 		);
+
+		// Additive Phase 2A fields (only set when provided or when creating/updating via portal).
+		if ( array_key_exists( 'holds_adult_role', $data ) || array_key_exists( 'holdsAdultRole', $data ) ) {
+			$raw_adult = $data['holds_adult_role'] ?? $data['holdsAdultRole'] ?? null;
+			if ( $raw_adult === null || $raw_adult === '' ) {
+				$fields['holds_adult_role'] = null;
+			} else {
+				$fields['holds_adult_role'] = filter_var( $raw_adult, FILTER_VALIDATE_BOOLEAN ) ? 1 : 0;
+			}
+		}
+
+		if ( array_key_exists( 'scouts_membership_number', $data ) || array_key_exists( 'scoutsMembershipNumber', $data ) ) {
+			$mem_num = sanitize_text_field( (string) ( $data['scouts_membership_number'] ?? $data['scoutsMembershipNumber'] ?? '' ) );
+			$fields['scouts_membership_number'] = $mem_num !== '' ? $mem_num : null;
+		}
+
+		if ( array_key_exists( 'holds_scouts_pvg', $data ) || array_key_exists( 'holdsScoutsPvg', $data ) || ( isset( $fields['holds_adult_role'] ) && $fields['holds_adult_role'] === 1 ) ) {
+			if ( isset( $fields['holds_adult_role'] ) && $fields['holds_adult_role'] === 1 ) {
+				$fields['holds_scouts_pvg'] = null;
+			} else {
+				$pvg = sanitize_key( (string) ( $data['holds_scouts_pvg'] ?? $data['holdsScoutsPvg'] ?? '' ) );
+				$fields['holds_scouts_pvg'] = $pvg !== '' ? $pvg : null;
+			}
+		}
+
+		if ( array_key_exists( 'permits_qualifications_json', $data ) ) {
+			$fields['permits_qualifications_json'] = is_string( $data['permits_qualifications_json'] )
+				? $data['permits_qualifications_json']
+				: wp_json_encode( $data['permits_qualifications_json'] );
+		} elseif ( array_key_exists( 'permits_qualifications', $data ) || array_key_exists( 'permitsQualifications', $data ) ) {
+			$permits_val = $data['permits_qualifications'] ?? $data['permitsQualifications'];
+			$fields['permits_qualifications_json'] = wp_json_encode( $permits_val );
+		}
+
+		if ( array_key_exists( 'non_event_roles_json', $data ) ) {
+			$fields['non_event_roles_json'] = is_string( $data['non_event_roles_json'] )
+				? $data['non_event_roles_json']
+				: wp_json_encode( $data['non_event_roles_json'] );
+		} elseif ( array_key_exists( 'non_event_roles', $data ) || array_key_exists( 'nonEventRoles', $data ) ) {
+			$roles_val = $data['non_event_roles'] ?? $data['nonEventRoles'];
+			$fields['non_event_roles_json'] = wp_json_encode( array_values( (array) $roles_val ) );
+		}
 
 		if ( $is_admin ) {
 			if ( isset( $data['osm_user_id'] ) ) {
@@ -52,6 +104,7 @@ class Volunteer_Repository {
 			}
 		}
 
+		$is_new = false;
 		if ( $existing ) {
 			if ( ! $is_admin ) {
 				// Prevent unauthenticated overwrite of DBS number if empty in new submission
@@ -74,10 +127,13 @@ class Volunteer_Repository {
 			);
 			$fields['id'] = (int) $existing->id;
 		} else {
+			$is_new               = true;
 			$fields['created_at'] = $now;
 			$this->wpdb->insert( $table, $fields );
 			$fields['id'] = (int) $this->wpdb->insert_id;
 		}
+
+		$fields['is_new'] = $is_new;
 
 		return $fields;
 	}
@@ -111,6 +167,132 @@ class Volunteer_Repository {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Saves portal availability entries (Yes / No / If Needed + Full / Partial + notes).
+	 * Clears partial_notes and partial_details_json when status is 'no' or scope is 'full'.
+	 *
+	 * @param int                             $volunteer_id
+	 * @param array<int, array<string,mixed>> $entries
+	 */
+	public function save_portal_availability( int $volunteer_id, array $entries ): void {
+		$table = $this->get_availability_table();
+		$now   = current_time( 'mysql' );
+
+		foreach ( $entries as $entry ) {
+			$expedition_id = (int) ( $entry['expeditionId'] ?? $entry['expedition_post_id'] ?? 0 );
+			if ( $expedition_id <= 0 ) {
+				continue;
+			}
+
+			$status = sanitize_key( (string) ( $entry['status'] ?? $entry['availability_status'] ?? 'no' ) );
+			if ( ! in_array( $status, array( 'yes', 'no', 'if_needed' ), true ) ) {
+				$status = 'no';
+			}
+
+			$scope = sanitize_key( (string) ( $entry['attendanceScope'] ?? $entry['attendance_scope'] ?? 'full' ) );
+			if ( ! in_array( $scope, array( 'full', 'partial' ), true ) ) {
+				$scope = 'full';
+			}
+
+			$partial_notes = null;
+			$partial_json  = null;
+			if ( $status !== 'no' && $scope === 'partial' ) {
+				$raw_notes     = trim( sanitize_textarea_field( (string) ( $entry['partialNotes'] ?? $entry['partial_notes'] ?? '' ) ) );
+				$partial_notes = $raw_notes !== '' ? $raw_notes : null;
+				if ( isset( $entry['partialDetails'] ) && is_array( $entry['partialDetails'] ) ) {
+					$partial_json = wp_json_encode( $entry['partialDetails'] );
+				}
+			} else {
+				// Switching to 'no' or 'full' clears partial notes.
+				$scope = 'full';
+			}
+
+			$event_date = sanitize_text_field( (string) ( $entry['date'] ?? '' ) );
+			if ( $event_date === '' && function_exists( 'get_post_meta' ) ) {
+				$event_date = (string) get_post_meta( $expedition_id, 'ems_start_date', true );
+			}
+			if ( $event_date === '' ) {
+				$event_date = current_time( 'Y-m-d' );
+			}
+
+			$existing = $this->wpdb->get_row(
+				$this->wpdb->prepare(
+					"SELECT id, confirmed, confirmed_by FROM {$table} WHERE volunteer_id = %d AND expedition_post_id = %d LIMIT 1",
+					$volunteer_id,
+					$expedition_id
+				)
+			);
+
+			$row_data = array(
+				'volunteer_id'         => $volunteer_id,
+				'expedition_post_id'   => $expedition_id,
+				'date'                 => $event_date,
+				'overnight'            => ( $status !== 'no' && $scope === 'full' ) ? 1 : 0,
+				'signup_type'          => $scope === 'partial' ? 'part' : 'full',
+				'availability_status'  => $status,
+				'attendance_scope'     => $scope,
+				'partial_notes'        => $partial_notes,
+				'partial_details_json' => $partial_json,
+				'updated_at'           => $now,
+			);
+
+			if ( $existing ) {
+				$this->wpdb->update(
+					$table,
+					$row_data,
+					array( 'id' => (int) $existing->id )
+				);
+			} else {
+				$row_data['confirmed']    = 0;
+				$row_data['confirmed_by'] = null;
+				$this->wpdb->insert( $table, $row_data );
+			}
+		}
+	}
+
+	public function find_by_id( int $id ): ?array {
+		$v_table = $this->get_table();
+		$row     = $this->wpdb->get_row(
+			$this->wpdb->prepare( "SELECT * FROM {$v_table} WHERE id = %d", $id ),
+			ARRAY_A
+		);
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		return $this->hydrate_volunteer( $row );
+	}
+
+	public function find_by_email( string $email ): ?array {
+		$normalized = self::normalize_email( $email );
+		if ( $normalized === '' ) {
+			return null;
+		}
+		$v_table = $this->get_table();
+		$row     = $this->wpdb->get_row(
+			$this->wpdb->prepare( "SELECT * FROM {$v_table} WHERE LOWER(email) = %s LIMIT 1", $normalized ),
+			ARRAY_A
+		);
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		return $this->hydrate_volunteer( $row );
+	}
+
+	public function find_by_user_id( int $user_id ): ?array {
+		if ( $user_id <= 0 ) {
+			return null;
+		}
+		$v_table = $this->get_table();
+		$row     = $this->wpdb->get_row(
+			$this->wpdb->prepare( "SELECT * FROM {$v_table} WHERE user_id = %d LIMIT 1", $user_id ),
+			ARRAY_A
+		);
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		return $this->hydrate_volunteer( $row );
 	}
 
 	public function confirm_availability( int $id, int $confirmed ): bool {
@@ -171,9 +353,7 @@ class Volunteer_Repository {
 				);
 
 				if ( ! empty( $released_dates ) ) {
-					$placeholders = implode( ',', array_fill( 0, count( $released_dates ), '%s' ) );
 					// Release lockout: Reset other conflicted events back to 0 (unless locked by another confirmed event)
-					// Check if other events are confirmed on the same date for this volunteer
 					foreach ( $released_dates as $date ) {
 						$has_other_confirmed = $this->wpdb->get_var(
 							$this->wpdb->prepare(
@@ -200,41 +380,68 @@ class Volunteer_Repository {
 	}
 
 	public function get_volunteers(): array {
-		$v_table = $this->get_table();
-		$a_table = $this->get_availability_table();
-
+		$v_table    = $this->get_table();
 		$volunteers = $this->wpdb->get_results( "SELECT * FROM {$v_table}", ARRAY_A );
 		if ( empty( $volunteers ) ) {
 			return array();
 		}
 
-		// Hydrate availability schedules
 		foreach ( $volunteers as &$v ) {
-			$v['id']              = (int) $v['id'];
-			$v['osm_user_id']     = $v['osm_user_id'] ? (int) $v['osm_user_id'] : null;
-			$v['user_id']         = $v['user_id'] ? (int) $v['user_id'] : null;
-			$v['qualifications']  = $v['qualifications'] ? json_decode( $v['qualifications'], true ) : array();
-			$v['preferred_roles'] = $v['preferred_roles'] ? json_decode( $v['preferred_roles'], true ) : array();
-			$v['constraints']     = ! empty( $v['constraints'] ) ? json_decode( $v['constraints'], true ) : array();
-
-			$v['availability'] = $this->wpdb->get_results(
-				$this->wpdb->prepare( "SELECT * FROM {$a_table} WHERE volunteer_id = %d", $v['id'] ),
-				ARRAY_A
-			);
-
-			// Cast columns
-			foreach ( $v['availability'] as &$avail ) {
-				$avail['id']                 = (int) $avail['id'];
-				$avail['volunteer_id']       = (int) $avail['volunteer_id'];
-				$avail['user_id']            = $avail['user_id'] ? (int) $avail['user_id'] : null;
-				$avail['expedition_post_id'] = (int) $avail['expedition_post_id'];
-				$avail['overnight']          = (int) $avail['overnight'];
-				$avail['confirmed']          = (int) $avail['confirmed'];
-				$avail['confirmed_by']       = $avail['confirmed_by'] ? (int) $avail['confirmed_by'] : null;
-				$avail['signup_type']        = $avail['signup_type'] ?? 'part';
-			}
+			$v = $this->hydrate_volunteer( $v );
 		}
 
 		return $volunteers;
+	}
+
+	private function hydrate_volunteer( array $v ): array {
+		$a_table = $this->get_availability_table();
+
+		$v['id']              = (int) $v['id'];
+		$v['osm_user_id']     = ! empty( $v['osm_user_id'] ) ? (int) $v['osm_user_id'] : null;
+		$v['user_id']         = ! empty( $v['user_id'] ) ? (int) $v['user_id'] : null;
+		$v['qualifications']  = ! empty( $v['qualifications'] ) ? ( json_decode( (string) $v['qualifications'], true ) ?: array() ) : array();
+		$v['preferred_roles'] = ! empty( $v['preferred_roles'] ) ? ( json_decode( (string) $v['preferred_roles'], true ) ?: array() ) : array();
+		$v['constraints']     = ! empty( $v['constraints'] ) ? ( json_decode( (string) $v['constraints'], true ) ?: array() ) : array();
+
+		$v['holds_adult_role']         = isset( $v['holds_adult_role'] ) && $v['holds_adult_role'] !== null
+			? (bool) (int) $v['holds_adult_role']
+			: null;
+		$v['scouts_membership_number'] = $v['scouts_membership_number'] ?? null;
+		$v['holds_scouts_pvg']         = $v['holds_scouts_pvg'] ?? null;
+
+		$permits_decoded = ! empty( $v['permits_qualifications_json'] )
+			? json_decode( (string) $v['permits_qualifications_json'], true )
+			: null;
+		$v['permits_qualifications'] = is_array( $permits_decoded ) ? $permits_decoded : array( 'slugs' => array(), 'other_details' => '' );
+
+		$non_event_decoded = ! empty( $v['non_event_roles_json'] )
+			? json_decode( (string) $v['non_event_roles_json'], true )
+			: null;
+		$v['non_event_roles'] = is_array( $non_event_decoded ) ? $non_event_decoded : array();
+
+		$availability = $this->wpdb->get_results(
+			$this->wpdb->prepare( "SELECT * FROM {$a_table} WHERE volunteer_id = %d", $v['id'] ),
+			ARRAY_A
+		);
+
+		$v['availability'] = is_array( $availability ) ? $availability : array();
+		foreach ( $v['availability'] as &$avail ) {
+			$avail['id']                  = (int) $avail['id'];
+			$avail['volunteer_id']        = (int) $avail['volunteer_id'];
+			$avail['user_id']             = ! empty( $avail['user_id'] ) ? (int) $avail['user_id'] : null;
+			$avail['expedition_post_id']  = (int) $avail['expedition_post_id'];
+			$avail['overnight']           = (int) $avail['overnight'];
+			$avail['confirmed']           = (int) $avail['confirmed'];
+			$avail['confirmed_by']        = ! empty( $avail['confirmed_by'] ) ? (int) $avail['confirmed_by'] : null;
+			$avail['signup_type']         = $avail['signup_type'] ?? 'part';
+			$avail['availability_status'] = $avail['availability_status'] ?? 'yes';
+			$avail['attendance_scope']    = $avail['attendance_scope'] ?? 'full';
+			$avail['partial_notes']       = $avail['partial_notes'] ?? null;
+			$avail['partial_details']     = ! empty( $avail['partial_details_json'] )
+				? ( json_decode( (string) $avail['partial_details_json'], true ) ?: null )
+				: null;
+		}
+
+		return $v;
 	}
 }

@@ -65,7 +65,7 @@ class TemplateRecipientResolver {
 			$base = self::mergePolicyArrays( $base, $overrides );
 		}
 
-		$allowedPrimary = array( 'explorer', 'parent', 'unit_leader', 'lic', 'admin' );
+		$allowedPrimary = array( 'explorer', 'parent', 'unit_leader', 'lic', 'admin', 'volunteer' );
 		if ( ! in_array( $base['primary_to'], $allowedPrimary, true ) ) {
 			$base['primary_to'] = 'explorer';
 		}
@@ -203,6 +203,10 @@ class TemplateRecipientResolver {
 
 			case 'admin':
 				$primaryTo = $sharedMailbox;
+				break;
+
+			case 'volunteer':
+				$primaryTo = self::normalizeEmail( $context['volunteer_email'] ?? $context['email'] ?? '' );
 				break;
 
 			case 'explorer':

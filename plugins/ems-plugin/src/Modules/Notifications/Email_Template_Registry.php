@@ -834,5 +834,70 @@ class Email_Template_Registry {
 				),
 			)
 		);
+
+		$this->register_template(
+			array(
+				'slug'              => 'volunteer_signup_confirmation',
+				'label'             => 'Volunteer Sign-Up Confirmation',
+				'category'          => 'Volunteers',
+				'description'       => 'Sent to the volunteer when they submit or update their availability and compliance details.',
+				'subject_option'    => 'ems_volunteer_signup_confirmation_subject',
+				'reply_to_option'   => 'ems_volunteer_signup_confirmation_reply_to',
+				'body_option'       => 'ems_volunteer_signup_confirmation_body',
+				'default_subject'   => '[{{site_name}}] Volunteer Availability Confirmation',
+				'default_body'      => "<p>Hi {{volunteer_name}},</p>\n<p>Thank you for {{action_label}} your volunteer details with {{site_name}}.</p>\n<p><strong>Compliance &amp; Permits:</strong></p>\n{{compliance_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Expedition Availability (Yes / If Needed):</strong></p>\n{{availability_summary}}\n<p>You can update your availability or details at any time using your personal link:<br><a href=\"{{magic_link_url}}\">{{magic_link_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>",
+				'addressing_policy' => array(
+					'primary_to'              => 'volunteer',
+					'cc_rules'                => array(),
+					'bcc_rules'               => array(),
+					'leader_copy_mode'        => 'per_email_bcc',
+					'allow_dispatch_override' => false,
+					'reply_to'                => 'expeditions@sesscouts.org.uk',
+				),
+				'tokens'            => array(
+					array( 'token' => '{{volunteer_name}}', 'label' => 'Volunteer Name', 'description' => 'Volunteer full name', 'example' => 'Jane Doe' ),
+					array( 'token' => '{{action_label}}', 'label' => 'Action Label', 'description' => 'submitting / updating', 'example' => 'submitting' ),
+					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary of adult role, membership, PVG, permits', 'example' => '<ul><li>Adult Role: Yes</li></ul>' ),
+					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list of non-event roles', 'example' => '<p>None</p>' ),
+					array( 'token' => '{{availability_summary}}', 'label' => 'Availability Summary', 'description' => 'HTML summary of Yes / If Needed events', 'example' => '<p>None</p>' ),
+					array( 'token' => '{{magic_link_url}}', 'label' => 'Magic Link URL', 'description' => 'Returning portal link', 'example' => 'https://example.org/volunteer-portal/?token=...' ),
+					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
+				),
+			)
+		);
+
+		$this->register_template(
+			array(
+				'slug'              => 'volunteer_signup_admin_notice',
+				'label'             => 'Volunteer Sign-Up Admin Notice',
+				'category'          => 'Volunteers',
+				'description'       => 'Sent to the expedition admin mailbox when a volunteer submits or updates their availability.',
+				'subject_option'    => 'ems_volunteer_signup_admin_subject',
+				'reply_to_option'   => 'ems_volunteer_signup_admin_reply_to',
+				'body_option'       => 'ems_volunteer_signup_admin_body',
+				'default_subject'   => '[{{site_name}}] Volunteer {{action_title}}: {{volunteer_name}}',
+				'default_body'      => "<p>A volunteer has {{action_label}} their details via the Volunteer Portal.</p>\n<p><strong>Name:</strong> {{volunteer_name}}<br><strong>Email:</strong> {{volunteer_email}}<br><strong>Phone:</strong> {{volunteer_phone}}<br><strong>Pathway:</strong> {{pathway}}</p>\n<p><strong>Compliance &amp; Permits:</strong></p>\n{{compliance_summary}}\n<p><strong>Non-Event / Support Roles:</strong></p>\n{{non_event_roles_summary}}\n<p><strong>Expedition Availability:</strong></p>\n{{availability_summary}}",
+				'addressing_policy' => array(
+					'primary_to'              => 'admin',
+					'cc_rules'                => array(),
+					'bcc_rules'               => array(),
+					'leader_copy_mode'        => 'per_email_bcc',
+					'allow_dispatch_override' => false,
+					'reply_to'                => 'expeditions@sesscouts.org.uk',
+				),
+				'tokens'            => array(
+					array( 'token' => '{{volunteer_name}}', 'label' => 'Volunteer Name', 'description' => 'Volunteer full name', 'example' => 'Jane Doe' ),
+					array( 'token' => '{{volunteer_email}}', 'label' => 'Volunteer Email', 'description' => 'Volunteer email', 'example' => 'jane@example.org' ),
+					array( 'token' => '{{volunteer_phone}}', 'label' => 'Volunteer Phone', 'description' => 'Volunteer phone', 'example' => '07700 900000' ),
+					array( 'token' => '{{action_title}}', 'label' => 'Action Title', 'description' => 'Sign-Up / Update', 'example' => 'Sign-Up' ),
+					array( 'token' => '{{action_label}}', 'label' => 'Action Label', 'description' => 'submitted / updated', 'example' => 'submitted' ),
+					array( 'token' => '{{pathway}}', 'label' => 'Pathway', 'description' => 'expeditions / non_event / both', 'example' => 'both' ),
+					array( 'token' => '{{compliance_summary}}', 'label' => 'Compliance Summary', 'description' => 'HTML summary', 'example' => '' ),
+					array( 'token' => '{{non_event_roles_summary}}', 'label' => 'Non-Event Roles', 'description' => 'HTML list', 'example' => '' ),
+					array( 'token' => '{{availability_summary}}', 'label' => 'Availability Summary', 'description' => 'HTML summary', 'example' => '' ),
+					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
+				),
+			)
+		);
 	}
 }

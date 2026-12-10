@@ -438,3 +438,118 @@ export interface PublicOfferTokenDTO {
   can_respond: boolean;
   block_reason: string | null;
 }
+
+export type VolunteerPathway = 'expeditions' | 'non_event' | 'both';
+
+export type VolunteerPvgStatus = 'yes' | 'no' | 'in_progress';
+
+export type VolunteerAvailabilityStatus = 'yes' | 'no' | 'if_needed';
+
+export type VolunteerAttendanceScope = 'full' | 'partial';
+
+export interface VolunteerPermitOptionDTO {
+  slug: string;
+  label: string;
+  category: string;
+  requiresNotes?: boolean;
+}
+
+export interface VolunteerNonEventRoleDTO {
+  slug: string;
+  label: string;
+  description: string;
+  infoUrl: string;
+  enabled: boolean;
+}
+
+export interface VolunteerPortalEventDTO {
+  id: number;
+  title: string;
+  code: string;
+  stage: 'training' | 'practice' | 'qualifier' | string;
+  awardLevel: string;
+  transportMode: string;
+  startDate: string;
+  endDate: string;
+  location: string;
+  details: string;
+}
+
+export interface VolunteerAvailabilityEntryDTO {
+  expeditionPostId: number;
+  status: VolunteerAvailabilityStatus;
+  attendanceScope: VolunteerAttendanceScope;
+  partialNotes?: string;
+}
+
+export interface VolunteerProfileDTO {
+  id?: number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  pathway: VolunteerPathway;
+  holdsAdultRole: boolean;
+  scoutsMembershipNumber?: string;
+  holdsScoutsPvg?: VolunteerPvgStatus | null;
+  permitsQualifications: string[];
+  permitsOtherDetails?: string;
+  nonEventRoles: string[];
+  updatedAt?: string;
+}
+
+export interface VolunteerPortalStateDTO {
+  mode: 'new' | 'returning' | 'invalid_token';
+  error?: string;
+  profile: VolunteerProfileDTO | null;
+  availability: VolunteerAvailabilityEntryDTO[];
+  events: VolunteerPortalEventDTO[];
+  nonEventRoles: VolunteerNonEventRoleDTO[];
+  accountExists: boolean;
+  emailMismatch: boolean;
+  magicTokenValid?: boolean;
+}
+
+export interface VolunteerSignupPayloadDTO {
+  pathway: VolunteerPathway;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  holdsAdultRole: boolean;
+  scoutsMembershipNumber?: string;
+  holdsScoutsPvg?: VolunteerPvgStatus | null;
+  permitsQualifications: string[];
+  permitsOtherDetails?: string;
+  nonEventRoles: string[];
+  availability: VolunteerAvailabilityEntryDTO[];
+  magicToken?: string;
+}
+
+export interface VolunteerSignupResponseDTO {
+  success: boolean;
+  volunteerId: number;
+  isUpdate: boolean;
+  accountExists: boolean;
+  magicToken?: string;
+  profile?: VolunteerProfileDTO;
+  availability?: VolunteerAvailabilityEntryDTO[];
+  message?: string;
+}
+
+export interface VolunteerPortalConfigDTO {
+  restUrl: string;
+  nonce: string;
+  portalUrl: string;
+  loginUrl: string;
+  registerUrl: string;
+  currentUser: {
+    id: number;
+    email: string;
+    firstName: string;
+    lastName: string;
+    displayName: string;
+  } | null;
+  magicToken: string;
+  nonEventRoles: VolunteerNonEventRoleDTO[];
+}

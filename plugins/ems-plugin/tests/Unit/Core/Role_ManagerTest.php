@@ -40,7 +40,7 @@ class Role_ManagerTest extends EMSTestCase {
 
     public function test_register_roles_updates_capabilities_if_role_exists(): void {
         $wp_role = Mockery::mock( 'WP_Role' );
-        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 4 );
+        $wp_role->shouldReceive( 'add_cap' )->with( 'read' )->times( 5 );
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_parent_portal' )->once();
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_explorer_portal' )->twice();
         $wp_role->shouldReceive( 'add_cap' )->with( 'access_ems_leader_portal' )->once();

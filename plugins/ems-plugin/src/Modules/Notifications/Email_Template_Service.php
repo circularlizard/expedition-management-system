@@ -180,6 +180,7 @@ class Email_Template_Service {
 	 * @param string|null                         $subject_override Optional edited subject override.
 	 * @param string|null                         $body_override    Optional edited body override.
 	 * @param array<string,array<int,array<string,mixed>>> $token_datasets Optional explorer datasets for parameterized list shortcodes.
+	 * @param array<int,string>                            $attachments    Optional file paths to attach.
 	 * @return bool
 	 */
 	public function send(
@@ -193,7 +194,8 @@ class Email_Template_Service {
 		bool $is_html = false,
 		?string $subject_override = null,
 		?string $body_override = null,
-		array $token_datasets = array()
+		array $token_datasets = array(),
+		array $attachments = array()
 	): bool {
 		$to = trim( $to );
 		if ( $to === '' || ! is_email( $to ) ) {
@@ -229,6 +231,10 @@ class Email_Template_Service {
 		}
 
 		$headers = $this->build_headers( $reply_to_option, $replacements, array(), $is_html );
+
+		if ( ! empty( $attachments ) ) {
+			return (bool) wp_mail( $to, $subject, $message, $headers, $attachments );
+		}
 
 		return (bool) wp_mail( $to, $subject, $message, $headers );
 	}

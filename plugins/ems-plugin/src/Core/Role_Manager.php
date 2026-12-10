@@ -37,6 +37,12 @@ class Role_Manager {
 					'access_ems_leader_portal' => true,
 				),
 			),
+			'ems_volunteer' => array(
+				'display_name' => 'EMS Volunteer',
+				'capabilities' => array(
+					'read' => true,
+				),
+			),
 		);
 
 		if ( function_exists( 'remove_role' ) ) {

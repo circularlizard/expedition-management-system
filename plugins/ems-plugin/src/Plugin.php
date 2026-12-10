@@ -39,6 +39,7 @@ class Plugin {
 		$this->init_hooks();
 		$this->module_registry->boot_all();
 		add_shortcode( 'ems-volunteer-signup', array( $this, 'render_volunteer_signup_shortcode' ) );
+		add_shortcode( 'ems-volunteer-portal', array( $this, 'render_volunteer_portal_shortcode' ) );
 		add_shortcode( 'ems-portal', array( $this, 'render_portal_shortcode' ) );
 		add_shortcode( 'ems-leader-dashboard', array( $this, 'render_leader_dashboard_shortcode' ) );
 		add_shortcode( 'ems_signup_banner', array( $this, 'render_signup_banner_shortcode' ) );
@@ -641,6 +642,7 @@ class Plugin {
 		}
 		if (
 			has_shortcode( $post->post_content, 'ems-portal' ) ||
+			has_shortcode( $post->post_content, 'ems-volunteer-portal' ) ||
 			has_shortcode( $post->post_content, 'ems-leader-dashboard' ) ||
 			has_shortcode( $post->post_content, 'ems-lic-dashboard' )
 		) {
@@ -655,8 +657,10 @@ class Plugin {
 		$css_ver             = $this->get_asset_version( 'assets/js/ems-admin.css' );
 		$portal_css_path     = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/ems-portal.css';
 		$portal_css_ver      = $this->get_asset_version( 'assets/js/ems-portal.css' );
-		$volunteer_js        = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/volunteer-signup.js';
-		$volunteer_js_ver    = $this->get_asset_version( 'assets/js/volunteer-signup.js' );
+		$volunteer_js            = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/volunteer-signup.js';
+		$volunteer_js_ver        = $this->get_asset_version( 'assets/js/volunteer-signup.js' );
+		$volunteer_portal_js     = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/volunteer-portal.js';
+		$volunteer_portal_js_ver = $this->get_asset_version( 'assets/js/volunteer-portal.js' );
 		$portal_js           = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/ems-portal.js';
 		$portal_js_ver       = $this->get_asset_version( 'assets/js/ems-portal.js' );
 		$leader_dashboard_js = plugin_dir_url( EMS_PLUGIN_FILE ) . 'assets/js/leader-dashboard.js';
@@ -669,6 +673,13 @@ class Plugin {
 			$volunteer_js,
 			array(),
 			$volunteer_js_ver,
+			true
+		);
+		wp_register_script(
+			'ems-volunteer-portal',
+			$volunteer_portal_js,
+			array(),
+			$volunteer_portal_js_ver,
 			true
 		);
 		wp_register_script(
@@ -701,6 +712,10 @@ class Plugin {
 			if ( has_shortcode( $post->post_content, 'ems-volunteer-signup' ) ) {
 				wp_enqueue_style( 'ems-portal' );
 				wp_enqueue_script( 'ems-volunteer-signup' );
+			}
+			if ( has_shortcode( $post->post_content, 'ems-volunteer-portal' ) ) {
+				wp_enqueue_style( 'ems-portal' );
+				wp_enqueue_script( 'ems-volunteer-portal' );
 			}
 			if ( has_shortcode( $post->post_content, 'ems-portal' ) ) {
 				wp_enqueue_style( 'ems-portal' );
@@ -840,6 +855,99 @@ class Plugin {
 
 			return '<div id="ems-volunteer-signup-root"></div>';
 		}, array(), null, 'ems-volunteer-signup' );
+	}
+
+	public function render_volunteer_portal_shortcode(): string {
+		return \EMS\Core\Shortcode_Boundary::execute( function() {
+			if ( function_exists( 'nocache_headers' ) && ! headers_sent() ) {
+				nocache_headers();
+			}
+
+			if ( ! \EMS\Core\Feature_Flags::is_enabled( 'volunteers' ) ) {
+				return '<div class="ems-volunteer-root"><div class="ems-error-boundary ems-shortcode-disabled"><p>Volunteer sign-up and the volunteer portal are currently unavailable.</p></div></div>';
+			}
+
+			wp_enqueue_style( 'ems-portal' );
+			wp_enqueue_script( 'ems-volunteer-portal' );
+
+			$current_user = wp_get_current_user();
+			$portal_url   = get_permalink() ?: home_url( add_query_arg( array(), $GLOBALS['wp']->request ?? '' ) );
+			$magic_token  = isset( $_GET['ems_volunteer_token'] )
+				? sanitize_text_field( wp_unslash( (string) $_GET['ems_volunteer_token'] ) )
+				: '';
+
+			$raw_roles = get_option( 'ems_volunteer_non_event_roles', array() );
+			if ( ! is_array( $raw_roles ) || empty( $raw_roles ) ) {
+				$raw_roles = array(
+					array(
+						'slug'        => 'kit_logistics',
+						'label'       => 'Kit & Logistics Support',
+						'description' => 'Help prepare, check, and maintain group expedition kit and equipment.',
+						'info_url'    => 'https://www.sesscouts.org.uk/expeditions',
+						'enabled'     => true,
+					),
+					array(
+						'slug'        => 'transport_driver',
+						'label'       => 'Transport / Minibus Driver',
+						'description' => 'Support weekend drop-offs, pick-ups, or equipment transport between venues.',
+						'info_url'    => 'https://www.sesscouts.org.uk/expeditions',
+						'enabled'     => true,
+					),
+					array(
+						'slug'        => 'admin_coordinator',
+						'label'       => 'Admin & Parent Communications',
+						'description' => 'Assist with pre-event paperwork, route card admin, and participant communications.',
+						'info_url'    => 'https://www.sesscouts.org.uk/expeditions',
+						'enabled'     => true,
+					),
+				);
+			}
+
+			$non_event_roles = array();
+			foreach ( $raw_roles as $role ) {
+				if ( ! is_array( $role ) ) {
+					continue;
+				}
+				$enabled = isset( $role['enabled'] ) ? (bool) $role['enabled'] : true;
+				if ( ! $enabled ) {
+					continue;
+				}
+				$non_event_roles[] = array(
+					'slug'        => sanitize_key( (string) ( $role['slug'] ?? '' ) ),
+					'label'       => sanitize_text_field( (string) ( $role['label'] ?? '' ) ),
+					'description' => sanitize_text_field( (string) ( $role['description'] ?? '' ) ),
+					'infoUrl'     => esc_url_raw( (string) ( $role['infoUrl'] ?? $role['info_url'] ?? '' ) ),
+					'enabled'     => true,
+				);
+			}
+
+			$user_payload = $current_user->exists()
+				? array(
+					'id'          => (int) $current_user->ID,
+					'email'       => (string) $current_user->user_email,
+					'firstName'   => (string) ( $current_user->user_firstname ?: $current_user->display_name ),
+					'lastName'    => (string) $current_user->user_lastname,
+					'displayName' => (string) ( $current_user->display_name ?: $current_user->user_email ),
+				)
+				: null;
+
+			wp_localize_script(
+				'ems-volunteer-portal',
+				'emsVolunteerPortal',
+				array(
+					'restUrl'       => rest_url( 'ems/v1' ),
+					'nonce'         => wp_create_nonce( 'wp_rest' ),
+					'portalUrl'     => $portal_url,
+					'loginUrl'      => wp_login_url( $portal_url ),
+					'registerUrl'   => wp_registration_url(),
+					'currentUser'   => $user_payload,
+					'magicToken'    => $magic_token,
+					'nonEventRoles' => $non_event_roles,
+				)
+			);
+
+			return '<div id="ems-volunteer-portal-root" class="ems-volunteer-root"></div>';
+		}, array(), null, 'ems-volunteer-portal' );
 	}
 
 	public function render_portal_shortcode(): string {

@@ -12,6 +12,11 @@ class Volunteer_ControllerTest extends EMSTestCase {
     protected function setUp(): void {
         parent::setUp();
         $this->repo = \Mockery::mock( Volunteer_Repository::class );
+        Functions\when( 'get_option' )->justReturn( array() );
+        Functions\when( 'home_url' )->alias( fn( $path = '' ) => 'https://example.org' . $path );
+        Functions\when( 'get_posts' )->justReturn( array() );
+        Functions\when( 'get_permalink' )->justReturn( 'https://example.org/volunteer-portal/' );
+        Functions\when( 'email_exists' )->justReturn( false );
     }
 
     public function test_get_volunteers_returns_all_schedules(): void {

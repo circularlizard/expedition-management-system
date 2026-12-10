@@ -5,6 +5,93 @@ class Access_Control_Guard {
 
 	public function __construct() {
 		add_action( 'template_redirect', array( $this, 'guard_request' ) );
+		add_filter( 'login_redirect', array( $this, 'redirect_volunteer_login' ), 10, 3 );
+		add_filter( 'rest_pre_dispatch', array( $this, 'guard_rest_volunteers' ), 10, 3 );
+	}
+
+	/**
+	 * Redirects ems_volunteer users without an explicit redirect_to to the Volunteer Portal page.
+	 *
+	 * @param string $redirect_to
+	 * @param string $requested_redirect_to
+	 * @param mixed  $user
+	 * @return string
+	 */
+	public function redirect_volunteer_login( string $redirect_to, string $requested_redirect_to, mixed $user ): string {
+		if ( ! ( $user instanceof \WP_User ) ) {
+			return $redirect_to;
+		}
+
+		$roles = (array) $user->roles;
+		if ( ! in_array( 'ems_volunteer', $roles, true ) ) {
+			return $redirect_to;
+		}
+
+		// Preserve higher-privilege roles' default redirect if they also hold ems_volunteer.
+		if ( array_intersect( $roles, array( 'administrator', 'ems_leader', 'ems_explorer', 'ems_parent' ) ) ) {
+			return $redirect_to;
+		}
+
+		// Respect explicit redirect_to if supplied (and not just default wp-admin).
+		$requested = trim( $requested_redirect_to );
+		$admin_url = function_exists( 'admin_url' ) ? (string) admin_url() : '';
+		if ( $requested !== '' && $requested !== $admin_url ) {
+			return $redirect_to;
+		}
+
+		return $this->get_volunteer_portal_url();
+	}
+
+	/**
+	 * Resolves the URL of the page containing [ems-volunteer-portal], or falls back to /volunteer-portal/.
+	 */
+	public function get_volunteer_portal_url(): string {
+		if ( function_exists( 'get_posts' ) && function_exists( 'get_permalink' ) ) {
+			$pages = get_posts(
+				array(
+					'post_type'   => 'page',
+					'post_status' => 'publish',
+					'numberposts' => 50,
+				)
+			);
+			if ( ! empty( $pages ) ) {
+				foreach ( $pages as $page ) {
+					if ( str_contains( (string) $page->post_content, '[ems-volunteer-portal' ) ) {
+						$url = get_permalink( (int) $page->ID );
+						if ( is_string( $url ) && $url !== '' ) {
+							return $url;
+						}
+					}
+				}
+			}
+		}
+
+		return function_exists( 'home_url' ) ? (string) home_url( '/volunteer-portal/' ) : '/volunteer-portal/';
+	}
+
+	/**
+	 * Blocks /ems/v1/volunteers REST endpoints when the volunteers feature flag is disabled.
+	 *
+	 * @param mixed            $result
+	 * @param mixed            $server
+	 * @param \WP_REST_Request $request
+	 * @return mixed
+	 */
+	public function guard_rest_volunteers( mixed $result, mixed $server, \WP_REST_Request $request ): mixed {
+		if ( $result !== null ) {
+			return $result;
+		}
+
+		$route = (string) $request->get_route();
+		if ( str_starts_with( $route, '/ems/v1/volunteers' ) && ! Feature_Flags::is_enabled( 'volunteers' ) ) {
+			return new \WP_Error(
+				'ems_volunteers_disabled',
+				'Volunteer portal is currently unavailable.',
+				array( 'status' => 503 )
+			);
+		}
+
+		return $result;
 	}
 
 	public function guard_request(): void {
