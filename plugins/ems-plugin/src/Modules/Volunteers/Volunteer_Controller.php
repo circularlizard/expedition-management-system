@@ -796,7 +796,7 @@ class Volunteer_Controller {
 		if ( $raw === null || $raw === '' ) {
 			return null;
 		}
-		if ( is_bool( $raw ) || is_array( $raw ) ) {
+		if ( is_bool( $raw ) || is_array( $raw ) || is_object( $raw ) ) {
 			return new \WP_Error(
 				'ems_invalid_event_limit',
 				'Maximum event preferences must be whole numbers of 0 or greater.',

@@ -14,6 +14,8 @@ import {
     getExpeditionPartialSlots,
 } from './dateUtils';
 
+export type EventLimitField = 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents';
+
 export interface AvailabilityMatrixProps {
     events: VolunteerPortalEventDTO[];
     availabilityByEventId: Record<number, VolunteerAvailabilityEntryDTO>;
@@ -24,10 +26,8 @@ export interface AvailabilityMatrixProps {
     maxPracticeEvents?: string;
     maxQualifierEvents?: string;
     maxTotalEvents?: string;
-    onChangeEventLimit?: (
-        field: 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents',
-        value: string
-    ) => void;
+    eventLimitErrors?: Partial<Record<EventLimitField, string>>;
+    onChangeEventLimit?: (field: EventLimitField, value: string) => void;
 }
 
 const STAGE_OPTIONS = ['training', 'practice', 'qualifier'];
@@ -52,6 +52,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     maxPracticeEvents = '',
     maxQualifierEvents = '',
     maxTotalEvents = '',
+    eventLimitErrors = {},
     onChangeEventLimit,
 }) => {
     const [stageFilter, setStageFilter] = useState<string>('all');
@@ -506,60 +507,79 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                         of Practice, Qualifier, or Total events you would like to be allocated to.
                     </p>
                     <div className="ems-vp-limits-grid">
-                        <div className="ems-vp-field">
-                            <label htmlFor="ems-vp-max-practice" className="ems-vp-label">
-                                Max Practice events
-                            </label>
-                            <input
-                                id="ems-vp-max-practice"
-                                type="number"
-                                min={0}
-                                step={1}
-                                inputMode="numeric"
-                                placeholder="No limit"
-                                value={maxPracticeEvents}
-                                onChange={(e) =>
-                                    onChangeEventLimit('maxPracticeEvents', e.target.value)
-                                }
-                                className="ems-vp-input"
-                            />
-                        </div>
-                        <div className="ems-vp-field">
-                            <label htmlFor="ems-vp-max-qualifier" className="ems-vp-label">
-                                Max Qualifier events
-                            </label>
-                            <input
-                                id="ems-vp-max-qualifier"
-                                type="number"
-                                min={0}
-                                step={1}
-                                inputMode="numeric"
-                                placeholder="No limit"
-                                value={maxQualifierEvents}
-                                onChange={(e) =>
-                                    onChangeEventLimit('maxQualifierEvents', e.target.value)
-                                }
-                                className="ems-vp-input"
-                            />
-                        </div>
-                        <div className="ems-vp-field">
-                            <label htmlFor="ems-vp-max-total" className="ems-vp-label">
-                                Max Total events overall
-                            </label>
-                            <input
-                                id="ems-vp-max-total"
-                                type="number"
-                                min={0}
-                                step={1}
-                                inputMode="numeric"
-                                placeholder="No limit"
-                                value={maxTotalEvents}
-                                onChange={(e) =>
-                                    onChangeEventLimit('maxTotalEvents', e.target.value)
-                                }
-                                className="ems-vp-input"
-                            />
-                        </div>
+                        {(
+                            [
+                                {
+                                    field: 'maxPracticeEvents',
+                                    id: 'ems-vp-max-practice',
+                                    label: 'Max Practice events',
+                                    value: maxPracticeEvents,
+                                },
+                                {
+                                    field: 'maxQualifierEvents',
+                                    id: 'ems-vp-max-qualifier',
+                                    label: 'Max Qualifier events',
+                                    value: maxQualifierEvents,
+                                },
+                                {
+                                    field: 'maxTotalEvents',
+                                    id: 'ems-vp-max-total',
+                                    label: 'Max Total events overall',
+                                    value: maxTotalEvents,
+                                },
+                            ] as Array<{
+                                field: EventLimitField;
+                                id: string;
+                                label: string;
+                                value: string;
+                            }>
+                        ).map((limit) => {
+                            const fieldError = eventLimitErrors[limit.field];
+                            const errorId = `${limit.id}-error`;
+                            return (
+                                <div key={limit.field} className="ems-vp-field">
+                                    <label htmlFor={limit.id} className="ems-vp-label">
+                                        {limit.label}
+                                    </label>
+                                    <input
+                                        id={limit.id}
+                                        type="text"
+                                        inputMode="numeric"
+                                        pattern="[0-9]*"
+                                        placeholder="No limit"
+                                        value={limit.value}
+                                        aria-invalid={Boolean(fieldError)}
+                                        aria-describedby={fieldError ? errorId : undefined}
+                                        onKeyDown={(e) => {
+                                            if (
+                                                e.key === 'e' ||
+                                                e.key === 'E' ||
+                                                e.key === '+' ||
+                                                e.key === '-' ||
+                                                e.key === '.'
+                                            ) {
+                                                e.preventDefault();
+                                            }
+                                        }}
+                                        onChange={(e) =>
+                                            onChangeEventLimit(limit.field, e.target.value)
+                                        }
+                                        className={`ems-vp-input${
+                                            fieldError ? ' is-invalid' : ''
+                                        }`}
+                                    />
+                                    {fieldError && (
+                                        <p
+                                            id={errorId}
+                                            className="ems-vp-inline-error"
+                                            role="alert"
+                                        >
+                                            {fieldError}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
                     </div>
                 </div>
             )}

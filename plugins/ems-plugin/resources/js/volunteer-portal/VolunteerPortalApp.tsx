@@ -267,6 +267,23 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         return Number.parseInt(trimmed, 10);
     };
 
+    const eventLimitErrors = useMemo(() => {
+        const errs: Partial<
+            Record<'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents', string>
+        > = {};
+        if (parseOptionalLimit(maxPracticeEvents) === 'invalid') {
+            errs.maxPracticeEvents = 'Max Practice events must be a whole number of 0 or greater.';
+        }
+        if (parseOptionalLimit(maxQualifierEvents) === 'invalid') {
+            errs.maxQualifierEvents =
+                'Max Qualifier events must be a whole number of 0 or greater.';
+        }
+        if (parseOptionalLimit(maxTotalEvents) === 'invalid') {
+            errs.maxTotalEvents = 'Max Total events overall must be a whole number of 0 or greater.';
+        }
+        return errs;
+    }, [maxPracticeEvents, maxQualifierEvents, maxTotalEvents]);
+
     const handleChangeEntry = (eventId: number, entry: VolunteerAvailabilityEntryDTO) => {
         setAvailabilityByEventId((prev) => ({
             ...prev,
@@ -359,7 +376,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         const limitChecks: Array<[string, string]> = [
             ['Max Practice events', maxPracticeEvents],
             ['Max Qualifier events', maxQualifierEvents],
-            ['Max Total events', maxTotalEvents],
+            ['Max Total events overall', maxTotalEvents],
         ];
         limitChecks.forEach(([label, raw]) => {
             if (parseOptionalLimit(raw) === 'invalid') {
@@ -655,6 +672,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     maxPracticeEvents={maxPracticeEvents}
                     maxQualifierEvents={maxQualifierEvents}
                     maxTotalEvents={maxTotalEvents}
+                    eventLimitErrors={eventLimitErrors}
                     onChangeEventLimit={handleChangeEventLimit}
                 />
 

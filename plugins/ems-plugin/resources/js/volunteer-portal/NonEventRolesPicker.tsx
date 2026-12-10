@@ -44,7 +44,9 @@ export const NonEventRolesPicker: React.FC<NonEventRolesPickerProps> = ({
                 </div>
                 <button
                     type="button"
-                    className="ems-vp-btn ems-vp-btn-secondary ems-vp-collapse-btn"
+                    className={`ems-vp-btn ${
+                        isExpanded ? 'ems-vp-btn-secondary' : 'ems-vp-btn-primary'
+                    } ems-vp-collapse-btn`}
                     aria-expanded={isExpanded}
                     aria-controls="ems-vp-roles-body"
                     onClick={onToggleExpand}

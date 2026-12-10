@@ -871,4 +871,114 @@ describe('VolunteerPortalApp', () => {
         });
         expect(screen.getByText('Pentland Hills')).toBeInTheDocument();
     });
+
+    it('keeps unchecked overnight chips unselected, highlights Browse support roles, and enforces whole-number event limits', async () => {
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => createNewPortalState(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 88,
+                    isUpdate: false,
+                    accountExists: false,
+                }),
+            });
+
+        render(<VolunteerPortalApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+
+        // 1. Browse support roles has primary button prominence when collapsed, and shows Read role description links when expanded
+        const browseBtn = screen.getByRole('button', { name: /Browse support roles/i });
+        expect(browseBtn).toHaveClass('ems-vp-btn-primary', 'ems-vp-collapse-btn');
+        fireEvent.click(browseBtn);
+        const hideBtn = screen.getByRole('button', { name: /Hide support roles/i });
+        expect(hideBtn).toHaveClass('ems-vp-btn-secondary');
+        const roleLinks = screen.getAllByRole('link', { name: /Read role description ↗/i });
+        expect(roleLinks.length).toBeGreaterThanOrEqual(2);
+        roleLinks.forEach((link) => {
+            expect(link).toHaveAttribute('target', '_blank');
+            expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        });
+
+        // 2. Unchecked overnight chip does not have is-checked; only gains is-checked when checked
+        const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Yes' }));
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Some of it' }));
+
+        const overnightCheckbox = within(bronzeRow).getByLabelText('Sat 2 May Overnight');
+        const overnightChip = overnightCheckbox.closest('label')!;
+        expect(overnightChip).toHaveClass('is-overnight');
+        expect(overnightChip).not.toHaveClass('is-checked');
+        expect(overnightCheckbox).not.toBeChecked();
+
+        fireEvent.click(overnightCheckbox);
+        expect(overnightChip).toHaveClass('is-overnight', 'is-checked');
+        expect(overnightCheckbox).toBeChecked();
+
+        // 3. Non-numeric and negative inputs on Max Practice, Max Qualifier, and Max Total events show inline errors and block submit
+        const maxPracticeInput = screen.getByLabelText(/Max Practice events/i);
+        const maxQualifierInput = screen.getByLabelText(/Max Qualifier events/i);
+        const maxTotalInput = screen.getByLabelText(/Max Total events overall/i);
+
+        // Fill required compliance fields first
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Jamie' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Blair' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), {
+            target: { value: 'jamie@example.org' },
+        });
+        const adultRoleGroup = screen
+            .getByText(/Do you currently hold an adult role in Scouts/i)
+            .closest('fieldset')!;
+        fireEvent.click(within(adultRoleGroup).getByLabelText('Yes'));
+        fireEvent.change(screen.getByLabelText(/Scouts Membership Number/i), {
+            target: { value: '246810' },
+        });
+
+        fireEvent.change(maxPracticeInput, { target: { value: 'e' } });
+        fireEvent.change(maxQualifierInput, { target: { value: '-2' } });
+        fireEvent.change(maxTotalInput, { target: { value: '1.5' } });
+
+        expect(maxPracticeInput).toHaveAttribute('aria-invalid', 'true');
+        expect(maxQualifierInput).toHaveAttribute('aria-invalid', 'true');
+        expect(maxTotalInput).toHaveAttribute('aria-invalid', 'true');
+        expect(
+            screen.getByText('Max Practice events must be a whole number of 0 or greater.')
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText('Max Qualifier events must be a whole number of 0 or greater.')
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText('Max Total events overall must be a whole number of 0 or greater.')
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        // Clearing to empty (No limit) or entering valid whole numbers clears errors and allows submit
+        fireEvent.change(maxPracticeInput, { target: { value: '' } });
+        fireEvent.change(maxQualifierInput, { target: { value: '0' } });
+        fireEvent.change(maxTotalInput, { target: { value: '2' } });
+
+        expect(maxPracticeInput).toHaveAttribute('aria-invalid', 'false');
+        expect(maxQualifierInput).toHaveAttribute('aria-invalid', 'false');
+        expect(maxTotalInput).toHaveAttribute('aria-invalid', 'false');
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering/i)).toBeInTheDocument();
+        });
+
+        const submitCall = fetchMock.mock.calls[1];
+        const payload = JSON.parse((submitCall[1] as RequestInit).body as string);
+        expect(payload.maxPracticeEvents).toBeNull();
+        expect(payload.maxQualifierEvents).toBe(0);
+        expect(payload.maxTotalEvents).toBe(2);
+    });
 });

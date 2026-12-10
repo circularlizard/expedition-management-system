@@ -631,6 +631,31 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertInstanceOf( \WP_Error::class, $badRes );
 		$this->assertSame( 'ems_invalid_event_limit', $badRes->get_error_code() );
 
+		// Non-numeric strings ("e", "1.5") are rejected with 400 on Qualifier and Total limits too.
+		foreach ( array(
+			array( 'maxPracticeEvents' => 'e' ),
+			array( 'maxQualifierEvents' => 'abc' ),
+			array( 'maxTotalEvents' => '1.5' ),
+		) as $invalidLimits ) {
+			$invalidReq = \Mockery::mock( \WP_REST_Request::class );
+			$invalidReq->shouldReceive( 'get_json_params' )->andReturn(
+				array_merge(
+					array(
+						'pathway'                => 'expeditions',
+						'firstName'              => 'Alex',
+						'lastName'               => 'Walker',
+						'email'                  => 'limits@example.org',
+						'holdsAdultRole'         => true,
+						'scoutsMembershipNumber' => '998877',
+					),
+					$invalidLimits
+				)
+			);
+			$invalidRes = $controller->signup( $invalidReq );
+			$this->assertInstanceOf( \WP_Error::class, $invalidRes );
+			$this->assertSame( 'ems_invalid_event_limit', $invalidRes->get_error_code() );
+		}
+
 		// Valid limits persist and return in signup response and portal state.
 		$goodReq = \Mockery::mock( \WP_REST_Request::class );
 		$goodReq->shouldReceive( 'get_json_params' )->andReturn(
