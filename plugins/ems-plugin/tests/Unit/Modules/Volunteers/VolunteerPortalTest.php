@@ -350,6 +350,20 @@ class VolunteerPortalTest extends EMSTestCase {
 				'ems_start_location' => 'Pentlands',
 				'ems_status'         => 'active',
 			),
+			array(
+				'ID'                 => 4,
+				'post_title'         => 'Upcoming Qualifying Expedition',
+				'ems_event_code'     => 'QUL-02',
+				'ems_type'           => 'qualifying',
+				'ems_level'          => 'silver',
+				'ems_transport'      => 'foot',
+				'ems_start_date'     => $future,
+				'ems_end_date'       => $future2,
+				'ems_start_time'     => '09:00',
+				'ems_end_time'       => '16:30',
+				'ems_start_location' => 'Lammermuirs',
+				'ems_status'         => 'active',
+			),
 		) );
 
 		$controller = new Volunteer_Controller( \Mockery::mock( Volunteer_Repository::class ), $expRepo );
@@ -357,13 +371,16 @@ class VolunteerPortalTest extends EMSTestCase {
 
 		$this->assertSame( 200, $resp->get_status() );
 		$events = $resp->get_data()['events'];
-		$this->assertCount( 1, $events );
+		$this->assertCount( 2, $events );
 		$this->assertSame( 3, $events[0]['id'] );
 		$this->assertSame( 'qualifier', $events[0]['stage'] );
 		$this->assertSame( 'Gold', $events[0]['awardLevel'] );
 		$this->assertSame( 'Foot', $events[0]['transportMode'] );
 		$this->assertSame( '08:30', $events[0]['startTime'] );
 		$this->assertSame( '17:00', $events[0]['endTime'] );
+		$this->assertSame( 4, $events[1]['id'] );
+		$this->assertSame( 'qualifier', $events[1]['stage'] );
+		$this->assertSame( 'Silver', $events[1]['awardLevel'] );
 	}
 
 	public function test_magic_link_verification_rejects_tampered_and_separates_mismatched_emails(): void {

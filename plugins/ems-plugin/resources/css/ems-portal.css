@@ -3487,6 +3487,95 @@
     margin-top: 0.5rem;
 }
 
+.ems-volunteer-root .ems-vp-returning-summary {
+    margin-bottom: 0;
+}
+
+.ems-volunteer-root .ems-vp-other-expeditions {
+    margin-top: 1.25rem;
+}
+
+.ems-volunteer-root .ems-vp-other-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    background: var(--ems-bg-main, #fafaf9);
+    border: 1px dashed var(--ems-border, #d6d3d1);
+    border-radius: var(--ems-radius, 8px);
+    color: #57534e;
+    font-size: 0.925rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+
+.ems-volunteer-root .ems-vp-other-toggle:hover,
+.ems-volunteer-root .ems-vp-other-toggle:focus-visible {
+    background: #f5f5f4;
+    border-color: #a8a29e;
+    color: var(--ems-text-main, #1c1917);
+}
+
+.ems-volunteer-root .ems-vp-other-toggle-hint {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #78716c;
+}
+
+.ems-volunteer-root .ems-vp-other-list {
+    margin-top: 0.75rem;
+}
+
+.ems-volunteer-root .ems-vp-other-event-card {
+    background: #f5f5f4;
+    opacity: 0.76;
+    filter: grayscale(0.25);
+}
+
+.ems-volunteer-root .ems-vp-event-date-panel.is-muted {
+    opacity: 0.85;
+}
+
+.ems-volunteer-root .ems-vp-badge-muted {
+    background: #e7e5e4;
+    border-color: #d6d3d1;
+    color: #57534e;
+}
+
+.ems-volunteer-root .ems-vp-support-roles-prompt {
+    margin-top: 1.25rem;
+    padding: 0.85rem 1rem;
+    background: var(--ems-bg-main, #fafaf9);
+    border: 1px solid var(--ems-border, #e7e5e4);
+    border-radius: var(--ems-radius, 8px);
+}
+
+.ems-volunteer-root .ems-vp-support-roles-prompt-text {
+    margin: 0;
+    font-size: 0.9rem;
+    color: #57534e;
+    line-height: 1.45;
+}
+
+.ems-volunteer-root .ems-vp-inline-link-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--ems-primary, #15803d);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.ems-volunteer-root .ems-vp-inline-link-btn:hover,
+.ems-volunteer-root .ems-vp-inline-link-btn:focus-visible {
+    color: var(--ems-primary-hover, #166534);
+}
+
 @media (max-width: 720px) {
     .ems-volunteer-root .ems-vp-roles-list,
     .ems-volunteer-root .ems-vp-permits-groups,

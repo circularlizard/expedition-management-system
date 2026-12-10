@@ -33,7 +33,11 @@ export interface AvailabilityMatrixProps {
 const STAGE_OPTIONS = ['training', 'practice', 'qualifier'];
 
 function normalizeStage(stage: string): string {
-    return stage.trim().toLowerCase();
+    const normalized = stage.trim().toLowerCase();
+    if (normalized === 'qualifying') {
+        return 'qualifier';
+    }
+    return normalized;
 }
 
 function formatStageLabel(stage: string): string {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type {
     VolunteerAvailabilityEntryDTO,
     VolunteerPortalConfigDTO,
@@ -26,6 +26,8 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
     onStartEditing,
     onStartFresh,
 }) => {
+    const [showOtherExpeditions, setShowOtherExpeditions] = useState<boolean>(false);
+
     if (state.mode === 'invalid_token') {
         return (
             <div className="ems-vp-returning">
@@ -58,6 +60,11 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
     const eventsById = new Map<number, VolunteerPortalEventDTO>();
     state.events.forEach((ev) => eventsById.set(ev.id, ev));
 
+    const availabilityByEventId = new Map<number, VolunteerAvailabilityEntryDTO>();
+    state.availability.forEach((entry) =>
+        availabilityByEventId.set(entry.expeditionPostId, entry)
+    );
+
     const availableEntries: Array<{
         entry: VolunteerAvailabilityEntryDTO;
         event: VolunteerPortalEventDTO | undefined;
@@ -67,6 +74,22 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
             entry,
             event: eventsById.get(entry.expeditionPostId),
         }));
+
+    const availableEventIds = new Set(
+        availableEntries.map((item) => item.entry.expeditionPostId)
+    );
+    const otherEvents = state.events.filter((ev) => !availableEventIds.has(ev.id));
+    const enabledNonEventRoles = state.nonEventRoles.filter((role) => role.enabled !== false);
+
+    const signedUpCount = availableEntries.length;
+    const otherCount = otherEvents.length;
+    const supportRolesCount = enabledNonEventRoles.length;
+    const expeditionNoun = signedUpCount === 1 ? 'expedition' : 'expeditions';
+    const otherNoun = otherCount === 1 ? 'expedition' : 'expeditions';
+    const supportRolesLabel =
+        supportRolesCount > 0
+            ? `${supportRolesCount} behind-the-scenes support ${supportRolesCount === 1 ? 'role' : 'roles'}`
+            : 'behind-the-scenes support roles';
 
     return (
         <div className="ems-vp-returning">
@@ -106,12 +129,12 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
             <section className="ems-vp-section">
                 <div className="ems-vp-returning-header">
                     <div>
-                        <h2 className="ems-vp-section-title">
-                            Welcome back, {profile?.firstName} {profile?.lastName}
-                        </h2>
-                        <p className="ems-vp-section-help">
-                            Email: {profile?.email}
-                            {profile?.updatedAt ? ` · Last updated: ${profile.updatedAt}` : ''}
+                        <h2 className="ems-vp-section-title">Welcome back</h2>
+                        <p className="ems-vp-section-help ems-vp-returning-summary">
+                            You&apos;re signed up for {signedUpCount} {expeditionNoun} ·{' '}
+                            {otherCount > 0
+                                ? `${otherCount} other upcoming ${otherNoun} and ${supportRolesLabel} are also available`
+                                : `${supportRolesLabel.charAt(0).toUpperCase() + supportRolesLabel.slice(1)} are also available`}
                         </p>
                     </div>
                     <button
@@ -304,6 +327,123 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                             })}
                         </div>
                     )}
+                </div>
+
+                {otherEvents.length > 0 && (
+                    <div className="ems-vp-summary-block ems-vp-other-expeditions">
+                        <button
+                            type="button"
+                            className="ems-vp-other-toggle"
+                            aria-expanded={showOtherExpeditions}
+                            aria-controls="ems-vp-other-expeditions-list"
+                            onClick={() => setShowOtherExpeditions((prev) => !prev)}
+                        >
+                            <span className="ems-vp-other-toggle-title">
+                                Other Upcoming Expeditions ({otherEvents.length})
+                            </span>
+                            <span className="ems-vp-other-toggle-hint">
+                                {showOtherExpeditions ? 'Hide' : 'Show'}
+                            </span>
+                        </button>
+                        {showOtherExpeditions && (
+                            <div
+                                id="ems-vp-other-expeditions-list"
+                                className="ems-vp-event-details-list ems-vp-other-list"
+                            >
+                                {otherEvents.map((event) => {
+                                    const savedEntry = availabilityByEventId.get(event.id);
+                                    const statusLabel =
+                                        savedEntry?.status === 'no' ? 'No' : 'Not selected';
+                                    const awardKey = getAwardKey(event.awardLevel);
+                                    const awardLabel = formatAwardLevel(event.awardLevel);
+                                    const dateTimeRange = formatExpeditionDateTimeRange(
+                                        event.startDate,
+                                        event.startTime,
+                                        event.endDate,
+                                        event.endTime
+                                    );
+                                    const displayLocation = (
+                                        event.generalLocation ||
+                                        event.location ||
+                                        ''
+                                    ).trim();
+                                    return (
+                                        <article
+                                            key={event.id}
+                                            className="ems-vp-event-detail-card ems-vp-other-event-card"
+                                        >
+                                            <div
+                                                className={`ems-vp-event-date-panel ems-vp-award--${awardKey} is-muted`}
+                                            >
+                                                <div className="ems-vp-award-header">
+                                                    {awardLabel && (
+                                                        <span
+                                                            className={`ems-vp-award-pill ems-vp-award-pill--${awardKey}`}
+                                                        >
+                                                            {awardLabel}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <strong className="ems-vp-event-date-range">
+                                                    {formatExpeditionDateRange(
+                                                        event.startDate,
+                                                        event.endDate
+                                                    )}
+                                                </strong>
+                                            </div>
+                                            <div className="ems-vp-event-detail-body">
+                                                <div className="ems-vp-event-header">
+                                                    {event.code && (
+                                                        <span className="ems-vp-badge ems-vp-badge-code">
+                                                            {event.code}
+                                                        </span>
+                                                    )}
+                                                    <span className="ems-vp-badge ems-vp-badge-muted">
+                                                        {statusLabel}
+                                                    </span>
+                                                </div>
+                                                <h4 className="ems-vp-event-title">{event.title}</h4>
+                                                <div className="ems-vp-event-meta">
+                                                    {displayLocation && (
+                                                        <span className="ems-vp-event-location">
+                                                            {displayLocation}
+                                                        </span>
+                                                    )}
+                                                    {dateTimeRange && (
+                                                        <span className="ems-vp-event-datetime">
+                                                            {dateTimeRange}
+                                                        </span>
+                                                    )}
+                                                    {event.stage && (
+                                                        <span>Stage: {event.stage}</span>
+                                                    )}
+                                                    {event.transportMode && (
+                                                        <span>{event.transportMode}</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </article>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                <div className="ems-vp-summary-block ems-vp-support-roles-prompt">
+                    <p className="ems-vp-support-roles-prompt-text">
+                        <strong>Non-Expedition &amp; Support Roles:</strong>{' '}
+                        {supportRolesCount > 0
+                            ? `${supportRolesCount} behind-the-scenes ${supportRolesCount === 1 ? 'role is' : 'roles are'} available across the season.`
+                            : 'Behind-the-scenes support roles are also available across the season.'}{' '}
+                        <button
+                            type="button"
+                            className="ems-vp-inline-link-btn"
+                            onClick={onStartEditing}
+                        >
+                            Explore via Edit &amp; Update Availability →
+                        </button>
+                    </p>
                 </div>
             </section>
         </div>

@@ -498,20 +498,109 @@ describe('VolunteerPortalApp', () => {
         );
 
         await waitFor(() => {
-            expect(screen.getByText(/Welcome back, Morgan Blair/i)).toBeInTheDocument();
+            expect(screen.getByRole('heading', { name: /^Welcome back$/i })).toBeInTheDocument();
         });
+
+        // No redundant name or email in the greeting header
+        expect(screen.queryByText(/Welcome back, Morgan Blair/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Email:\s*morgan@example\.org/i)).not.toBeInTheDocument();
+
+        // Lightweight season summary sub-line
+        expect(
+            screen.getByText(
+                /You're signed up for 1 expedition · 2 other upcoming expeditions and 2 behind-the-scenes support roles are also available/i
+            )
+        ).toBeInTheDocument();
 
         // Mismatched email warning
         expect(screen.getByText(/Separate Account Notice/i)).toBeInTheDocument();
 
-        // Event details shown for Yes event, not for No event
+        // Event details shown for Yes event, not for No event while collapsed
         expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         expect(screen.getByText('Navigation and campcraft training.')).toBeInTheDocument();
         expect(screen.getByText(/Arriving Saturday morning/i)).toBeInTheDocument();
         expect(screen.queryByText('Silver Practice Expedition')).not.toBeInTheDocument();
 
+        // Expanding Other Upcoming Expeditions (2) reveals the muted remaining events
+        const otherToggle = screen.getByRole('button', {
+            name: /Other Upcoming Expeditions \(2\)/i,
+        });
+        expect(otherToggle).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(otherToggle);
+        expect(otherToggle).toHaveAttribute('aria-expanded', 'true');
+        const otherTitle = screen.getByText('Silver Practice Expedition');
+        expect(otherTitle).toBeInTheDocument();
+        expect(otherTitle.closest('.ems-vp-other-event-card')).toBeInTheDocument();
+
+        // Non-expedition & support roles prompt is visible
+        expect(screen.getByText(/Non-Expedition & Support Roles:/i)).toBeInTheDocument();
+
         // Can switch into edit mode
-        fireEvent.click(screen.getByRole('button', { name: /Edit & Update Availability/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Edit & Update Availability$/i }));
+        expect(screen.getByRole('button', { name: /Update Availability/i })).toBeInTheDocument();
+    });
+
+    it('surfaces unchosen expeditions in Other Upcoming Expeditions and enters edit mode from the support roles prompt', async () => {
+        const returningWithUnchosen: VolunteerPortalStateDTO = {
+            mode: 'returning',
+            profile: {
+                id: 11,
+                firstName: 'Alex',
+                lastName: 'Reid',
+                email: 'alex@example.org',
+                pathway: 'expeditions',
+                holdsAdultRole: true,
+                holdsScoutsPvg: null,
+                permitsQualifications: [],
+                nonEventRoles: [],
+            },
+            availability: [],
+            events: SAMPLE_EVENTS,
+            nonEventRoles: createNewPortalState().nonEventRoles,
+            accountExists: true,
+            emailMismatch: false,
+            magicTokenValid: true,
+        };
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => returningWithUnchosen,
+        });
+
+        render(
+            <VolunteerPortalApp
+                configOverride={{
+                    currentUser: {
+                        id: 11,
+                        email: 'alex@example.org',
+                        firstName: 'Alex',
+                        lastName: 'Reid',
+                        displayName: 'Alex Reid',
+                    },
+                }}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByRole('heading', { name: /^Welcome back$/i })).toBeInTheDocument();
+        });
+
+        expect(
+            screen.getByText(
+                /You're signed up for 0 expeditions · 3 other upcoming expeditions and 2 behind-the-scenes support roles are also available/i
+            )
+        ).toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: /Other Upcoming Expeditions \(3\)/i })
+        );
+        expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        expect(screen.getAllByText('Not selected')).toHaveLength(3);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: /Explore via Edit & Update Availability/i })
+        );
         expect(screen.getByRole('button', { name: /Update Availability/i })).toBeInTheDocument();
     });
 

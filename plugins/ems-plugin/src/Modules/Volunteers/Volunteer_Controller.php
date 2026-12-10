@@ -146,6 +146,9 @@ class Volunteer_Controller {
 			}
 
 			$stage = strtolower( trim( (string) ( $event['ems_type'] ?? '' ) ) );
+			if ( $stage === 'qualifying' ) {
+				$stage = 'qualifier';
+			}
 			if ( ! in_array( $stage, Volunteer_Constants::ALLOWED_EVENT_STAGES, true ) ) {
 				continue;
 			}
