@@ -941,6 +941,7 @@ class Plugin {
 					'loginUrl'      => wp_login_url( $portal_url ),
 					'registerUrl'   => wp_registration_url(),
 					'pluginUrl'     => defined( 'EMS_PLUGIN_URL' ) ? EMS_PLUGIN_URL : '',
+					'osmLogoUrl'    => site_url( '/wp-content/uploads/2026/02/osm-logo-wo.webp' ),
 					'currentUser'   => $user_payload,
 					'magicToken'    => $magic_token,
 					'nonEventRoles' => $non_event_roles,

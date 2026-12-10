@@ -91,6 +91,23 @@ class Volunteer_Controller {
 				'permission_callback' => array( $this, 'check_permission' ),
 			)
 		);
+
+		register_rest_route(
+			'ems/v1',
+			'/volunteers/settings',
+			array(
+				array(
+					'methods'             => \WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'get_portal_settings' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+				),
+				array(
+					'methods'             => \WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'save_portal_settings' ),
+					'permission_callback' => array( $this, 'check_permission' ),
+				),
+			)
+		);
 	}
 
 	private function check_feature_enabled(): ?\WP_Error {
@@ -758,6 +775,133 @@ class Volunteer_Controller {
 				array( 'status' => 400 )
 			);
 		}
+	}
+
+	/**
+	 * Returns admin-configurable Volunteer Portal setup settings.
+	 */
+	public function get_portal_settings( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$disabled = $this->check_feature_enabled();
+		if ( $disabled ) {
+			return $disabled;
+		}
+
+		return new \WP_REST_Response( $this->build_portal_settings_payload(), 200 );
+	}
+
+	/**
+	 * Validates and saves admin-configurable Volunteer Portal setup settings.
+	 */
+	public function save_portal_settings( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$disabled = $this->check_feature_enabled();
+		if ( $disabled ) {
+			return $disabled;
+		}
+
+		$params = $request->get_json_params();
+		if ( empty( $params ) ) {
+			$params = $request->get_params();
+		}
+
+		if ( array_key_exists( 'adminEmail', $params ) ) {
+			$raw_email = trim( (string) $params['adminEmail'] );
+			$email     = sanitize_email( $raw_email );
+			if ( $email === '' || ! is_email( $email ) ) {
+				return new \WP_Error(
+					'ems_invalid_admin_email',
+					'Please enter a valid coordinator notification email address.',
+					array( 'status' => 400 )
+				);
+			}
+			update_option( Volunteer_Constants::OPTION_ADMIN_EMAIL, strtolower( $email ) );
+		}
+
+		$raw_roles = $params['nonEventRoles'] ?? null;
+		if ( ! is_array( $raw_roles ) ) {
+			return new \WP_Error(
+				'ems_invalid_non_event_roles',
+				'nonEventRoles must be an array of support role definitions.',
+				array( 'status' => 400 )
+			);
+		}
+
+		$seen_slugs = array();
+		foreach ( $raw_roles as $index => $role ) {
+			if ( ! is_array( $role ) ) {
+				return new \WP_Error(
+					'ems_invalid_non_event_roles',
+					sprintf( 'Support role #%d must be an object.', $index + 1 ),
+					array( 'status' => 400 )
+				);
+			}
+			$label = sanitize_text_field( (string) ( $role['label'] ?? '' ) );
+			$slug  = sanitize_key( (string) ( $role['slug'] ?? '' ) );
+			if ( $label === '' ) {
+				return new \WP_Error(
+					'ems_invalid_non_event_roles',
+					sprintf( 'Support role #%d requires a label.', $index + 1 ),
+					array( 'status' => 400 )
+				);
+			}
+			if ( $slug === '' ) {
+				return new \WP_Error(
+					'ems_invalid_non_event_roles',
+					sprintf( 'Support role "%s" requires a valid slug.', $label ),
+					array( 'status' => 400 )
+				);
+			}
+			if ( isset( $seen_slugs[ $slug ] ) ) {
+				return new \WP_Error(
+					'ems_invalid_non_event_roles',
+					sprintf( 'Duplicate support role slug "%s".', $slug ),
+					array( 'status' => 400 )
+				);
+			}
+			$seen_slugs[ $slug ] = true;
+
+			$raw_url = trim( (string) ( $role['infoUrl'] ?? $role['info_url'] ?? '' ) );
+			if ( $raw_url !== '' && ! preg_match( '#^https?://#i', $raw_url ) ) {
+				return new \WP_Error(
+					'ems_invalid_non_event_roles',
+					sprintf( 'Role description URL for "%s" must start with http:// or https://.', $label ),
+					array( 'status' => 400 )
+				);
+			}
+		}
+
+		$sanitized_roles = Volunteer_Constants::sanitize_non_event_roles( $raw_roles, false );
+		update_option( Volunteer_Constants::OPTION_NON_EVENT_ROLES, $sanitized_roles );
+
+		return new \WP_REST_Response(
+			array_merge(
+				array( 'success' => true ),
+				$this->build_portal_settings_payload()
+			),
+			200
+		);
+	}
+
+	/**
+	 * Builds the serialized payload for GET/POST /volunteers/settings.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function build_portal_settings_payload(): array {
+		$portal_url = ( new \EMS\Core\Access_Control_Guard() )->get_volunteer_portal_url();
+		$map_role   = static fn( array $role ): array => array(
+			'slug'        => $role['slug'],
+			'label'       => $role['label'],
+			'description' => $role['description'],
+			'infoUrl'     => $role['info_url'],
+			'enabled'     => $role['enabled'],
+		);
+
+		return array(
+			'nonEventRoles' => array_map( $map_role, Volunteer_Constants::get_non_event_roles( false ) ),
+			'defaultRoles'  => array_map( $map_role, Volunteer_Constants::default_non_event_roles() ),
+			'adminEmail'    => Volunteer_Constants::get_admin_email(),
+			'portalUrl'     => $portal_url,
+		);
 	}
 
 	private function get_site_today(): string {

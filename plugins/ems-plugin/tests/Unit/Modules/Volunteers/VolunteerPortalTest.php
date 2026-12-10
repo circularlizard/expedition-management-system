@@ -718,4 +718,86 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringContainsString( 'Max Qualifier: 1', $bodies[0] );
 		$this->assertStringContainsString( 'Max Total: 3', $bodies[0] );
 	}
+
+	public function test_portal_settings_endpoints_validate_and_persist_non_event_roles_and_admin_email(): void {
+		$storedOptions = array();
+		Functions\when( 'get_option' )->alias( function ( $opt, $default = false ) use ( &$storedOptions ) {
+			return array_key_exists( $opt, $storedOptions ) ? $storedOptions[ $opt ] : $default;
+		} );
+		Functions\when( 'update_option' )->alias( function ( $opt, $val ) use ( &$storedOptions ) {
+			$storedOptions[ $opt ] = $val;
+			return true;
+		} );
+
+		$controller = new Volunteer_Controller(
+			\Mockery::mock( Volunteer_Repository::class ),
+			$this->createMock( Expedition_Repository::class )
+		);
+
+		$getReq = new \WP_REST_Request( 'GET', '/ems/v1/volunteers/settings' );
+		$getRes = $controller->get_portal_settings( $getReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $getRes );
+		$this->assertSame( 200, $getRes->get_status() );
+		$getData = $getRes->get_data();
+		$this->assertNotEmpty( $getData['nonEventRoles'] );
+		$this->assertNotEmpty( $getData['defaultRoles'] );
+		$this->assertSame( Volunteer_Constants::DEFAULT_ADMIN_EMAIL, $getData['adminEmail'] );
+
+		// Reject invalid email.
+		$badEmailReq = \Mockery::mock( \WP_REST_Request::class );
+		$badEmailReq->shouldReceive( 'get_json_params' )->andReturn( array(
+			'adminEmail'    => 'not-an-email',
+			'nonEventRoles' => array(),
+		) );
+		$badEmailRes = $controller->save_portal_settings( $badEmailReq );
+		$this->assertInstanceOf( \WP_Error::class, $badEmailRes );
+		$this->assertSame( 'ems_invalid_admin_email', $badEmailRes->get_error_code() );
+
+		// Reject invalid role URL.
+		$badUrlReq = \Mockery::mock( \WP_REST_Request::class );
+		$badUrlReq->shouldReceive( 'get_json_params' )->andReturn( array(
+			'adminEmail'    => 'coord@example.org',
+			'nonEventRoles' => array(
+				array(
+					'slug'        => 'kit_support',
+					'label'       => 'Kit Support',
+					'description' => 'Help with kit',
+					'infoUrl'     => 'javascript:alert(1)',
+					'enabled'     => true,
+				),
+			),
+		) );
+		$badUrlRes = $controller->save_portal_settings( $badUrlReq );
+		$this->assertInstanceOf( \WP_Error::class, $badUrlRes );
+		$this->assertSame( 'ems_invalid_non_event_roles', $badUrlRes->get_error_code() );
+
+		// Valid payload persists options and returns updated state.
+		$goodReq = \Mockery::mock( \WP_REST_Request::class );
+		$goodReq->shouldReceive( 'get_json_params' )->andReturn( array(
+			'adminEmail'    => 'Volunteers@Example.org',
+			'nonEventRoles' => array(
+				array(
+					'slug'        => 'kit_support',
+					'label'       => 'Kit Support',
+					'description' => 'Maintain shared tents and stoves.',
+					'infoUrl'     => 'https://example.org/roles/kit',
+					'enabled'     => true,
+				),
+				array(
+					'slug'        => 'legacy_role',
+					'label'       => 'Legacy Role',
+					'description' => 'Archived role',
+					'infoUrl'     => '',
+					'enabled'     => false,
+				),
+			),
+		) );
+		$goodRes = $controller->save_portal_settings( $goodReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $goodRes );
+		$this->assertSame( 200, $goodRes->get_status() );
+		$this->assertSame( 'volunteers@example.org', $storedOptions[ Volunteer_Constants::OPTION_ADMIN_EMAIL ] );
+		$this->assertCount( 2, $storedOptions[ Volunteer_Constants::OPTION_NON_EVENT_ROLES ] );
+		$this->assertSame( 'https://example.org/roles/kit', $storedOptions[ Volunteer_Constants::OPTION_NON_EVENT_ROLES ][0]['info_url'] );
+		$this->assertFalse( $storedOptions[ Volunteer_Constants::OPTION_NON_EVENT_ROLES ][1]['enabled'] );
+	}
 }

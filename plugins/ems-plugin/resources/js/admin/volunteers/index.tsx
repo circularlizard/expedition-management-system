@@ -1,9 +1,10 @@
 import '../../../css/ems-admin.css';
 import React, { useState, useEffect } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCalendarDays, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faCalendarDays, faGear, faUser } from '@fortawesome/free-solid-svg-icons';
 import { createRoot } from 'react-dom/client';
 import { EventRosterPanel, Expedition } from './EventRosterPanel';
+import { VolunteerSetupTab } from './VolunteerSetupTab';
 import { ModuleErrorBoundary } from '../../shared/ModuleErrorBoundary';
 
 interface Shift {
@@ -52,8 +53,18 @@ function formatHeaderDate(startStr: string, endStr: string): string {
     }
 }
 
+function getInitialTab(): 'staffing' | 'registry' | 'setup' {
+    if (typeof window !== 'undefined') {
+        const param = new URLSearchParams(window.location.search).get('tab');
+        if (param === 'registry' || param === 'setup' || param === 'staffing') {
+            return param;
+        }
+    }
+    return 'staffing';
+}
+
 function VolunteersDashboard() {
-    const [activeTab, setActiveTab] = useState<'staffing' | 'registry'>('staffing');
+    const [activeTab, setActiveTab] = useState<'staffing' | 'registry' | 'setup'>(getInitialTab);
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [events, setEvents] = useState<Expedition[]>([]);
     const [loading, setLoading] = useState(true);
@@ -400,6 +411,12 @@ function VolunteersDashboard() {
                 >
                     <FontAwesomeIcon icon={faUser} className="ems-btn-icon" /> Volunteer Registry
                 </button>
+                <button
+                    className={`nav-tab ${activeTab === 'setup' ? 'nav-tab-active' : ''}`}
+                    onClick={() => setActiveTab('setup')}
+                >
+                    <FontAwesomeIcon icon={faGear} className="ems-btn-icon" /> Portal Setup
+                </button>
             </nav>
 
             {/* TAB 1: EVENT STAFFING */}
@@ -728,6 +745,13 @@ function VolunteersDashboard() {
                         <div className="ems-panel ems-empty">Select a volunteer from the left list.</div>
                     )}
                 </div>
+                </ModuleErrorBoundary>
+            )}
+
+            {/* TAB 3: PORTAL SETUP */}
+            {activeTab === 'setup' && (
+                <ModuleErrorBoundary moduleName="Volunteer Portal Setup">
+                    <VolunteerSetupTab rootUrl={config.root_url} nonce={config.nonce} />
                 </ModuleErrorBoundary>
             )}
         </div>

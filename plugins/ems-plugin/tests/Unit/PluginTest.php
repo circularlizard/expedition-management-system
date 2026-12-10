@@ -295,4 +295,65 @@ class PluginTest extends EMSTestCase {
 
         $this->assertTrue( true );
     }
+
+    public function test_render_volunteer_portal_shortcode_logged_out_preserves_redirect_and_osm_logo(): void {
+        $localized = [];
+        $user      = \Mockery::mock( \WP_User::class );
+        $user->shouldReceive( 'exists' )->andReturn( false );
+
+        Functions\when( 'nocache_headers' )->justReturn( null );
+        Functions\when( 'wp_enqueue_style' )->justReturn( true );
+        Functions\when( 'wp_enqueue_script' )->justReturn( true );
+        Functions\when( 'wp_get_current_user' )->justReturn( $user );
+        Functions\when( 'get_permalink' )->justReturn( 'https://example.org/volunteer-portal/' );
+        Functions\when( 'rest_url' )->alias( fn( $path = '' ) => 'https://example.org/wp-json/' . ltrim( $path, '/' ) );
+        Functions\when( 'wp_create_nonce' )->justReturn( 'nonce-123' );
+        Functions\when( 'wp_login_url' )->alias( fn( $redirect = '' ) => 'https://example.org/wp-login.php?redirect_to=' . urlencode( $redirect ) );
+        Functions\when( 'wp_registration_url' )->justReturn( 'https://example.org/wp-login.php?action=register' );
+        Functions\when( 'sanitize_key' )->alias( fn( $val ) => strtolower( preg_replace( '/[^a-zA-Z0-9_\-]/', '', (string) $val ) ) );
+        Functions\when( 'sanitize_text_field' )->alias( fn( $val ) => trim( (string) $val ) );
+        Functions\when( 'esc_url_raw' )->alias( fn( $val ) => (string) $val );
+        Functions\when( 'wp_localize_script' )->alias( function ( $handle, $name, $data ) use ( &$localized ) {
+            $localized[ $handle ] = [
+                'name' => $name,
+                'data' => $data,
+            ];
+            return true;
+        } );
+
+        $plugin = new Plugin();
+        $output = $plugin->render_volunteer_portal_shortcode();
+
+        $this->assertSame( '<div id="ems-volunteer-portal-root" class="ems-volunteer-root"></div>', $output );
+        $this->assertArrayHasKey( 'ems-volunteer-portal', $localized );
+        $this->assertSame( 'emsVolunteerPortal', $localized['ems-volunteer-portal']['name'] );
+
+        $data = $localized['ems-volunteer-portal']['data'];
+        $this->assertNull( $data['currentUser'] );
+        $this->assertSame( 'https://example.org/volunteer-portal/', $data['portalUrl'] );
+        $this->assertSame(
+            'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F',
+            $data['loginUrl']
+        );
+        $this->assertSame(
+            'http://site/wp-content/uploads/2026/02/osm-logo-wo.webp',
+            $data['osmLogoUrl']
+        );
+    }
+
+    public function test_render_volunteer_portal_shortcode_respects_feature_flag(): void {
+        Functions\when( 'nocache_headers' )->justReturn( null );
+        Functions\when( 'get_option' )->alias( function ( $key, $default = null ) {
+            if ( $key === 'ems_feature_flags' ) {
+                return [ 'volunteers' => false ];
+            }
+            return $default;
+        } );
+
+        $plugin = new Plugin();
+        $output = $plugin->render_volunteer_portal_shortcode();
+
+        $this->assertStringContainsString( 'ems-volunteer-root', $output );
+        $this->assertStringContainsString( 'ems-shortcode-disabled', $output );
+    }
 }

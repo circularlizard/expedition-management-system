@@ -13,6 +13,7 @@ import type {
 import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
 import { DEFAULT_NON_EVENT_ROLES } from './constants';
+import { LoggedOutLoginGate } from './LoggedOutLoginGate';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
 import { ReturningPortalView } from './ReturningPortalView';
 
@@ -34,6 +35,7 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
         loginUrl: merged.loginUrl || '/wp-login.php',
         registerUrl: merged.registerUrl || '/wp-login.php?action=register',
         pluginUrl: merged.pluginUrl || '',
+        osmLogoUrl: merged.osmLogoUrl || '/wp-content/uploads/2026/02/osm-logo-wo.webp',
         currentUser: merged.currentUser ?? null,
         magicToken: merged.magicToken || '',
         nonEventRoles:
@@ -51,6 +53,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const [portalState, setPortalState] = useState<VolunteerPortalStateDTO | null>(null);
     const [isEditingReturning, setIsEditingReturning] = useState<boolean>(false);
     const [forceFreshForm, setForceFreshForm] = useState<boolean>(false);
+    const [hasSkippedLogin, setHasSkippedLogin] = useState<boolean>(false);
 
     const [events, setEvents] = useState<VolunteerPortalEventDTO[]>([]);
     const [nonEventRoles, setNonEventRoles] = useState<VolunteerNonEventRoleDTO[]>(
@@ -533,6 +536,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     onStartEditing={() => setIsEditingReturning(true)}
                     onStartFresh={() => {
                         setForceFreshForm(true);
+                        setHasSkippedLogin(true);
                         setPortalState((prev) => (prev ? { ...prev, mode: 'new' } : null));
                     }}
                 />
@@ -631,18 +635,37 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         );
     }
 
+    const showLoggedOutGate =
+        !config.currentUser && !isEditingReturning && !hasSkippedLogin && !forceFreshForm;
+
+    if (showLoggedOutGate) {
+        return (
+            <div className="ems-vp-container">
+                <header className="ems-vp-header">
+                    <h1 className="ems-vp-title">Volunteer Sign-Up &amp; Availability</h1>
+                    <p className="ems-vp-subtitle">
+                        Support South East Scotland Scouts DofE &amp; Expedition weekends or behind-the-scenes roles.
+                    </p>
+                </header>
+
+                <LoggedOutLoginGate
+                    loginUrl={config.loginUrl}
+                    osmLogoUrl={config.osmLogoUrl}
+                    onSkipLogin={() => setHasSkippedLogin(true)}
+                />
+            </div>
+        );
+    }
+
     return (
         <div className="ems-vp-container">
             {!config.currentUser && !isEditingReturning && (
-                <div className="ems-vp-login-banner">
-                    <span>
-                        Already volunteered before?{' '}
-                        <a href={config.loginUrl} className="ems-vp-inline-link">
-                            Sign in
-                        </a>{' '}
-                        to load your saved profile, or continue below without signing in.
-                    </span>
-                </div>
+                <LoggedOutLoginGate
+                    compact
+                    loginUrl={config.loginUrl}
+                    osmLogoUrl={config.osmLogoUrl}
+                    onSkipLogin={() => setHasSkippedLogin(true)}
+                />
             )}
 
             <header className="ems-vp-header">

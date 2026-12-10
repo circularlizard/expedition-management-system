@@ -150,6 +150,42 @@ class Volunteer_Constants {
 	}
 
 	/**
+	 * Normalizes and sanitizes a raw array of non-event role definitions.
+	 *
+	 * @param array<int, mixed> $roles Raw role entries.
+	 * @param bool              $only_enabled Whether to filter to enabled roles only.
+	 * @return array<int, array{slug: string, label: string, description: string, info_url: string, enabled: bool}>
+	 */
+	public static function sanitize_non_event_roles( array $roles, bool $only_enabled = false ): array {
+		$normalized = array();
+		$seen_slugs = array();
+		foreach ( $roles as $role ) {
+			if ( ! is_array( $role ) ) {
+				continue;
+			}
+			$slug = sanitize_key( (string) ( $role['slug'] ?? '' ) );
+			if ( $slug === '' || isset( $seen_slugs[ $slug ] ) ) {
+				continue;
+			}
+			$seen_slugs[ $slug ] = true;
+			$enabled             = (bool) ( $role['enabled'] ?? true );
+			if ( $only_enabled && ! $enabled ) {
+				continue;
+			}
+			$raw_url      = (string) ( $role['infoUrl'] ?? $role['info_url'] ?? '' );
+			$normalized[] = array(
+				'slug'        => $slug,
+				'label'       => sanitize_text_field( (string) ( $role['label'] ?? $slug ) ),
+				'description' => sanitize_textarea_field( (string) ( $role['description'] ?? '' ) ),
+				'info_url'    => esc_url_raw( trim( $raw_url ) ),
+				'enabled'     => $enabled,
+			);
+		}
+
+		return $normalized;
+	}
+
+	/**
 	 * Returns configured non-event roles from wp_options (falling back to defaults).
 	 *
 	 * @param bool $only_enabled Whether to filter to enabled roles only.
@@ -164,29 +200,7 @@ class Volunteer_Constants {
 			$roles = self::default_non_event_roles();
 		}
 
-		$normalized = array();
-		foreach ( $roles as $role ) {
-			if ( ! is_array( $role ) ) {
-				continue;
-			}
-			$slug = sanitize_key( (string) ( $role['slug'] ?? '' ) );
-			if ( $slug === '' ) {
-				continue;
-			}
-			$enabled = (bool) ( $role['enabled'] ?? true );
-			if ( $only_enabled && ! $enabled ) {
-				continue;
-			}
-			$normalized[] = array(
-				'slug'        => $slug,
-				'label'       => sanitize_text_field( (string) ( $role['label'] ?? $slug ) ),
-				'description' => sanitize_text_field( (string) ( $role['description'] ?? '' ) ),
-				'info_url'    => esc_url_raw( (string) ( $role['info_url'] ?? '' ) ),
-				'enabled'     => $enabled,
-			);
-		}
-
-		return $normalized;
+		return self::sanitize_non_event_roles( $roles, $only_enabled );
 	}
 
 	/**

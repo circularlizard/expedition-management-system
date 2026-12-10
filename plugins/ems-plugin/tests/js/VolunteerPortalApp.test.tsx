@@ -86,6 +86,13 @@ function createNewPortalState(events = SAMPLE_EVENTS): VolunteerPortalStateDTO {
     };
 }
 
+async function skipLoggedOutGate() {
+    const skipBtn = await screen.findByRole('button', {
+        name: /Continue without signing in/i,
+    });
+    fireEvent.click(skipBtn);
+}
+
 describe('VolunteerPortalApp', () => {
     const fetchMock = vi.fn();
 
@@ -105,6 +112,8 @@ describe('VolunteerPortalApp', () => {
         });
 
         render(<VolunteerPortalApp configOverride={{ pluginUrl: 'https://example.org/wp-content/plugins/ems-plugin/' }} />);
+
+        await skipLoggedOutGate();
 
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
@@ -179,6 +188,8 @@ describe('VolunteerPortalApp', () => {
 
         render(<VolunteerPortalApp />);
 
+        await skipLoggedOutGate();
+
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
@@ -226,6 +237,8 @@ describe('VolunteerPortalApp', () => {
         expect(slugs.some((s) => s.includes('biking') && s.includes('winter'))).toBe(false);
 
         render(<VolunteerPortalApp />);
+
+        await skipLoggedOutGate();
 
         await waitFor(() => {
             expect(screen.getByText(/Do you currently hold an adult role in Scouts/i)).toBeInTheDocument();
@@ -279,6 +292,8 @@ describe('VolunteerPortalApp', () => {
             });
 
         render(<VolunteerPortalApp />);
+
+        await skipLoggedOutGate();
 
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
@@ -655,6 +670,8 @@ describe('VolunteerPortalApp', () => {
 
         render(<VolunteerPortalApp />);
 
+        await skipLoggedOutGate();
+
         await waitFor(() => {
             expect(screen.getByText('June Multi-Day Expedition')).toBeInTheDocument();
         });
@@ -701,6 +718,8 @@ describe('VolunteerPortalApp', () => {
             });
 
         render(<VolunteerPortalApp />);
+
+        await skipLoggedOutGate();
 
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
@@ -811,6 +830,8 @@ describe('VolunteerPortalApp', () => {
 
         render(<VolunteerPortalApp />);
 
+        await skipLoggedOutGate();
+
         await waitFor(() => {
             expect(screen.getByText('Pentlands Gold Qualifier')).toBeInTheDocument();
         });
@@ -889,6 +910,8 @@ describe('VolunteerPortalApp', () => {
             });
 
         render(<VolunteerPortalApp />);
+
+        await skipLoggedOutGate();
 
         await waitFor(() => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
@@ -980,5 +1003,91 @@ describe('VolunteerPortalApp', () => {
         expect(payload.maxPracticeEvents).toBeNull();
         expect(payload.maxQualifierEvents).toBe(0);
         expect(payload.maxTotalEvents).toBe(2);
+    });
+
+    it('gates the volunteer form behind a prominent OSM sign-in prompt when logged out, handles logo fallback, and reveals the form on skip login', async () => {
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(),
+        });
+
+        render(
+            <VolunteerPortalApp
+                configOverride={{
+                    currentUser: null,
+                    loginUrl: 'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F',
+                }}
+            />
+        );
+
+        // Prominent OSM sign-in gate is visible at the top
+        const osmHeading = await screen.findByRole('heading', {
+            name: /Sign in with Online Scout Manager \(OSM\)/i,
+        });
+        expect(osmHeading).toBeInTheDocument();
+
+        // Form is gated/hidden until user chooses to continue without signing in
+        expect(screen.queryByText('Bronze Training Weekend')).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('button', { name: /Submit Volunteer Availability/i })
+        ).not.toBeInTheDocument();
+
+        // Purple OSM button with /wp-content/uploads/2026/02/osm-logo-wo.webp and redirect_to preserved
+        const osmLink = screen.getByRole('link', { name: /Sign in with OSM/i });
+        expect(osmLink).toHaveClass('ems-vp-osm-btn', 'oauth-login-button--osm');
+        expect(osmLink).toHaveAttribute(
+            'href',
+            'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F'
+        );
+        const osmLogo = within(osmLink).getByAltText('OSM');
+        expect(osmLogo).toHaveAttribute('src', '/wp-content/uploads/2026/02/osm-logo-wo.webp');
+
+        // Logo error triggers clean fallback badge without broken image
+        fireEvent.error(osmLogo);
+        expect(within(osmLink).queryByAltText('OSM')).not.toBeInTheDocument();
+        expect(within(osmLink).getByText('OSM')).toHaveClass('ems-vp-osm-btn-fallback');
+
+        // Clicking "Continue without signing in" reveals the volunteer form and keeps a compact OSM sign-in banner
+        fireEvent.click(screen.getByRole('button', { name: /Continue without signing in/i }));
+        expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: /Submit Volunteer Availability/i })
+        ).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Sign in with OSM/i })).toHaveAttribute(
+            'href',
+            'https://example.org/wp-login.php?redirect_to=https%3A%2F%2Fexample.org%2Fvolunteer-portal%2F'
+        );
+    });
+
+    it('bypasses the logged-out gate immediately when currentUser is signed in', async () => {
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(),
+        });
+
+        render(
+            <VolunteerPortalApp
+                configOverride={{
+                    currentUser: {
+                        id: 7,
+                        email: 'leader@example.org',
+                        firstName: 'Alex',
+                        lastName: 'Leader',
+                        displayName: 'Alex Leader',
+                    },
+                    loginUrl: 'https://example.org/wp-login.php',
+                }}
+            />
+        );
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+        expect(
+            screen.queryByRole('button', { name: /Continue without signing in/i })
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('heading', { name: /Sign in with Online Scout Manager/i })
+        ).not.toBeInTheDocument();
     });
 });

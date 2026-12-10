@@ -1315,6 +1315,11 @@ class Settings_Page {
 				<ul style="list-style-type: disc; margin-left: 20px; color: #50575e; font-size: 13px;">
 					<li><?php esc_html_e( 'Public: Open to all volunteers. Automatically pre-populates details if the volunteer is logged in with an OSM-linked account.', 'ems-plugin' ); ?></li>
 					<li><?php esc_html_e( 'Feature Flag: Controlled by the "volunteers" flag.', 'ems-plugin' ); ?></li>
+					<li>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=ems-volunteers&tab=setup' ) ); ?>">
+							<?php esc_html_e( 'Configure Non-Event Support Roles & Coordinator Email →', 'ems-plugin' ); ?>
+						</a>
+					</li>
 				</ul>
 				<h4 style="margin: 15px 0 6px;"><?php esc_html_e( 'Example Usage:', 'ems-plugin' ); ?></h4>
 				<pre style="background: #f6f7f7; padding: 10px 14px; border: 1px solid #dcdcde; border-radius: 4px; overflow-x: auto;"><code>[ems-volunteer-signup]</code></pre>

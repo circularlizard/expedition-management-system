@@ -565,6 +565,7 @@ export interface VolunteerPortalConfigDTO {
   loginUrl: string;
   registerUrl: string;
   pluginUrl?: string;
+  osmLogoUrl?: string;
   currentUser: {
     id: number;
     email: string;

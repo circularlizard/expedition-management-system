@@ -2576,6 +2576,124 @@
     font-size: 0.95rem;
 }
 
+.ems-volunteer-root .ems-vp-login-banner--osm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    background: #f7f3fc;
+    border: 1.5px solid #5c2d8b;
+}
+
+.ems-volunteer-root .ems-vp-login-banner-content {
+    flex: 1 1 260px;
+    color: #2e1647;
+}
+
+.ems-volunteer-root .ems-vp-login-gate {
+    background: #f7f3fc;
+    border: 2px solid #5c2d8b;
+    border-radius: var(--ems-radius, 8px);
+    padding: 1.75rem 1.5rem;
+    box-shadow: 0 4px 12px rgba(65, 31, 98, 0.08);
+}
+
+.ems-volunteer-root .ems-vp-login-gate-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.ems-volunteer-root .ems-vp-login-gate-badge {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--ems-radius-badge, 9999px);
+    background: #5c2d8b;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.ems-volunteer-root .ems-vp-login-gate-title {
+    margin: 0;
+    color: #411f62;
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.ems-volunteer-root .ems-vp-login-gate-desc {
+    margin: 0;
+    color: #3f3b47;
+    font-size: 0.98rem;
+    line-height: 1.5;
+    max-width: 62ch;
+}
+
+.ems-volunteer-root .ems-vp-login-gate-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-top: 0.35rem;
+}
+
+.ems-volunteer-root .ems-vp-login-gate-note {
+    margin: 0.25rem 0 0;
+    color: #57534e;
+    font-size: 0.875rem;
+}
+
+.ems-volunteer-root .ems-vp-osm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    background-color: #411f62;
+    color: #ffffff;
+    border: 2px solid #5c2d8b;
+    border-radius: 6px;
+    padding: 0.65rem 1.1rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ems-volunteer-root .ems-vp-osm-btn:hover,
+.ems-volunteer-root .ems-vp-osm-btn:focus-visible {
+    background-color: #5c2d8b;
+    border-color: #411f62;
+    color: #ffffff;
+    text-decoration: none;
+}
+
+.ems-volunteer-root .ems-vp-osm-btn-icon {
+    height: 24px;
+    width: auto;
+    vertical-align: middle;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.ems-volunteer-root .ems-vp-osm-btn-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.15rem 0.45rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
 .ems-volunteer-root .ems-vp-inline-link {
     color: var(--ems-primary, #15803d);
     font-weight: 600;

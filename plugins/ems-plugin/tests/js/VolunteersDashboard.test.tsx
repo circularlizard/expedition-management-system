@@ -88,4 +88,102 @@ describe('VolunteersDashboard Split-Pane Staffing View', () => {
             expect(screen.getByText(/Max Practice/)).toBeInTheDocument();
         });
     });
+
+    it('loads and saves non-event role descriptions, links, and coordinator email in Portal Setup tab', async () => {
+        let savedBody: any = null;
+
+        (global.fetch as any).mockImplementation((url: string, init?: RequestInit) => {
+            if (url.endsWith('/volunteers/settings') && (!init || init.method !== 'POST')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        nonEventRoles: [
+                            {
+                                slug: 'equipment_kit_support',
+                                label: 'Equipment & Kit Support',
+                                description: 'Maintain shared kit.',
+                                infoUrl: 'https://example.org/kit',
+                                enabled: true,
+                            },
+                        ],
+                        defaultRoles: [],
+                        adminEmail: 'expeditions@sesscouts.org.uk',
+                        portalUrl: 'https://example.org/volunteer-portal/',
+                    }),
+                });
+            }
+            if (url.endsWith('/volunteers/settings') && init?.method === 'POST') {
+                savedBody = JSON.parse(init.body as string);
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        success: true,
+                        nonEventRoles: savedBody.nonEventRoles,
+                        defaultRoles: [],
+                        adminEmail: savedBody.adminEmail,
+                        portalUrl: 'https://example.org/volunteer-portal/',
+                    }),
+                });
+            }
+            if (url.includes('/volunteers')) {
+                return Promise.resolve({ ok: true, json: async () => [] });
+            }
+            if (url.includes('/expedition-board')) {
+                return Promise.resolve({ ok: true, json: async () => ({ seasons: [] }) });
+            }
+            return Promise.reject(new Error('Unknown url: ' + url));
+        });
+
+        render(<VolunteersDashboard />);
+
+        await waitFor(() => {
+            expect(screen.getByRole('button', { name: /Portal Setup/i })).toBeInTheDocument();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Portal Setup/i }));
+
+        await waitFor(() => {
+            expect(screen.getByDisplayValue('Equipment & Kit Support')).toBeInTheDocument();
+        });
+
+        fireEvent.change(screen.getByLabelText(/Coordinator Email Address/i), {
+            target: { value: 'leads@example.org' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /\+ Add Support Role/i }));
+        fireEvent.change(screen.getByLabelText('Role Label', { selector: '#ems-role-label-1' }), {
+            target: { value: 'Quartermaster Support' },
+        });
+        fireEvent.change(screen.getByLabelText('Description', { selector: '#ems-role-desc-1' }), {
+            target: { value: 'Manage stores and stoves.' },
+        });
+        fireEvent.change(screen.getByLabelText('Role Description URL', { selector: '#ems-role-url-1' }), {
+            target: { value: 'https://example.org/roles/qm' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Save Portal Setup/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Volunteer portal setup saved\./i)).toBeInTheDocument();
+        });
+
+        expect(savedBody).toEqual({
+            adminEmail: 'leads@example.org',
+            nonEventRoles: [
+                {
+                    slug: 'equipment_kit_support',
+                    label: 'Equipment & Kit Support',
+                    description: 'Maintain shared kit.',
+                    infoUrl: 'https://example.org/kit',
+                    enabled: true,
+                },
+                {
+                    slug: 'quartermaster_support',
+                    label: 'Quartermaster Support',
+                    description: 'Manage stores and stoves.',
+                    infoUrl: 'https://example.org/roles/qm',
+                    enabled: true,
+                },
+            ],
+        });
+    });
 });
