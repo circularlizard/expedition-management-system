@@ -476,6 +476,7 @@ export interface VolunteerPortalEventDTO {
   startTime?: string;
   endTime?: string;
   location: string;
+  generalLocation?: string;
   details: string;
 }
 
@@ -509,6 +510,9 @@ export interface VolunteerProfileDTO {
   permitsQualifications: string[];
   permitsOtherDetails?: string;
   nonEventRoles: string[];
+  maxPracticeEvents?: number | null;
+  maxQualifierEvents?: number | null;
+  maxTotalEvents?: number | null;
   updatedAt?: string;
 }
 
@@ -536,6 +540,9 @@ export interface VolunteerSignupPayloadDTO {
   permitsQualifications: string[];
   permitsOtherDetails?: string;
   nonEventRoles: string[];
+  maxPracticeEvents?: number | null;
+  maxQualifierEvents?: number | null;
+  maxTotalEvents?: number | null;
   availability: VolunteerAvailabilityEntryDTO[];
   magicToken?: string;
 }

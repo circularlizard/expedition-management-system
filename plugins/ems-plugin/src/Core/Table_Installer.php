@@ -2,7 +2,7 @@
 namespace EMS\Core;
 
 class Table_Installer {
-	public const EMS_DB_VERSION = '1.0.55';
+	public const EMS_DB_VERSION = '1.0.56';
 
 	public function install(): void {
 		global $wpdb;
@@ -340,6 +340,21 @@ class Table_Installer {
 			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN non_event_roles_json TEXT DEFAULT NULL AFTER permits_qualifications_json" );
 		}
 
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'max_practice_events' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN max_practice_events INT UNSIGNED DEFAULT NULL AFTER non_event_roles_json" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'max_qualifier_events' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN max_qualifier_events INT UNSIGNED DEFAULT NULL AFTER max_practice_events" );
+		}
+
+		if ( ! $this->column_exists( $wpdb, $vol_table, 'max_total_events' ) ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "ALTER TABLE {$vol_table} ADD COLUMN max_total_events INT UNSIGNED DEFAULT NULL AFTER max_qualifier_events" );
+		}
+
 		$explorers_table = $wpdb->prefix . 'ems_osm_explorers';
 		if ( ! $this->column_exists( $wpdb, $explorers_table, 'email1' ) ) {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
@@ -634,6 +649,9 @@ class Table_Installer {
             holds_scouts_pvg            VARCHAR(24)              DEFAULT NULL,
             permits_qualifications_json TEXT                     DEFAULT NULL,
             non_event_roles_json        TEXT                     DEFAULT NULL,
+            max_practice_events         INT UNSIGNED             DEFAULT NULL,
+            max_qualifier_events        INT UNSIGNED             DEFAULT NULL,
+            max_total_events            INT UNSIGNED             DEFAULT NULL,
             created_at                  DATETIME        NOT NULL,
             updated_at      DATETIME        NOT NULL,
             PRIMARY KEY (id),

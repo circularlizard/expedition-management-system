@@ -40,7 +40,7 @@ class VolunteerIcsGenerator {
 			$code      = trim( (string) ( $item['code'] ?? $event['ems_event_code'] ?? $event['code'] ?? '' ) );
 			$startDate = trim( (string) ( $item['startDate'] ?? $event['ems_start_date'] ?? $event['startDate'] ?? $item['date'] ?? '' ) );
 			$endDate   = trim( (string) ( $item['endDate'] ?? $event['ems_end_date'] ?? $event['endDate'] ?? $startDate ) );
-			$location  = trim( (string) ( $item['location'] ?? $event['ems_start_location'] ?? $event['location'] ?? '' ) );
+			$location  = trim( (string) ( $item['generalLocation'] ?? $item['location'] ?? $event['ems_general_location'] ?? $event['ems_location_name'] ?? $event['ems_start_location'] ?? $event['location'] ?? '' ) );
 
 			if ( $startDate === '' ) {
 				continue;

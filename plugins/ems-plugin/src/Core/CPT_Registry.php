@@ -74,6 +74,7 @@ class CPT_Registry {
 			'ems_start_location'                => array( 'type' => 'string' ),
 			'ems_end_location'                  => array( 'type' => 'string' ),
 			'ems_location_name'                 => array( 'type' => 'string' ),
+			'ems_general_location'              => array( 'type' => 'string' ),
 			'ems_location_coordinates'          => array( 'type' => 'string' ),
 			'ems_lic_id'                        => array(
 				'type'    => 'integer',

@@ -95,6 +95,17 @@ class Volunteer_Repository {
 			$fields['non_event_roles_json'] = wp_json_encode( array_values( (array) $roles_val ) );
 		}
 
+		$limit_keys = array(
+			'max_practice_events'  => 'maxPracticeEvents',
+			'max_qualifier_events' => 'maxQualifierEvents',
+			'max_total_events'     => 'maxTotalEvents',
+		);
+		foreach ( $limit_keys as $snake => $camel ) {
+			if ( array_key_exists( $snake, $data ) || array_key_exists( $camel, $data ) ) {
+				$fields[ $snake ] = $this->parse_nullable_non_negative_int( $data[ $snake ] ?? $data[ $camel ] ?? null );
+			}
+		}
+
 		if ( $is_admin ) {
 			if ( isset( $data['osm_user_id'] ) ) {
 				$fields['osm_user_id'] = (int) $data['osm_user_id'];
@@ -417,7 +428,10 @@ class Volunteer_Repository {
 		$non_event_decoded = ! empty( $v['non_event_roles_json'] )
 			? json_decode( (string) $v['non_event_roles_json'], true )
 			: null;
-		$v['non_event_roles'] = is_array( $non_event_decoded ) ? $non_event_decoded : array();
+		$v['non_event_roles']      = is_array( $non_event_decoded ) ? $non_event_decoded : array();
+		$v['max_practice_events']  = $this->parse_nullable_non_negative_int( $v['max_practice_events'] ?? null );
+		$v['max_qualifier_events'] = $this->parse_nullable_non_negative_int( $v['max_qualifier_events'] ?? null );
+		$v['max_total_events']     = $this->parse_nullable_non_negative_int( $v['max_total_events'] ?? null );
 
 		$availability = $this->wpdb->get_results(
 			$this->wpdb->prepare( "SELECT * FROM {$a_table} WHERE volunteer_id = %d", $v['id'] ),
@@ -443,5 +457,31 @@ class Volunteer_Repository {
 		}
 
 		return $v;
+	}
+
+	/**
+	 * Parses a nullable non-negative integer from DB/request input.
+	 *
+	 * @param mixed $value
+	 */
+	private function parse_nullable_non_negative_int( mixed $value ): ?int {
+		if ( $value === null || $value === '' ) {
+			return null;
+		}
+		if ( is_int( $value ) ) {
+			return $value >= 0 ? $value : null;
+		}
+		if ( is_string( $value ) ) {
+			$trimmed = trim( $value );
+			if ( $trimmed === '' || ! ctype_digit( $trimmed ) ) {
+				return null;
+			}
+			return (int) $trimmed;
+		}
+		if ( is_numeric( $value ) ) {
+			$int_val = (int) $value;
+			return $int_val >= 0 ? $int_val : null;
+		}
+		return null;
 	}
 }

@@ -212,6 +212,21 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			$items[] = '<li><strong>Permits &amp; Qualifications:</strong> ' . $permText . '</li>';
 		}
 
+		$limitParts = array();
+		$limitLabels = array(
+			'max_practice_events'  => 'Max Practice',
+			'max_qualifier_events' => 'Max Qualifier',
+			'max_total_events'     => 'Max Total',
+		);
+		foreach ( $limitLabels as $key => $label ) {
+			if ( isset( $payload[ $key ] ) && $payload[ $key ] !== '' && $payload[ $key ] !== null ) {
+				$limitParts[] = esc_html( $label ) . ': ' . (int) $payload[ $key ];
+			}
+		}
+		if ( ! empty( $limitParts ) ) {
+			$items[] = '<li><strong>Event Limit Preferences:</strong> ' . implode( ', ', $limitParts ) . '</li>';
+		}
+
 		if ( empty( $items ) ) {
 			return '<p><em>None specified</em></p>';
 		}

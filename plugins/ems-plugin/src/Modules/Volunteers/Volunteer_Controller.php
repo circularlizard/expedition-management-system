@@ -147,22 +147,28 @@ class Volunteer_Controller {
 				$details = trim( (string) ( $event['ems_route_info'] ?? '' ) );
 			}
 
-			$raw_level = strtolower( trim( (string) ( $event['ems_level'] ?? '' ) ) );
-			$raw_trans = strtolower( trim( (string) ( $event['ems_transport'] ?? '' ) ) );
+			$raw_level        = strtolower( trim( (string) ( $event['ems_level'] ?? '' ) ) );
+			$raw_trans        = strtolower( trim( (string) ( $event['ems_transport'] ?? '' ) ) );
+			$raw_location     = trim( (string) ( $event['ems_start_location'] ?? '' ) );
+			$general_location = trim( (string) ( $event['ems_general_location'] ?? $event['ems_location_name'] ?? '' ) );
+			if ( $general_location === '' && $raw_location !== '' && ! preg_match( '/^-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?$/', $raw_location ) ) {
+				$general_location = $raw_location;
+			}
 
 			$events[] = array(
-				'id'            => (int) $event['ID'],
-				'title'         => (string) ( $event['post_title'] ?? '' ),
-				'code'          => (string) ( $event['ems_event_code'] ?? $event['ems_expedition_code'] ?? '' ),
-				'stage'         => $stage,
-				'awardLevel'    => $raw_level !== '' ? ucfirst( $raw_level ) : '',
-				'transportMode' => $raw_trans !== '' ? ucfirst( $raw_trans ) : '',
-				'startDate'     => $start_date,
-				'endDate'       => $end_date,
-				'startTime'     => trim( (string) ( $event['ems_start_time'] ?? '' ) ),
-				'endTime'       => trim( (string) ( $event['ems_end_time'] ?? '' ) ),
-				'location'      => (string) ( $event['ems_start_location'] ?? '' ),
-				'details'       => $details,
+				'id'              => (int) $event['ID'],
+				'title'           => (string) ( $event['post_title'] ?? '' ),
+				'code'            => (string) ( $event['ems_event_code'] ?? $event['ems_expedition_code'] ?? '' ),
+				'stage'           => $stage,
+				'awardLevel'      => $raw_level !== '' ? ucfirst( $raw_level ) : '',
+				'transportMode'   => $raw_trans !== '' ? ucfirst( $raw_trans ) : '',
+				'startDate'       => $start_date,
+				'endDate'         => $end_date,
+				'startTime'       => trim( (string) ( $event['ems_start_time'] ?? '' ) ),
+				'endTime'         => trim( (string) ( $event['ems_end_time'] ?? '' ) ),
+				'location'        => $raw_location,
+				'generalLocation' => $general_location,
+				'details'         => $details,
 			);
 		}
 
@@ -267,6 +273,9 @@ class Volunteer_Controller {
 				'permitsQualifications'  => (array) ( $permits_raw['slugs'] ?? array() ),
 				'permitsOtherDetails'    => (string) ( $permits_raw['other_details'] ?? '' ),
 				'nonEventRoles'          => $non_event,
+				'maxPracticeEvents'      => $volunteer['max_practice_events'] ?? null,
+				'maxQualifierEvents'     => $volunteer['max_qualifier_events'] ?? null,
+				'maxTotalEvents'         => $volunteer['max_total_events'] ?? null,
 			);
 		}
 
@@ -340,7 +349,13 @@ class Volunteer_Controller {
 			|| array_key_exists( 'nonEventRoles', $params )
 			|| array_key_exists( 'non_event_roles', $params )
 			|| array_key_exists( 'permitsQualifications', $params )
-			|| array_key_exists( 'permits_qualifications', $params );
+			|| array_key_exists( 'permits_qualifications', $params )
+			|| array_key_exists( 'maxPracticeEvents', $params )
+			|| array_key_exists( 'max_practice_events', $params )
+			|| array_key_exists( 'maxQualifierEvents', $params )
+			|| array_key_exists( 'max_qualifier_events', $params )
+			|| array_key_exists( 'maxTotalEvents', $params )
+			|| array_key_exists( 'max_total_events', $params );
 
 		$pathway = sanitize_key( (string) ( $params['pathway'] ?? 'expeditions' ) );
 		if ( $is_portal_payload && ! in_array( $pathway, Volunteer_Constants::PATHWAYS, true ) ) {
@@ -357,6 +372,11 @@ class Volunteer_Controller {
 		$holds_adult_role  = null;
 		$membership_num    = null;
 		$holds_pvg         = null;
+		$event_limits      = array(
+			'max_practice_events'  => null,
+			'max_qualifier_events' => null,
+			'max_total_events'     => null,
+		);
 
 		if ( $is_portal_payload ) {
 			// Conditional compliance validation.
@@ -524,6 +544,22 @@ class Volunteer_Controller {
 			$params['holds_scouts_pvg']         = $holds_pvg;
 			$params['permits_qualifications']   = $validated_permits;
 			$params['non_event_roles']          = $validated_roles;
+
+			$limit_key_map = array(
+				'max_practice_events'  => 'maxPracticeEvents',
+				'max_qualifier_events' => 'maxQualifierEvents',
+				'max_total_events'     => 'maxTotalEvents',
+			);
+			foreach ( $limit_key_map as $snake => $camel ) {
+				if ( array_key_exists( $camel, $params ) || array_key_exists( $snake, $params ) ) {
+					$parsed_limit = $this->parse_event_limit_param( $params[ $camel ] ?? $params[ $snake ] ?? null );
+					if ( is_wp_error( $parsed_limit ) ) {
+						return $parsed_limit;
+					}
+					$event_limits[ $snake ] = $parsed_limit;
+					$params[ $snake ]       = $parsed_limit;
+				}
+			}
 		}
 
 		try {
@@ -563,6 +599,9 @@ class Volunteer_Controller {
 				'holds_scouts_pvg'         => $holds_pvg,
 				'permits_qualifications'   => $validated_permits,
 				'non_event_roles'          => $validated_roles,
+				'max_practice_events'      => $event_limits['max_practice_events'],
+				'max_qualifier_events'     => $event_limits['max_qualifier_events'],
+				'max_total_events'         => $event_limits['max_total_events'],
 				'availability'             => $validated_avail,
 				'magic_link_url'           => $magic_url,
 			);
@@ -581,6 +620,23 @@ class Volunteer_Controller {
 					'isUpdate'      => ! $is_new,
 					'accountExists' => $account_exists,
 					'magicToken'    => $vol_id > 0 && $vol_email !== '' ? $this->magic_link->generate( $vol_id, $vol_email ) : '',
+					'profile'       => $is_portal_payload ? array(
+						'id'                     => $vol_id,
+						'pathway'                => $pathway,
+						'firstName'              => (string) ( $volunteer['first_name'] ?? $params['firstName'] ?? $params['first_name'] ?? '' ),
+						'lastName'               => (string) ( $volunteer['last_name'] ?? $params['lastName'] ?? $params['last_name'] ?? '' ),
+						'email'                  => $vol_email,
+						'phone'                  => (string) ( $volunteer['phone'] ?? $params['phone'] ?? '' ),
+						'holdsAdultRole'         => (bool) $holds_adult_role,
+						'scoutsMembershipNumber' => $membership_num !== '' ? $membership_num : null,
+						'holdsScoutsPvg'         => $holds_pvg,
+						'permitsQualifications'  => $validated_permits['slugs'],
+						'permitsOtherDetails'    => $validated_permits['other_details'],
+						'nonEventRoles'          => $validated_roles,
+						'maxPracticeEvents'      => $event_limits['max_practice_events'],
+						'maxQualifierEvents'     => $event_limits['max_qualifier_events'],
+						'maxTotalEvents'         => $event_limits['max_total_events'],
+					) : null,
 					'message'       => $is_new ? 'Thank you! Your volunteer registration has been saved.' : 'Your volunteer availability and details have been updated.',
 				),
 				200
@@ -728,5 +784,46 @@ class Volunteer_Controller {
 		}
 		$normalized = Volunteer_Repository::normalize_email( (string) $user->user_email );
 		return $normalized !== '' ? $normalized : null;
+	}
+
+	/**
+	 * Parses and validates an optional non-negative integer event limit parameter.
+	 *
+	 * @param mixed $raw
+	 * @return int|null|\WP_Error
+	 */
+	private function parse_event_limit_param( mixed $raw ): int|null|\WP_Error {
+		if ( $raw === null || $raw === '' ) {
+			return null;
+		}
+		if ( is_bool( $raw ) || is_array( $raw ) ) {
+			return new \WP_Error(
+				'ems_invalid_event_limit',
+				'Maximum event preferences must be whole numbers of 0 or greater.',
+				array( 'status' => 400 )
+			);
+		}
+		if ( is_int( $raw ) ) {
+			if ( $raw < 0 ) {
+				return new \WP_Error(
+					'ems_invalid_event_limit',
+					'Maximum event preferences must be whole numbers of 0 or greater.',
+					array( 'status' => 400 )
+				);
+			}
+			return $raw;
+		}
+		$str = trim( (string) $raw );
+		if ( $str === '' ) {
+			return null;
+		}
+		if ( ! ctype_digit( $str ) ) {
+			return new \WP_Error(
+				'ems_invalid_event_limit',
+				'Maximum event preferences must be whole numbers of 0 or greater.',
+				array( 'status' => 400 )
+			);
+		}
+		return (int) $str;
 	}
 }

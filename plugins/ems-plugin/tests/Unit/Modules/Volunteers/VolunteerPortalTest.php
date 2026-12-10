@@ -38,7 +38,7 @@ class VolunteerPortalTest extends EMSTestCase {
 	}
 
 	public function test_table_installer_bumps_db_version_and_includes_additive_columns(): void {
-		$this->assertSame( '1.0.55', Table_Installer::EMS_DB_VERSION );
+		$this->assertSame( '1.0.56', Table_Installer::EMS_DB_VERSION );
 
 		$installer = new Table_Installer();
 		$refl      = new \ReflectionMethod( Table_Installer::class, 'generate_sql' );
@@ -50,6 +50,9 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringContainsString( 'holds_scouts_pvg', $sql );
 		$this->assertStringContainsString( 'permits_qualifications_json', $sql );
 		$this->assertStringContainsString( 'non_event_roles_json', $sql );
+		$this->assertStringContainsString( 'max_practice_events', $sql );
+		$this->assertStringContainsString( 'max_qualifier_events', $sql );
+		$this->assertStringContainsString( 'max_total_events', $sql );
 
 		$this->assertStringContainsString( 'availability_status', $sql );
 		$this->assertStringContainsString( 'attendance_scope', $sql );
@@ -519,5 +522,175 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringEndsWith( '.ics', $sentCalls[0]['attachments'][0] );
 		$this->assertSame( Volunteer_Constants::DEFAULT_ADMIN_EMAIL, $sentCalls[1]['to'] );
 		$this->assertEmpty( $sentCalls[1]['attachments'] );
+	}
+
+	public function test_public_events_expose_general_location_and_skip_raw_coordinates(): void {
+		$expRepo = $this->createMock( Expedition_Repository::class );
+		$expRepo->method( 'list_all_chronological' )->willReturn(
+			array(
+				array(
+					'ID'                   => 301,
+					'post_title'           => 'Gold Practice Pentlands',
+					'ems_status'           => 'active',
+					'ems_type'             => 'practice',
+					'ems_level'            => 'gold',
+					'ems_transport'        => 'hillwalking',
+					'ems_start_date'       => '2027-06-04',
+					'ems_start_time'       => '16:00',
+					'ems_end_date'         => '2027-06-06',
+					'ems_end_time'         => '16:00',
+					'ems_start_location'   => '55.864200, -3.188300',
+					'ems_general_location' => 'Pentland Hills',
+				),
+				array(
+					'ID'                 => 302,
+					'post_title'         => 'Silver Qualifier Lomond',
+					'ems_status'         => 'active',
+					'ems_type'           => 'qualifier',
+					'ems_level'          => 'silver',
+					'ems_transport'      => 'hillwalking',
+					'ems_start_date'     => '2027-07-10',
+					'ems_end_date'       => '2027-07-12',
+					'ems_start_location' => '56.200000, -3.250000',
+				),
+			)
+		);
+
+		$controller = new Volunteer_Controller(
+			$this->createMock( Volunteer_Repository::class ),
+			$expRepo,
+			new Volunteer_Magic_Link()
+		);
+
+		$res = $controller->get_public_events( new \WP_REST_Request() );
+		$this->assertSame( 200, $res->get_status() );
+		$data = $res->get_data();
+		$this->assertCount( 2, $data['events'] );
+		$this->assertSame( 'Pentland Hills', $data['events'][0]['generalLocation'] );
+		$this->assertSame( '', $data['events'][1]['generalLocation'] );
+	}
+
+	public function test_event_limit_preferences_persist_validate_and_surface_in_portal_and_emails(): void {
+		$capturedVolunteerData = null;
+		$repo                  = $this->createMock( Volunteer_Repository::class );
+		$repo->method( 'save_volunteer' )->willReturnCallback(
+			function ( array $data ) use ( &$capturedVolunteerData ) {
+				$capturedVolunteerData = $data;
+				return array(
+					'id'                   => 77,
+					'is_new'               => true,
+					'email'                => $data['email'],
+					'first_name'           => $data['firstName'] ?? '',
+					'last_name'            => $data['lastName'] ?? '',
+					'phone'                => $data['phone'] ?? '',
+					'max_practice_events'  => $data['max_practice_events'] ?? null,
+					'max_qualifier_events' => $data['max_qualifier_events'] ?? null,
+					'max_total_events'     => $data['max_total_events'] ?? null,
+				);
+			}
+		);
+		$repo->method( 'find_by_id' )->willReturn(
+			array(
+				'id'                       => 77,
+				'email'                    => 'limits@example.org',
+				'first_name'               => 'Alex',
+				'last_name'                => 'Walker',
+				'phone'                    => '',
+				'holds_adult_role'         => true,
+				'scouts_membership_number' => '998877',
+				'holds_scouts_pvg'         => null,
+				'permits_qualifications'   => array( 'slugs' => array(), 'other_details' => '' ),
+				'non_event_roles'          => array(),
+				'max_practice_events'      => 2,
+				'max_qualifier_events'     => 1,
+				'max_total_events'         => 3,
+				'availability'             => array(),
+			)
+		);
+
+		$expRepo = $this->createMock( Expedition_Repository::class );
+		$expRepo->method( 'list_all_chronological' )->willReturn( array() );
+
+		$magic      = new Volunteer_Magic_Link();
+		$controller = new Volunteer_Controller( $repo, $expRepo, $magic );
+
+		// Invalid negative limit is rejected with 400.
+		$badReq = \Mockery::mock( \WP_REST_Request::class );
+		$badReq->shouldReceive( 'get_json_params' )->andReturn(
+			array(
+				'pathway'                => 'expeditions',
+				'firstName'              => 'Alex',
+				'lastName'               => 'Walker',
+				'email'                  => 'limits@example.org',
+				'holdsAdultRole'         => true,
+				'scoutsMembershipNumber' => '998877',
+				'maxPracticeEvents'      => -1,
+			)
+		);
+		$badRes = $controller->signup( $badReq );
+		$this->assertInstanceOf( \WP_Error::class, $badRes );
+		$this->assertSame( 'ems_invalid_event_limit', $badRes->get_error_code() );
+
+		// Valid limits persist and return in signup response and portal state.
+		$goodReq = \Mockery::mock( \WP_REST_Request::class );
+		$goodReq->shouldReceive( 'get_json_params' )->andReturn(
+			array(
+				'pathway'                => 'expeditions',
+				'firstName'              => 'Alex',
+				'lastName'               => 'Walker',
+				'email'                  => 'limits@example.org',
+				'holdsAdultRole'         => true,
+				'scoutsMembershipNumber' => '998877',
+				'maxPracticeEvents'      => 2,
+				'maxQualifierEvents'     => 1,
+				'maxTotalEvents'         => 3,
+			)
+		);
+		$goodRes = $controller->signup( $goodReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $goodRes );
+		$this->assertSame( 200, $goodRes->get_status() );
+		$this->assertSame( 2, $capturedVolunteerData['max_practice_events'] );
+		$this->assertSame( 1, $capturedVolunteerData['max_qualifier_events'] );
+		$this->assertSame( 3, $capturedVolunteerData['max_total_events'] );
+
+		$goodData = $goodRes->get_data();
+		$this->assertSame( 2, $goodData['profile']['maxPracticeEvents'] );
+		$this->assertSame( 1, $goodData['profile']['maxQualifierEvents'] );
+		$this->assertSame( 3, $goodData['profile']['maxTotalEvents'] );
+
+		$token    = $magic->generate( 77, 'limits@example.org' );
+		$stateReq = new \WP_REST_Request( 'GET', '/ems/v1/volunteers/portal-state' );
+		$stateReq->set_param( 'token', $token );
+		$stateRes = $controller->get_portal_state( $stateReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $stateRes );
+		$stateData = $stateRes->get_data();
+		$this->assertSame( 2, $stateData['profile']['maxPracticeEvents'] );
+		$this->assertSame( 1, $stateData['profile']['maxQualifierEvents'] );
+		$this->assertSame( 3, $stateData['profile']['maxTotalEvents'] );
+
+		// NotificationsModule surfaces Event Limit Preferences in emails.
+		$bodies = array();
+		Functions\when( 'wp_mail' )->alias( function ( $to, $subject, $message ) use ( &$bodies ) {
+			$bodies[] = $message;
+			return true;
+		} );
+		( new NotificationsModule() )->on_volunteer_signup(
+			array(
+				'volunteer_id'         => 77,
+				'is_new'               => true,
+				'email'                => 'limits@example.org',
+				'first_name'           => 'Alex',
+				'last_name'            => 'Walker',
+				'pathway'              => 'expeditions',
+				'max_practice_events'  => 2,
+				'max_qualifier_events' => 1,
+				'max_total_events'     => 3,
+				'availability'         => array(),
+			)
+		);
+		$this->assertCount( 2, $bodies );
+		$this->assertStringContainsString( 'Max Practice: 2', $bodies[0] );
+		$this->assertStringContainsString( 'Max Qualifier: 1', $bodies[0] );
+		$this->assertStringContainsString( 'Max Total: 3', $bodies[0] );
 	}
 }

@@ -3328,9 +3328,32 @@
     box-shadow: var(--ems-shadow-md);
 }
 
+.ems-volunteer-root .ems-vp-event-location {
+    display: inline-flex;
+    align-items: center;
+    font-weight: 600;
+    color: var(--ems-text-main, #1c1917);
+}
+
+.ems-volunteer-root .ems-vp-limits-panel {
+    margin-top: 1.25rem;
+    padding: 1rem 1.125rem;
+    background: var(--ems-bg-main, #fafaf9);
+    border: 1px solid var(--ems-border, #e7e5e4);
+    border-radius: var(--ems-radius, 8px);
+}
+
+.ems-volunteer-root .ems-vp-limits-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-top: 0.5rem;
+}
+
 @media (max-width: 720px) {
     .ems-volunteer-root .ems-vp-roles-list,
-    .ems-volunteer-root .ems-vp-permits-groups {
+    .ems-volunteer-root .ems-vp-permits-groups,
+    .ems-volunteer-root .ems-vp-limits-grid {
         grid-template-columns: 1fr;
     }
 

@@ -123,6 +123,35 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                     </button>
                 </div>
 
+                {profile &&
+                    (profile.maxPracticeEvents != null ||
+                        profile.maxQualifierEvents != null ||
+                        profile.maxTotalEvents != null) && (
+                        <div className="ems-vp-summary-block">
+                            <h3 className="ems-vp-subsection-title">Event Limit Preferences</h3>
+                            <ul className="ems-vp-summary-list">
+                                {profile.maxPracticeEvents != null && (
+                                    <li>
+                                        <strong>Max Practice events:</strong>{' '}
+                                        {profile.maxPracticeEvents}
+                                    </li>
+                                )}
+                                {profile.maxQualifierEvents != null && (
+                                    <li>
+                                        <strong>Max Qualifier events:</strong>{' '}
+                                        {profile.maxQualifierEvents}
+                                    </li>
+                                )}
+                                {profile.maxTotalEvents != null && (
+                                    <li>
+                                        <strong>Max Total events:</strong>{' '}
+                                        {profile.maxTotalEvents}
+                                    </li>
+                                )}
+                            </ul>
+                        </div>
+                    )}
+
                 {profile && profile.nonEventRoles.length > 0 && (
                     <div className="ems-vp-summary-block">
                         <h3 className="ems-vp-subsection-title">Selected Non-Event Roles</h3>
@@ -155,6 +184,9 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                           event.endDate,
                                           event.endTime
                                       )
+                                    : '';
+                                const displayLocation = event
+                                    ? (event.generalLocation || event.location || '').trim()
                                     : '';
                                 const selectedNights =
                                     entry.partialNights ?? entry.partialDetails?.nights ?? [];
@@ -215,7 +247,11 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                             </h4>
                                             {event && (
                                                 <div className="ems-vp-event-meta">
-                                                    {event.location && <span>{event.location}</span>}
+                                                    {displayLocation && (
+                                                        <span className="ems-vp-event-location">
+                                                            {displayLocation}
+                                                        </span>
+                                                    )}
                                                     {dateTimeRange && (
                                                         <span className="ems-vp-event-datetime">
                                                             {dateTimeRange}

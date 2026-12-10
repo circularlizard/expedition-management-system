@@ -70,6 +70,9 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const [holdsScoutsPvg, setHoldsScoutsPvg] = useState<VolunteerPvgStatus | ''>('');
     const [permitsQualifications, setPermitsQualifications] = useState<string[]>([]);
     const [permitsOtherDetails, setPermitsOtherDetails] = useState<string>('');
+    const [maxPracticeEvents, setMaxPracticeEvents] = useState<string>('');
+    const [maxQualifierEvents, setMaxQualifierEvents] = useState<string>('');
+    const [maxTotalEvents, setMaxTotalEvents] = useState<string>('');
     const [availabilityByEventId, setAvailabilityByEventId] = useState<
         Record<number, VolunteerAvailabilityEntryDTO>
     >({});
@@ -103,6 +106,9 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
             setHoldsScoutsPvg(p.holdsScoutsPvg || '');
             setPermitsQualifications(p.permitsQualifications || []);
             setPermitsOtherDetails(p.permitsOtherDetails || '');
+            setMaxPracticeEvents(p.maxPracticeEvents != null ? String(p.maxPracticeEvents) : '');
+            setMaxQualifierEvents(p.maxQualifierEvents != null ? String(p.maxQualifierEvents) : '');
+            setMaxTotalEvents(p.maxTotalEvents != null ? String(p.maxTotalEvents) : '');
         }
         const map: Record<number, VolunteerAvailabilityEntryDTO> = {};
         (state.availability || []).forEach((entry) => {
@@ -237,6 +243,30 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         }
     };
 
+    const handleChangeEventLimit = (
+        field: 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents',
+        value: string
+    ) => {
+        switch (field) {
+            case 'maxPracticeEvents':
+                setMaxPracticeEvents(value);
+                break;
+            case 'maxQualifierEvents':
+                setMaxQualifierEvents(value);
+                break;
+            case 'maxTotalEvents':
+                setMaxTotalEvents(value);
+                break;
+        }
+    };
+
+    const parseOptionalLimit = (raw: string): number | null | 'invalid' => {
+        const trimmed = raw.trim();
+        if (trimmed === '') return null;
+        if (!/^\d+$/.test(trimmed)) return 'invalid';
+        return Number.parseInt(trimmed, 10);
+    };
+
     const handleChangeEntry = (eventId: number, entry: VolunteerAvailabilityEntryDTO) => {
         setAvailabilityByEventId((prev) => ({
             ...prev,
@@ -326,6 +356,16 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         if (holdsAdultRole === false && !holdsScoutsPvg) {
             errs.push('Please select your Scouts PVG status.');
         }
+        const limitChecks: Array<[string, string]> = [
+            ['Max Practice events', maxPracticeEvents],
+            ['Max Qualifier events', maxQualifierEvents],
+            ['Max Total events', maxTotalEvents],
+        ];
+        limitChecks.forEach(([label, raw]) => {
+            if (parseOptionalLimit(raw) === 'invalid') {
+                errs.push(`${label} must be a whole number of 0 or greater.`);
+            }
+        });
         return errs;
     };
 
@@ -378,6 +418,10 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                 ? 'non_event'
                 : 'expeditions';
 
+        const parsedMaxPractice = parseOptionalLimit(maxPracticeEvents);
+        const parsedMaxQualifier = parseOptionalLimit(maxQualifierEvents);
+        const parsedMaxTotal = parseOptionalLimit(maxTotalEvents);
+
         const payload: VolunteerSignupPayloadDTO = {
             pathway: derivedPathway,
             firstName: firstName.trim(),
@@ -392,6 +436,9 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                 ? permitsOtherDetails.trim()
                 : '',
             nonEventRoles: selectedNonEventRoles,
+            maxPracticeEvents: parsedMaxPractice === 'invalid' ? null : parsedMaxPractice,
+            maxQualifierEvents: parsedMaxQualifier === 'invalid' ? null : parsedMaxQualifier,
+            maxTotalEvents: parsedMaxTotal === 'invalid' ? null : parsedMaxTotal,
             availability: availabilityList,
             ...(config.magicToken && !forceFreshForm ? { magicToken: config.magicToken } : {}),
         };
@@ -490,6 +537,33 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                             'Your details and availability have been recorded, and a confirmation email has been sent.'}
                     </p>
 
+                    {(maxPracticeEvents.trim() !== '' ||
+                        maxQualifierEvents.trim() !== '' ||
+                        maxTotalEvents.trim() !== '') && (
+                        <div className="ems-vp-summary-block">
+                            <h3 className="ems-vp-subsection-title">Saved Event Limit Preferences</h3>
+                            <ul className="ems-vp-summary-list">
+                                {maxPracticeEvents.trim() !== '' && (
+                                    <li>
+                                        <strong>Max Practice events:</strong>{' '}
+                                        {maxPracticeEvents.trim()}
+                                    </li>
+                                )}
+                                {maxQualifierEvents.trim() !== '' && (
+                                    <li>
+                                        <strong>Max Qualifier events:</strong>{' '}
+                                        {maxQualifierEvents.trim()}
+                                    </li>
+                                )}
+                                {maxTotalEvents.trim() !== '' && (
+                                    <li>
+                                        <strong>Max Total events:</strong> {maxTotalEvents.trim()}
+                                    </li>
+                                )}
+                            </ul>
+                        </div>
+                    )}
+
                     {!config.currentUser && (
                         <div className="ems-vp-alert ems-vp-alert-info">
                             {submitSuccess.accountExists ? (
@@ -578,6 +652,10 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     onBulkMarkRemainingNo={handleBulkMarkRemainingNo}
                     pluginUrl={config.pluginUrl}
                     partialErrorsByEventId={partialErrorsByEventId}
+                    maxPracticeEvents={maxPracticeEvents}
+                    maxQualifierEvents={maxQualifierEvents}
+                    maxTotalEvents={maxTotalEvents}
+                    onChangeEventLimit={handleChangeEventLimit}
                 />
 
                 <NonEventRolesPicker

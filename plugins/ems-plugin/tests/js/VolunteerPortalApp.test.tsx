@@ -749,4 +749,126 @@ describe('VolunteerPortalApp', () => {
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
+
+    it('renders generalLocation alongside date/time and persists max practice, qualifier, and total event limits', async () => {
+        const fetchMock = vi.fn();
+        global.fetch = fetchMock as unknown as typeof fetch;
+
+        const eventsWithLocation = [
+            {
+                id: 401,
+                title: 'Pentlands Gold Qualifier',
+                code: 'PGQ-27',
+                stage: 'qualifier',
+                awardLevel: 'Gold',
+                transportMode: 'Hillwalking',
+                startDate: '2027-06-04',
+                endDate: '2027-06-06',
+                startTime: '16:00',
+                endTime: '16:00',
+                location: '55.864200, -3.188300',
+                generalLocation: 'Pentland Hills',
+                details: 'Meet at Flotterstone.',
+            },
+        ];
+
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    mode: 'new',
+                    profile: null,
+                    availability: [],
+                    events: eventsWithLocation,
+                    nonEventRoles: [],
+                    accountExists: false,
+                    emailMismatch: false,
+                }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 91,
+                    isUpdate: false,
+                    accountExists: false,
+                    profile: {
+                        id: 91,
+                        pathway: 'expeditions',
+                        firstName: 'Sam',
+                        lastName: 'Reid',
+                        email: 'sam@example.org',
+                        holdsAdultRole: true,
+                        scoutsMembershipNumber: '556677',
+                        permitsQualifications: [],
+                        nonEventRoles: [],
+                        maxPracticeEvents: 2,
+                        maxQualifierEvents: 1,
+                        maxTotalEvents: 3,
+                    },
+                }),
+            });
+
+        render(<VolunteerPortalApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Pentlands Gold Qualifier')).toBeInTheDocument();
+        });
+
+        const card = screen.getByText('Pentlands Gold Qualifier').closest('article')!;
+        expect(within(card).getByText('Pentland Hills')).toBeInTheDocument();
+        expect(
+            within(card).getByText('4 June 2027, 16:00 to 6 June 2027, 16:00')
+        ).toBeInTheDocument();
+        expect(within(card).queryByText('55.864200, -3.188300')).not.toBeInTheDocument();
+
+        // Mark Yes and set optional event limit preferences
+        fireEvent.click(within(card).getByRole('button', { name: 'Yes' }));
+        fireEvent.change(screen.getByLabelText(/Max Practice events/i), {
+            target: { value: '2' },
+        });
+        fireEvent.change(screen.getByLabelText(/Max Qualifier events/i), {
+            target: { value: '1' },
+        });
+        fireEvent.change(screen.getByLabelText(/Max Total events overall/i), {
+            target: { value: '3' },
+        });
+
+        // Required compliance details
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Sam' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Reid' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), {
+            target: { value: 'sam@example.org' },
+        });
+        const adultRoleGroup = screen
+            .getByText(/Do you currently hold an adult role in Scouts/i)
+            .closest('fieldset')!;
+        fireEvent.click(within(adultRoleGroup).getByLabelText('Yes'));
+        fireEvent.change(screen.getByLabelText(/Scouts Membership Number/i), {
+            target: { value: '556677' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering/i)).toBeInTheDocument();
+        });
+
+        const postCall = fetchMock.mock.calls[1];
+        const submittedBody = JSON.parse((postCall[1] as RequestInit).body as string);
+        expect(submittedBody.maxPracticeEvents).toBe(2);
+        expect(submittedBody.maxQualifierEvents).toBe(1);
+        expect(submittedBody.maxTotalEvents).toBe(3);
+
+        // Confirmation summary displays saved limits
+        expect(screen.getByText(/Saved Event Limit Preferences/i)).toBeInTheDocument();
+        expect(screen.getByText(/Max Practice events:/i)).toBeInTheDocument();
+
+        // Returning summary view also displays generalLocation & event limits
+        fireEvent.click(screen.getByRole('button', { name: /View Saved Summary/i }));
+        await waitFor(() => {
+            expect(screen.getByText(/Event Limit Preferences/i)).toBeInTheDocument();
+        });
+        expect(screen.getByText('Pentland Hills')).toBeInTheDocument();
+    });
 });

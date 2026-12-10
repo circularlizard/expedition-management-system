@@ -21,6 +21,13 @@ export interface AvailabilityMatrixProps {
     onBulkMarkRemainingNo: (visibleEventIds: number[]) => void;
     pluginUrl?: string;
     partialErrorsByEventId?: Record<number, string>;
+    maxPracticeEvents?: string;
+    maxQualifierEvents?: string;
+    maxTotalEvents?: string;
+    onChangeEventLimit?: (
+        field: 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents',
+        value: string
+    ) => void;
 }
 
 const STAGE_OPTIONS = ['training', 'practice', 'qualifier'];
@@ -42,6 +49,10 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     onBulkMarkRemainingNo,
     pluginUrl = '',
     partialErrorsByEventId = {},
+    maxPracticeEvents = '',
+    maxQualifierEvents = '',
+    maxTotalEvents = '',
+    onChangeEventLimit,
 }) => {
     const [stageFilter, setStageFilter] = useState<string>('all');
     const [transportFilter, setTransportFilter] = useState<string>('all');
@@ -266,6 +277,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                             ev.endDate,
                             ev.endTime
                         );
+                        const displayLocation = (ev.generalLocation || ev.location || '').trim();
                         const partialSlots = getExpeditionPartialSlots(ev.startDate, ev.endDate);
                         const selectedDays = entry?.partialDays || [];
                         const selectedNights = entry?.partialNights || [];
@@ -324,9 +336,13 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                             )}
                                         </div>
                                         <h3 className="ems-vp-event-title">{ev.title}</h3>
-                                        {(ev.location || dateTimeRange) && (
+                                        {(displayLocation || dateTimeRange) && (
                                             <div className="ems-vp-event-meta">
-                                                {ev.location && <span>{ev.location}</span>}
+                                                {displayLocation && (
+                                                    <span className="ems-vp-event-location">
+                                                        {displayLocation}
+                                                    </span>
+                                                )}
                                                 {dateTimeRange && (
                                                     <span className="ems-vp-event-datetime">
                                                         {dateTimeRange}
@@ -477,6 +493,74 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                             </article>
                         );
                     })}
+                </div>
+            )}
+
+            {onChangeEventLimit && (
+                <div className="ems-vp-limits-panel">
+                    <h3 className="ems-vp-subsection-title">
+                        Optional Event Limit Preferences
+                    </h3>
+                    <p className="ems-vp-section-help">
+                        If you are available for multiple weekends, let us know the maximum number
+                        of Practice, Qualifier, or Total events you would like to be allocated to.
+                    </p>
+                    <div className="ems-vp-limits-grid">
+                        <div className="ems-vp-field">
+                            <label htmlFor="ems-vp-max-practice" className="ems-vp-label">
+                                Max Practice events
+                            </label>
+                            <input
+                                id="ems-vp-max-practice"
+                                type="number"
+                                min={0}
+                                step={1}
+                                inputMode="numeric"
+                                placeholder="No limit"
+                                value={maxPracticeEvents}
+                                onChange={(e) =>
+                                    onChangeEventLimit('maxPracticeEvents', e.target.value)
+                                }
+                                className="ems-vp-input"
+                            />
+                        </div>
+                        <div className="ems-vp-field">
+                            <label htmlFor="ems-vp-max-qualifier" className="ems-vp-label">
+                                Max Qualifier events
+                            </label>
+                            <input
+                                id="ems-vp-max-qualifier"
+                                type="number"
+                                min={0}
+                                step={1}
+                                inputMode="numeric"
+                                placeholder="No limit"
+                                value={maxQualifierEvents}
+                                onChange={(e) =>
+                                    onChangeEventLimit('maxQualifierEvents', e.target.value)
+                                }
+                                className="ems-vp-input"
+                            />
+                        </div>
+                        <div className="ems-vp-field">
+                            <label htmlFor="ems-vp-max-total" className="ems-vp-label">
+                                Max Total events overall
+                            </label>
+                            <input
+                                id="ems-vp-max-total"
+                                type="number"
+                                min={0}
+                                step={1}
+                                inputMode="numeric"
+                                placeholder="No limit"
+                                value={maxTotalEvents}
+                                onChange={(e) =>
+                                    onChangeEventLimit('maxTotalEvents', e.target.value)
+                                }
+                                className="ems-vp-input"
+                            />
+                        </div>
+                    </div>
                 </div>
             )}
         </section>
