@@ -59,6 +59,7 @@ function formatCompactDayMonth(dt: Date): string {
 
 function formatLongDate(dt: Date): string {
     return new Intl.DateTimeFormat('en-GB', {
+        weekday: 'long',
         day: 'numeric',
         month: 'long',
         year: 'numeric',

@@ -1,6 +1,10 @@
 import React from 'react';
 import type { VolunteerPvgStatus } from '@seee/contracts';
-import { CANONICAL_PERMIT_OPTIONS, PERMIT_CATEGORIES } from './constants';
+import {
+    CANONICAL_PERMIT_OPTIONS,
+    hasOtherPermitSelected,
+    PERMIT_CATEGORIES,
+} from './constants';
 
 export interface ComplianceFormProps {
     firstName: string;
@@ -44,7 +48,7 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
     onTogglePermit,
     emailReadOnly = false,
 }) => {
-    const hasOtherPermit = permitsQualifications.includes('other');
+    const hasOtherPermit = hasOtherPermitSelected(permitsQualifications);
 
     return (
         <section className="ems-vp-section" aria-labelledby="ems-vp-compliance-heading">

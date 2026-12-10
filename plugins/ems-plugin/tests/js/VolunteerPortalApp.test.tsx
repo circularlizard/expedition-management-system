@@ -137,7 +137,9 @@ describe('VolunteerPortalApp', () => {
             'src',
             'https://example.org/wp-content/plugins/ems-plugin/assets/images/dofe_logo_bronze.png'
         );
-        expect(within(bronzeRow).getByText('2 May 2026, 09:00 to 3 May 2026, 16:30')).toBeInTheDocument();
+        expect(
+            within(bronzeRow).getByText('Saturday, 2 May 2026, 09:00 to Sunday, 3 May 2026, 16:30')
+        ).toBeInTheDocument();
         expect(screen.getByText('13–15 Jun 2026')).toBeInTheDocument();
         expect(screen.queryByText('silver')).not.toBeInTheDocument();
         expect(screen.queryByText('gold')).not.toBeInTheDocument();
@@ -257,8 +259,16 @@ describe('VolunteerPortalApp', () => {
         expect(screen.queryByText(/adult roles require/i)).not.toBeInTheDocument();
         expect(screen.getByLabelText(/Scouts Membership Number/i)).toBeRequired();
 
-        // Selecting Other permit reveals free-text notes input
+        // Selecting any Other / Restricted permit reveals free-text notes input
         expect(screen.queryByLabelText(/Other Permit \/ Qualification Details/i)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Other Qualification'));
+        expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Other Qualification'));
+        expect(screen.queryByLabelText(/Other Permit \/ Qualification Details/i)).not.toBeInTheDocument();
+        const restrictedBoxes = screen.getAllByLabelText('Restricted / Other');
+        fireEvent.click(restrictedBoxes[0]);
+        expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
+        fireEvent.click(restrictedBoxes[0]);
         fireEvent.click(screen.getByLabelText('Other'));
         expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
 
@@ -705,10 +715,10 @@ describe('VolunteerPortalApp', () => {
         ).toBeInTheDocument();
     });
 
-    it('formats explicit start/end date-times cleanly as 4 June 2027, 16:00 to 6 June 2027, 16:00 and interleaves multi-day slots while omitting single-day overnights', async () => {
+    it('formats explicit start/end date-times cleanly as Friday, 4 June 2027, 16:00 to Sunday, 6 June 2027, 16:00 and interleaves multi-day slots while omitting single-day overnights', async () => {
         expect(formatExpeditionDateRange('2027-06-04', '2027-06-06')).toBe('4–6 Jun 2027');
         expect(formatExpeditionDateTimeRange('2027-06-04', '16:00', '2027-06-06', '16:00')).toBe(
-            '4 June 2027, 16:00 to 6 June 2027, 16:00'
+            'Friday, 4 June 2027, 16:00 to Sunday, 6 June 2027, 16:00'
         );
         expect(getExpeditionPartialSlots('2027-06-04', '2027-06-06')).toEqual([
             { kind: 'day', date: '2027-06-04', label: 'Fri 4 Jun' },
@@ -767,7 +777,9 @@ describe('VolunteerPortalApp', () => {
 
         const multiRow = screen.getByText('June Multi-Day Expedition').closest('article')!;
         expect(within(multiRow).getByText('4–6 Jun 2027').tagName).toBe('STRONG');
-        expect(within(multiRow).getByText('4 June 2027, 16:00 to 6 June 2027, 16:00')).toBeInTheDocument();
+        expect(
+            within(multiRow).getByText('Friday, 4 June 2027, 16:00 to Sunday, 6 June 2027, 16:00')
+        ).toBeInTheDocument();
         fireEvent.click(within(multiRow).getByRole('button', { name: 'Yes' }));
         fireEvent.click(within(multiRow).getByRole('button', { name: 'Some of it' }));
         const multiLabels = Array.from(
@@ -928,7 +940,7 @@ describe('VolunteerPortalApp', () => {
         const card = screen.getByText('Pentlands Gold Qualifier').closest('article')!;
         expect(within(card).getByText('Pentland Hills')).toBeInTheDocument();
         expect(
-            within(card).getByText('4 June 2027, 16:00 to 6 June 2027, 16:00')
+            within(card).getByText('Friday, 4 June 2027, 16:00 to Sunday, 6 June 2027, 16:00')
         ).toBeInTheDocument();
         expect(within(card).queryByText('55.864200, -3.188300')).not.toBeInTheDocument();
 
