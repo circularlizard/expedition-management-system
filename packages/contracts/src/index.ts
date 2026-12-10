@@ -475,11 +475,17 @@ export interface VolunteerPortalEventDTO {
   details: string;
 }
 
+export interface VolunteerPartialDetailsDTO {
+  days?: string[];
+}
+
 export interface VolunteerAvailabilityEntryDTO {
   expeditionPostId: number;
   status: VolunteerAvailabilityStatus;
   attendanceScope: VolunteerAttendanceScope;
+  partialDays?: string[];
   partialNotes?: string;
+  partialDetails?: VolunteerPartialDetailsDTO | null;
 }
 
 export interface VolunteerProfileDTO {

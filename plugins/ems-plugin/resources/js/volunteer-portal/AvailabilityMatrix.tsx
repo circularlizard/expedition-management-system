@@ -6,6 +6,8 @@ import type {
     VolunteerPortalEventDTO,
 } from '@seee/contracts';
 
+import { formatExpeditionDateRange, getExpeditionDays } from './dateUtils';
+
 export interface AvailabilityMatrixProps {
     events: VolunteerPortalEventDTO[];
     availabilityByEventId: Record<number, VolunteerAvailabilityEntryDTO>;
@@ -74,16 +76,19 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                 expeditionPostId: eventId,
                 status: 'no',
                 attendanceScope: 'full',
+                partialDays: [],
                 partialNotes: '',
             });
             return;
         }
 
+        const keepPartial = existing?.attendanceScope === 'partial';
         onChangeEntry(eventId, {
             expeditionPostId: eventId,
             status,
             attendanceScope: existing?.attendanceScope || 'full',
-            partialNotes: existing?.attendanceScope === 'partial' ? existing.partialNotes || '' : '',
+            partialDays: keepPartial ? existing?.partialDays || [] : [],
+            partialNotes: keepPartial ? existing?.partialNotes || '' : '',
         });
     };
 
@@ -94,7 +99,24 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             expeditionPostId: eventId,
             status: existing.status,
             attendanceScope: scope,
+            partialDays: scope === 'partial' ? existing.partialDays || [] : [],
             partialNotes: scope === 'partial' ? existing.partialNotes || '' : '',
+        });
+    };
+
+    const handleTogglePartialDay = (eventId: number, date: string) => {
+        const existing = availabilityByEventId[eventId];
+        if (!existing || existing.status === 'no') return;
+        const currentDays = existing.partialDays || [];
+        const nextDays = currentDays.includes(date)
+            ? currentDays.filter((d) => d !== date)
+            : [...currentDays, date];
+        onChangeEntry(eventId, {
+            expeditionPostId: eventId,
+            status: existing.status,
+            attendanceScope: 'partial',
+            partialDays: nextDays,
+            partialNotes: existing.partialNotes || '',
         });
     };
 
@@ -105,6 +127,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
             expeditionPostId: eventId,
             status: existing.status,
             attendanceScope: 'partial',
+            partialDays: existing.partialDays || [],
             partialNotes: notes,
         });
     };
@@ -112,7 +135,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     return (
         <section className="ems-vp-section" aria-labelledby="ems-vp-matrix-heading">
             <h2 id="ems-vp-matrix-heading" className="ems-vp-section-title">
-                Expedition Weekend Availability
+                1. Expedition Availability
             </h2>
             <p className="ems-vp-section-help">
                 Let us know which upcoming Training, Practice, and Qualifier expeditions you can support.
@@ -197,6 +220,9 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                         const status = entry?.status;
                         const scope = entry?.attendanceScope || 'full';
                         const isAvailable = status === 'yes' || status === 'if_needed';
+                        const formattedDates = formatExpeditionDateRange(ev.startDate, ev.endDate);
+                        const expeditionDays = getExpeditionDays(ev.startDate, ev.endDate);
+                        const selectedDays = entry?.partialDays || [];
 
                         return (
                             <article
@@ -205,6 +231,11 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                 data-event-id={ev.id}
                             >
                                 <div className="ems-vp-event-info">
+                                    {formattedDates && (
+                                        <div className="ems-vp-event-date-lead">
+                                            {formattedDates}
+                                        </div>
+                                    )}
                                     <div className="ems-vp-event-header">
                                         {ev.code && <span className="ems-vp-badge ems-vp-badge-code">{ev.code}</span>}
                                         {ev.stage && (
@@ -220,13 +251,11 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                         )}
                                     </div>
                                     <h3 className="ems-vp-event-title">{ev.title}</h3>
-                                    <div className="ems-vp-event-meta">
-                                        <span>
-                                            {ev.startDate}
-                                            {ev.endDate && ev.endDate !== ev.startDate ? ` – ${ev.endDate}` : ''}
-                                        </span>
-                                        {ev.location && <span>{ev.location}</span>}
-                                    </div>
+                                    {ev.location && (
+                                        <div className="ems-vp-event-meta">
+                                            <span>{ev.location}</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="ems-vp-event-controls">
@@ -286,21 +315,57 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                             </div>
 
                                             {scope === 'partial' && (
-                                                <div className="ems-vp-partial-notes">
-                                                    <label
-                                                        htmlFor={`ems-vp-partial-${ev.id}`}
-                                                        className="ems-vp-label"
-                                                    >
-                                                        Partial / Non-Overnight Attendance Notes
-                                                    </label>
-                                                    <textarea
-                                                        id={`ems-vp-partial-${ev.id}`}
-                                                        rows={2}
-                                                        value={entry?.partialNotes || ''}
-                                                        onChange={(e) => handleNotesChange(ev.id, e.target.value)}
-                                                        className="ems-vp-textarea"
-                                                        placeholder="e.g. Available Saturday daytime only, no overnight"
-                                                    />
+                                                <div className="ems-vp-partial-panel">
+                                                    {expeditionDays.length > 0 && (
+                                                        <fieldset className="ems-vp-partial-days">
+                                                            <legend className="ems-vp-label">
+                                                                Available days
+                                                            </legend>
+                                                            <div className="ems-vp-partial-days-list">
+                                                                {expeditionDays.map((day) => (
+                                                                    <label
+                                                                        key={day.date}
+                                                                        className="ems-vp-day-chip"
+                                                                    >
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={selectedDays.includes(
+                                                                                day.date
+                                                                            )}
+                                                                            onChange={() =>
+                                                                                handleTogglePartialDay(
+                                                                                    ev.id,
+                                                                                    day.date
+                                                                                )
+                                                                            }
+                                                                        />
+                                                                        <span>{day.label}</span>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        </fieldset>
+                                                    )}
+                                                    <div className="ems-vp-partial-notes">
+                                                        <label
+                                                            htmlFor={`ems-vp-partial-${ev.id}`}
+                                                            className="ems-vp-label"
+                                                        >
+                                                            Additional notes (optional)
+                                                        </label>
+                                                        <textarea
+                                                            id={`ems-vp-partial-${ev.id}`}
+                                                            rows={2}
+                                                            value={entry?.partialNotes || ''}
+                                                            onChange={(e) =>
+                                                                handleNotesChange(
+                                                                    ev.id,
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            className="ems-vp-textarea"
+                                                            placeholder="e.g. Arrival/departure times, daytime only, no overnight"
+                                                        />
+                                                    </div>
                                                 </div>
                                             )}
                                         </div>

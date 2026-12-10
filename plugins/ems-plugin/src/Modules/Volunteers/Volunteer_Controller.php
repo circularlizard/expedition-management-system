@@ -216,13 +216,21 @@ class Volunteer_Controller {
 			$non_event   = (array) ( $volunteer['non_event_roles'] ?? array() );
 
 			foreach ( (array) ( $volunteer['availability'] ?? array() ) as $avail ) {
-				$exp_id         = (int) ( $avail['expedition_post_id'] ?? 0 );
-				$availability[] = array(
+				$exp_id          = (int) ( $avail['expedition_post_id'] ?? 0 );
+				$partial_details = is_array( $avail['partial_details'] ?? null ) ? $avail['partial_details'] : null;
+				$partial_days    = ( $avail['availability_status'] ?? 'yes' ) !== 'no'
+					&& ( $avail['attendance_scope'] ?? 'full' ) === 'partial'
+					&& is_array( $partial_details['days'] ?? null )
+					? array_values( array_filter( array_map( 'strval', $partial_details['days'] ) ) )
+					: array();
+				$availability[]  = array(
 					'expeditionId'     => $exp_id,
 					'expeditionPostId' => $exp_id,
 					'status'           => (string) ( $avail['availability_status'] ?? 'yes' ),
 					'attendanceScope'  => (string) ( $avail['attendance_scope'] ?? 'full' ),
+					'partialDays'      => $partial_days,
 					'partialNotes'     => $avail['partial_notes'] ?? '',
+					'partialDetails'   => $partial_details,
 				);
 			}
 
@@ -256,7 +264,13 @@ class Volunteer_Controller {
 				'accountExists'      => $accountExists,
 				'magicTokenValid'    => true,
 				'authenticatedEmail' => $authenticatedEmail,
-				'nonEventRoles'      => Volunteer_Constants::get_non_event_roles( true ),
+				'nonEventRoles'      => array_map(
+					static function ( array $role ): array {
+						$role['infoUrl'] = $role['info_url'];
+						return $role;
+					},
+					Volunteer_Constants::get_non_event_roles( true )
+				),
 				'permitsCatalog'     => Volunteer_Constants::grouped_permits(),
 			),
 			200
@@ -428,15 +442,33 @@ class Volunteer_Controller {
 					if ( ! in_array( $scope, Volunteer_Constants::ATTENDANCE_SCOPES, true ) ) {
 						$scope = 'full';
 					}
-					$notes = ( $avail_status !== 'no' && $scope === 'partial' )
+					$is_partial   = $avail_status !== 'no' && $scope === 'partial';
+					$notes        = $is_partial
 						? trim( sanitize_textarea_field( (string) ( $item['partialNotes'] ?? $item['partial_notes'] ?? '' ) ) )
 						: '';
+					$raw_days     = $is_partial
+						? ( $item['partialDays'] ?? $item['partial_days'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['days'] ?? array() ) : array() ) )
+						: array();
+					$partial_days = array();
+					if ( $is_partial && is_array( $raw_days ) ) {
+						foreach ( $raw_days as $day ) {
+							$clean_day = trim( sanitize_text_field( (string) $day ) );
+							if ( $clean_day !== '' ) {
+								$partial_days[] = $clean_day;
+							}
+						}
+						$partial_days = array_values( array_unique( $partial_days ) );
+					}
 
 					$validated_avail[] = array(
 						'expeditionId'    => $exp_id,
 						'status'          => $avail_status,
 						'attendanceScope' => $avail_status === 'no' ? 'full' : $scope,
+						'partialDays'     => $partial_days,
 						'partialNotes'    => $notes !== '' ? $notes : null,
+						'partialDetails'  => ( $is_partial && ! empty( $partial_days ) )
+							? array( 'days' => $partial_days )
+							: null,
 					);
 				}
 			}

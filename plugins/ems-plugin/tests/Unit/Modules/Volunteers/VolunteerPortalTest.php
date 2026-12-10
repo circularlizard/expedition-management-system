@@ -237,12 +237,14 @@ class VolunteerPortalTest extends EMSTestCase {
 					'expeditionId'    => 101,
 					'status'          => 'no',
 					'attendanceScope' => 'partial',
+					'partialDays'     => array( '2026-05-02' ),
 					'partialNotes'    => 'Should be cleared when status is no',
 				),
 				array(
 					'expeditionId'    => 102,
 					'status'          => 'if_needed',
 					'attendanceScope' => 'partial',
+					'partialDays'     => array( '2026-06-13', '2026-06-14' ),
 					'partialNotes'    => 'Saturday day only, no overnight',
 				),
 			),
@@ -263,8 +265,12 @@ class VolunteerPortalTest extends EMSTestCase {
 
 		$this->assertCount( 2, $capturedAvail );
 		$this->assertSame( 'full', $capturedAvail[0]['attendanceScope'] );
+		$this->assertSame( array(), $capturedAvail[0]['partialDays'] );
 		$this->assertNull( $capturedAvail[0]['partialNotes'] );
+		$this->assertNull( $capturedAvail[0]['partialDetails'] );
 		$this->assertSame( 'partial', $capturedAvail[1]['attendanceScope'] );
+		$this->assertSame( array( '2026-06-13', '2026-06-14' ), $capturedAvail[1]['partialDays'] );
+		$this->assertSame( array( 'days' => array( '2026-06-13', '2026-06-14' ) ), $capturedAvail[1]['partialDetails'] );
 		$this->assertSame( 'Saturday day only, no overnight', $capturedAvail[1]['partialNotes'] );
 	}
 
@@ -359,7 +365,15 @@ class VolunteerPortalTest extends EMSTestCase {
 			'first_name'   => 'Sam',
 			'last_name'    => 'Taylor',
 			'email'        => 'volunteer@example.org',
-			'availability' => array(),
+			'availability' => array(
+				array(
+					'expedition_post_id'  => 10,
+					'availability_status' => 'yes',
+					'attendance_scope'    => 'partial',
+					'partial_notes'       => 'Daytime only',
+					'partial_details'     => array( 'days' => array( '2026-09-12' ) ),
+				),
+			),
 		) );
 		$expRepo->shouldReceive( 'list_all_chronological' )->andReturn( array() );
 
@@ -372,6 +386,8 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertTrue( $data['emailMismatch'] );
 		$this->assertSame( 'volunteer@example.org', $data['profile']['email'] );
 		$this->assertSame( 'other.person@example.org', $data['authenticatedEmail'] );
+		$this->assertSame( array( '2026-09-12' ), $data['availability'][0]['partialDays'] );
+		$this->assertNotEmpty( $data['nonEventRoles'][0]['infoUrl'] );
 	}
 
 	public function test_ics_generator_and_notifications_module_attachment_rules(): void {
@@ -395,10 +411,16 @@ class VolunteerPortalTest extends EMSTestCase {
 			),
 		);
 
-		// 1. Mixed yes, if_needed, and no -> only yes and if_needed included.
+		// 1. Mixed yes (with partial days), if_needed, and no -> only yes and if_needed included.
 		$ics = $icsGen->generateContent(
 			array(
-				array( 'expeditionId' => 10, 'status' => 'yes', 'attendanceScope' => 'full' ),
+				array(
+					'expeditionId'    => 10,
+					'status'          => 'yes',
+					'attendanceScope' => 'partial',
+					'partialDays'     => array( '2026-09-12' ),
+					'partialNotes'    => 'Daytime only',
+				),
 				array( 'expeditionId' => 11, 'status' => 'no', 'attendanceScope' => 'full' ),
 			),
 			$eventsById,
@@ -406,6 +428,7 @@ class VolunteerPortalTest extends EMSTestCase {
 		);
 		$this->assertNotNull( $ics );
 		$this->assertStringContainsString( 'Practice Weekend', $ics );
+		$this->assertStringContainsString( 'Days: 2026-09-12', $ics );
 		$this->assertStringContainsString( 'STATUS:TENTATIVE', $ics );
 		$this->assertStringNotContainsString( 'Qualifier Weekend', $ics );
 

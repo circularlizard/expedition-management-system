@@ -254,8 +254,12 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			$ev    = $eventsById[ $expId ] ?? array();
 			$title = trim( (string) ( $entry['title'] ?? $ev['post_title'] ?? $ev['title'] ?? "Expedition #{$expId}" ) );
 			$dates = trim( (string) ( $ev['ems_start_date'] ?? $entry['startDate'] ?? '' ) );
-			$scope = strtolower( trim( (string) ( $entry['attendanceScope'] ?? 'full' ) ) );
-			$notes = trim( (string) ( $entry['partialNotes'] ?? '' ) );
+			$scope       = strtolower( trim( (string) ( $entry['attendanceScope'] ?? 'full' ) ) );
+			$notes       = trim( (string) ( $entry['partialNotes'] ?? '' ) );
+			$partialDays = $entry['partialDays'] ?? $entry['partial_days'] ?? ( is_array( $entry['partialDetails'] ?? null ) ? ( $entry['partialDetails']['days'] ?? array() ) : array() );
+			$daysList    = is_array( $partialDays )
+				? array_values( array_filter( array_map( static fn( $d ): string => trim( (string) $d ), $partialDays ) ) )
+				: array();
 
 			$line = '<strong>' . esc_html( $title ) . '</strong>';
 			if ( $dates !== '' ) {
@@ -263,7 +267,14 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 			}
 			$line .= ' — ' . ( $status === 'if_needed' ? 'If Needed' : 'Yes' );
 			if ( $scope === 'partial' ) {
-				$line .= ' (Partial' . ( $notes !== '' ? ': ' . esc_html( $notes ) : '' ) . ')';
+				$partialParts = array();
+				if ( ! empty( $daysList ) ) {
+					$partialParts[] = 'Days: ' . esc_html( implode( ', ', $daysList ) );
+				}
+				if ( $notes !== '' ) {
+					$partialParts[] = esc_html( $notes );
+				}
+				$line .= ' (Partial' . ( ! empty( $partialParts ) ? ' — ' . implode( '; ', $partialParts ) : '' ) . ')';
 			} else {
 				$line .= ' (Full)';
 			}

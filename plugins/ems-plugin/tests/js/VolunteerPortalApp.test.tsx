@@ -87,7 +87,7 @@ describe('VolunteerPortalApp', () => {
         vi.unstubAllGlobals();
     });
 
-    it('handles dual-pathway flow: non_event skips matrix and shows external role links, expeditions & both show matrix', async () => {
+    it('renders streamlined top flow with sequential numbering, collapsed non-event roles, skip link jump, and external role links', async () => {
         fetchMock.mockResolvedValueOnce({
             ok: true,
             json: async () => createNewPortalState(),
@@ -99,29 +99,41 @@ describe('VolunteerPortalApp', () => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
 
-        // External role description links open in new tab safely
+        // Old 3-card pathway selector is removed
+        expect(screen.queryByText(/How would you like to volunteer/i)).not.toBeInTheDocument();
+
+        // Sequential section numbering in reading order
+        const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
+        expect(headings[0]).toMatch(/^1\. Expedition Availability/);
+        expect(headings[1]).toMatch(/^2\. Non-Expedition & Support Roles/);
+        expect(headings[2]).toMatch(/^3\. Your Details, Scouts Role & Permits/);
+
+        // Prominent formatted dates rendered at lead of expedition rows
+        expect(screen.getByText(/Sat 2 – Sun,? 3 May 2026/)).toBeInTheDocument();
+        expect(screen.getByText(/Sat 13 – Mon,? 15 Jun 2026/)).toBeInTheDocument();
+
+        // Non-event roles section is collapsed by default
+        const toggleBtn = screen.getByRole('button', { name: /Browse support roles/i });
+        expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Kit & Logistics Support')).not.toBeInTheDocument();
+
+        // Clicking the top skip link expands non-expedition roles and reveals external role links
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: /Not looking for expedition weekends\? Go to non-expedition roles/i,
+            })
+        );
+        expect(screen.getByText('Kit & Logistics Support')).toBeInTheDocument();
+
         const roleLinks = screen.getAllByRole('link', { name: /Read role description/i });
         expect(roleLinks.length).toBeGreaterThanOrEqual(2);
         roleLinks.forEach((link) => {
             expect(link).toHaveAttribute('target', '_blank');
             expect(link).toHaveAttribute('rel', 'noopener noreferrer');
         });
-
-        // Default pathway is expeditions -> matrix visible
-        expect(screen.getByText('Expedition Weekend Availability')).toBeInTheDocument();
-
-        // Switch to non_event -> matrix hidden
-        fireEvent.click(screen.getByLabelText(/Non-Event \/ Support Roles Only/i));
-        expect(screen.queryByText('Expedition Weekend Availability')).not.toBeInTheDocument();
-        expect(screen.queryByText('Bronze Training Weekend')).not.toBeInTheDocument();
-
-        // Switch to both -> matrix visible again
-        fireEvent.click(screen.getByLabelText(/^Both/i));
-        expect(screen.getByText('Expedition Weekend Availability')).toBeInTheDocument();
-        expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
     });
 
-    it('submits non_event pathway without availability entries', async () => {
+    it('submits non_event pathway when only non-event support roles are selected', async () => {
         fetchMock
             .mockResolvedValueOnce({
                 ok: true,
@@ -140,10 +152,14 @@ describe('VolunteerPortalApp', () => {
         render(<VolunteerPortalApp />);
 
         await waitFor(() => {
-            expect(screen.getByText('Kit & Logistics Support')).toBeInTheDocument();
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
 
-        fireEvent.click(screen.getByLabelText(/Non-Event \/ Support Roles Only/i));
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: /Not looking for expedition weekends\? Go to non-expedition roles/i,
+            })
+        );
         fireEvent.click(screen.getByLabelText('Kit & Logistics Support'));
         fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Alex' } });
         fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Mercer' } });
@@ -218,7 +234,7 @@ describe('VolunteerPortalApp', () => {
         ).toBeInTheDocument();
     });
 
-    it('filters Doodle matrix, marks only remaining visible as No, toggles Full/Partial, and clears partial notes on No', async () => {
+    it('filters Doodle matrix, marks only remaining visible as No, toggles Full/Partial with day checkboxes + notes, and clears partial details on No', async () => {
         fetchMock
             .mockResolvedValueOnce({
                 ok: true,
@@ -240,25 +256,26 @@ describe('VolunteerPortalApp', () => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
 
-        // Mark Bronze Training Weekend as Yes -> Partial with notes
+        // Mark Bronze Training Weekend as Yes -> Partial with day selection + notes
         const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
         fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Yes' }));
         fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Partial' }));
-        fireEvent.change(within(bronzeRow).getByLabelText(/Partial \/ Non-Overnight Attendance Notes/i), {
+        fireEvent.click(within(bronzeRow).getByLabelText('Sat 2 May'));
+        fireEvent.change(within(bronzeRow).getByLabelText(/Additional notes/i), {
             target: { value: 'Saturday day only' },
         });
 
-        // Mark Silver Practice Expedition as If Needed -> Partial with notes, then switch to No (clears notes)
+        // Mark Silver Practice Expedition as If Needed -> Partial with day + notes, then switch to No (clears both)
         const silverRow = screen.getByText('Silver Practice Expedition').closest('article')!;
         fireEvent.click(within(silverRow).getByRole('button', { name: 'If Needed' }));
         fireEvent.click(within(silverRow).getByRole('button', { name: 'Partial' }));
-        fireEvent.change(within(silverRow).getByLabelText(/Partial \/ Non-Overnight Attendance Notes/i), {
+        fireEvent.click(within(silverRow).getByLabelText('Sun 14 Jun'));
+        fireEvent.change(within(silverRow).getByLabelText(/Additional notes/i), {
             target: { value: 'Sunday morning only' },
         });
         fireEvent.click(within(silverRow).getByRole('button', { name: 'No' }));
-        expect(
-            within(silverRow).queryByLabelText(/Partial \/ Non-Overnight Attendance Notes/i)
-        ).not.toBeInTheDocument();
+        expect(within(silverRow).queryByLabelText(/Additional notes/i)).not.toBeInTheDocument();
+        expect(within(silverRow).queryByLabelText('Sun 14 Jun')).not.toBeInTheDocument();
 
         // Filter to Qualifier only -> only Gold Qualifier Expedition is visible
         fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'qualifier' } });
@@ -273,16 +290,17 @@ describe('VolunteerPortalApp', () => {
             'true'
         );
 
-        // Reset filter to All Stages and verify Bronze is still Yes with its partial note
+        // Reset filter to All Stages and verify Bronze is still Yes with its selected day & partial note
         fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'all' } });
         const bronzeRowAfter = screen.getByText('Bronze Training Weekend').closest('article')!;
         expect(within(bronzeRowAfter).getByRole('button', { name: 'Yes' })).toHaveAttribute(
             'aria-pressed',
             'true'
         );
-        expect(
-            within(bronzeRowAfter).getByLabelText(/Partial \/ Non-Overnight Attendance Notes/i)
-        ).toHaveValue('Saturday day only');
+        expect(within(bronzeRowAfter).getByLabelText('Sat 2 May')).toBeChecked();
+        expect(within(bronzeRowAfter).getByLabelText(/Additional notes/i)).toHaveValue(
+            'Saturday day only'
+        );
 
         // Fill compliance & submit to verify payload
         fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Jamie' } });
@@ -311,14 +329,18 @@ describe('VolunteerPortalApp', () => {
             expeditionPostId: 102,
             status: 'no',
             attendanceScope: 'full',
+            partialDays: [],
             partialNotes: '',
+            partialDetails: null,
         });
         const bronzeEntry = payload.availability.find((a) => a.expeditionPostId === 101);
         expect(bronzeEntry).toEqual({
             expeditionPostId: 101,
             status: 'yes',
             attendanceScope: 'partial',
+            partialDays: ['2026-05-02'],
             partialNotes: 'Saturday day only',
+            partialDetails: { days: ['2026-05-02'] },
         });
     });
 

@@ -6,6 +6,8 @@ import type {
     VolunteerPortalStateDTO,
 } from '@seee/contracts';
 
+import { formatExpeditionDateRange } from './dateUtils';
+
 export interface ReturningPortalViewProps {
     state: VolunteerPortalStateDTO;
     config: VolunteerPortalConfigDTO;
@@ -143,6 +145,14 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                     key={entry.expeditionPostId}
                                     className="ems-vp-event-detail-card"
                                 >
+                                    {event && (
+                                        <div className="ems-vp-event-date-lead">
+                                            {formatExpeditionDateRange(
+                                                event.startDate,
+                                                event.endDate
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="ems-vp-event-header">
                                         {event?.code && (
                                             <span className="ems-vp-badge ems-vp-badge-code">
@@ -165,12 +175,6 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                     </h4>
                                     {event && (
                                         <div className="ems-vp-event-meta">
-                                            <span>
-                                                {event.startDate}
-                                                {event.endDate && event.endDate !== event.startDate
-                                                    ? ` – ${event.endDate}`
-                                                    : ''}
-                                            </span>
                                             {event.location && <span>{event.location}</span>}
                                             {event.stage && <span>Stage: {event.stage}</span>}
                                             {event.awardLevel && <span>{event.awardLevel}</span>}
@@ -182,12 +186,24 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                     {event?.details && (
                                         <p className="ems-vp-event-description">{event.details}</p>
                                     )}
-                                    {entry.attendanceScope === 'partial' && entry.partialNotes && (
-                                        <p className="ems-vp-partial-note-display">
-                                            <strong>Partial attendance note:</strong>{' '}
-                                            {entry.partialNotes}
-                                        </p>
-                                    )}
+                                    {entry.attendanceScope === 'partial' &&
+                                        ((entry.partialDays && entry.partialDays.length > 0) ||
+                                            entry.partialNotes) && (
+                                            <div className="ems-vp-partial-note-display">
+                                                {entry.partialDays && entry.partialDays.length > 0 && (
+                                                    <p>
+                                                        <strong>Selected days:</strong>{' '}
+                                                        {entry.partialDays.join(', ')}
+                                                    </p>
+                                                )}
+                                                {entry.partialNotes && (
+                                                    <p>
+                                                        <strong>Partial attendance note:</strong>{' '}
+                                                        {entry.partialNotes}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
                                 </article>
                             ))}
                         </div>

@@ -49,7 +49,7 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
     return (
         <section className="ems-vp-section" aria-labelledby="ems-vp-compliance-heading">
             <h2 id="ems-vp-compliance-heading" className="ems-vp-section-title">
-                Your Details &amp; Scottish Scouts Compliance
+                3. Your Details, Scouts Role &amp; Permits
             </h2>
 
             <div className="ems-vp-form-grid">

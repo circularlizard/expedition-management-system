@@ -2598,6 +2598,31 @@
     font-size: 1rem;
 }
 
+.ems-volunteer-root .ems-vp-skip-bar {
+    margin-top: 0.65rem;
+}
+
+.ems-volunteer-root .ems-vp-skip-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--ems-border, #e7e5e4);
+    border-radius: var(--ems-radius-badge, 9999px);
+    background: var(--ems-bg-main, #fafaf9);
+    color: var(--ems-primary, #15803d);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.ems-volunteer-root .ems-vp-skip-link:hover,
+.ems-volunteer-root .ems-vp-skip-link:focus-visible {
+    background: var(--ems-primary-light, #dcfce7);
+    border-color: var(--ems-primary, #15803d);
+}
+
 .ems-volunteer-root .ems-vp-form {
     display: flex;
     flex-direction: column;
@@ -2667,9 +2692,32 @@
     color: #44403c;
 }
 
+.ems-volunteer-root .ems-vp-collapsible-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.ems-volunteer-root .ems-vp-collapsible-header .ems-vp-section-help {
+    margin-bottom: 0;
+}
+
+.ems-volunteer-root .ems-vp-badge-count {
+    margin-left: 0.5rem;
+    background: var(--ems-primary-light, #dcfce7);
+    color: var(--ems-primary-hover, #166534);
+    vertical-align: middle;
+}
+
+.ems-volunteer-root .ems-vp-roles-body {
+    margin-top: 1rem;
+}
+
 .ems-volunteer-root .ems-vp-roles-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
 }
 
@@ -2872,6 +2920,18 @@
     flex: 1 1 300px;
 }
 
+.ems-volunteer-root .ems-vp-event-date-lead {
+    display: inline-block;
+    margin-bottom: 0.45rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--ems-radius, 6px);
+    background: var(--ems-theme-color-lighter, #f0f6fc);
+    color: #1e3a8a;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
 .ems-volunteer-root .ems-vp-event-header {
     display: flex;
     flex-wrap: wrap;
@@ -2976,6 +3036,44 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 0.5rem;
+}
+
+.ems-volunteer-root .ems-vp-partial-panel {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid var(--ems-border, #e7e5e4);
+    border-radius: var(--ems-radius, 8px);
+    background: var(--ems-bg-main, #fafaf9);
+    text-align: left;
+}
+
+.ems-volunteer-root .ems-vp-partial-days {
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.ems-volunteer-root .ems-vp-partial-days-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.35rem;
+}
+
+.ems-volunteer-root .ems-vp-day-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.6rem;
+    border: 1px solid var(--ems-border, #e7e5e4);
+    border-radius: var(--ems-radius-badge, 9999px);
+    background: #ffffff;
+    font-size: 0.825rem;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 .ems-volunteer-root .ems-vp-partial-notes {
@@ -3085,6 +3183,10 @@
 }
 
 @media (max-width: 640px) {
+    .ems-volunteer-root .ems-vp-roles-list {
+        grid-template-columns: 1fr;
+    }
+
     .ems-volunteer-root .ems-vp-event-controls {
         align-items: flex-start;
         flex: 1 1 100%;

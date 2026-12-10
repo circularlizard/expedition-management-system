@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
     VolunteerAvailabilityEntryDTO,
     VolunteerNonEventRoleDTO,
@@ -14,7 +14,6 @@ import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
 import { DEFAULT_NON_EVENT_ROLES } from './constants';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
-import { PathwaySelector } from './PathwaySelector';
 import { ReturningPortalView } from './ReturningPortalView';
 
 export interface VolunteerPortalAppProps {
@@ -58,8 +57,9 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     );
 
     // Form state
-    const [pathway, setPathway] = useState<VolunteerPathway>('expeditions');
     const [selectedNonEventRoles, setSelectedNonEventRoles] = useState<string[]>([]);
+    const [nonEventRolesExpanded, setNonEventRolesExpanded] = useState<boolean>(false);
+    const nonEventRolesRef = useRef<HTMLElement>(null);
     const [firstName, setFirstName] = useState<string>(config.currentUser?.firstName || '');
     const [lastName, setLastName] = useState<string>(config.currentUser?.lastName || '');
     const [email, setEmail] = useState<string>(config.currentUser?.email || '');
@@ -87,8 +87,11 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         }
         if (state.profile) {
             const p = state.profile;
-            setPathway(p.pathway || 'expeditions');
-            setSelectedNonEventRoles(p.nonEventRoles || []);
+            const roles = p.nonEventRoles || [];
+            setSelectedNonEventRoles(roles);
+            if (roles.length > 0) {
+                setNonEventRolesExpanded(true);
+            }
             setFirstName(p.firstName || '');
             setLastName(p.lastName || '');
             setEmail(p.email || '');
@@ -101,11 +104,14 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         }
         const map: Record<number, VolunteerAvailabilityEntryDTO> = {};
         (state.availability || []).forEach((entry) => {
+            const isPartial = entry.status !== 'no' && entry.attendanceScope === 'partial';
+            const rawDays = entry.partialDays ?? entry.partialDetails?.days ?? [];
             map[entry.expeditionPostId] = {
                 expeditionPostId: entry.expeditionPostId,
                 status: entry.status,
-                attendanceScope: entry.attendanceScope || 'full',
-                partialNotes: entry.status === 'no' ? '' : entry.partialNotes || '',
+                attendanceScope: entry.status === 'no' ? 'full' : entry.attendanceScope || 'full',
+                partialDays: isPartial ? rawDays : [],
+                partialNotes: isPartial ? entry.partialNotes || '' : '',
             };
         });
         setAvailabilityByEventId(map);
@@ -240,12 +246,30 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                         expeditionPostId: eventId,
                         status: 'no',
                         attendanceScope: 'full',
+                        partialDays: [],
                         partialNotes: '',
                     };
                 }
             });
             return next;
         });
+    };
+
+    const handleJumpToNonEventRoles = () => {
+        setNonEventRolesExpanded(true);
+        const scrollAndFocus = () => {
+            const el = nonEventRolesRef.current;
+            if (!el) return;
+            if (typeof el.scrollIntoView === 'function') {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            el.focus({ preventScroll: true });
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(scrollAndFocus);
+        } else {
+            setTimeout(scrollAndFocus, 0);
+        }
     };
 
     const validateForm = (): string[] => {
@@ -262,9 +286,6 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         if (holdsAdultRole === false && !holdsScoutsPvg) {
             errs.push('Please select your Scouts PVG status.');
         }
-        if (pathway === 'non_event' && selectedNonEventRoles.length === 0) {
-            errs.push('Please select at least one non-event support role.');
-        }
         return errs;
     };
 
@@ -279,21 +300,31 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         setValidationErrors([]);
         setSubmitting(true);
 
-        const availabilityList: VolunteerAvailabilityEntryDTO[] =
-            pathway === 'non_event'
-                ? []
-                : Object.values(availabilityByEventId).map((entry) => ({
-                      expeditionPostId: entry.expeditionPostId,
-                      status: entry.status,
-                      attendanceScope: entry.status === 'no' ? 'full' : entry.attendanceScope,
-                      partialNotes:
-                          entry.status === 'no' || entry.attendanceScope !== 'partial'
-                              ? ''
-                              : (entry.partialNotes || '').trim(),
-                  }));
+        const availabilityList: VolunteerAvailabilityEntryDTO[] = Object.values(
+            availabilityByEventId
+        ).map((entry) => {
+            const isPartial = entry.status !== 'no' && entry.attendanceScope === 'partial';
+            const partialDays = isPartial ? entry.partialDays || [] : [];
+            const partialNotes = isPartial ? (entry.partialNotes || '').trim() : '';
+            return {
+                expeditionPostId: entry.expeditionPostId,
+                status: entry.status,
+                attendanceScope: entry.status === 'no' ? 'full' : entry.attendanceScope,
+                partialDays,
+                partialNotes,
+                partialDetails: isPartial && partialDays.length > 0 ? { days: partialDays } : null,
+            };
+        });
+
+        const derivedPathway: VolunteerPathway =
+            availabilityList.length > 0 && selectedNonEventRoles.length > 0
+                ? 'both'
+                : selectedNonEventRoles.length > 0 && availabilityList.length === 0
+                ? 'non_event'
+                : 'expeditions';
 
         const payload: VolunteerSignupPayloadDTO = {
-            pathway,
+            pathway: derivedPathway,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             email: email.trim(),
@@ -454,8 +485,6 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         );
     }
 
-    const showExpeditionMatrix = pathway === 'expeditions' || pathway === 'both';
-
     return (
         <div className="ems-vp-container">
             {!config.currentUser && !isEditingReturning && (
@@ -475,26 +504,33 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                 <p className="ems-vp-subtitle">
                     Support South East Scotland Scouts DofE &amp; Expedition weekends or behind-the-scenes roles.
                 </p>
+                <div className="ems-vp-skip-bar">
+                    <button
+                        type="button"
+                        className="ems-vp-skip-link"
+                        onClick={handleJumpToNonEventRoles}
+                    >
+                        Not looking for expedition weekends? Go to non-expedition roles →
+                    </button>
+                </div>
             </header>
 
             <form onSubmit={handleSubmit} className="ems-vp-form" noValidate>
-                <PathwaySelector value={pathway} onChange={setPathway} />
+                <AvailabilityMatrix
+                    events={events}
+                    availabilityByEventId={availabilityByEventId}
+                    onChangeEntry={handleChangeEntry}
+                    onBulkMarkRemainingNo={handleBulkMarkRemainingNo}
+                />
 
                 <NonEventRolesPicker
                     roles={nonEventRoles}
                     selectedSlugs={selectedNonEventRoles}
                     onToggle={handleToggleNonEventRole}
-                    required={pathway === 'non_event'}
+                    isExpanded={nonEventRolesExpanded}
+                    onToggleExpand={() => setNonEventRolesExpanded((prev) => !prev)}
+                    sectionRef={nonEventRolesRef}
                 />
-
-                {showExpeditionMatrix && (
-                    <AvailabilityMatrix
-                        events={events}
-                        availabilityByEventId={availabilityByEventId}
-                        onChangeEntry={handleChangeEntry}
-                        onBulkMarkRemainingNo={handleBulkMarkRemainingNo}
-                    />
-                )}
 
                 <ComplianceForm
                     firstName={firstName}

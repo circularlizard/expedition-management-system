@@ -58,6 +58,10 @@ class VolunteerIcsGenerator {
 			$statusLabel = $status === 'if_needed' ? 'If Needed' : 'Available (Yes)';
 			$scope       = strtolower( trim( (string) ( $item['attendanceScope'] ?? $item['attendance_scope'] ?? 'full' ) ) );
 			$notes       = trim( (string) ( $item['partialNotes'] ?? $item['partial_notes'] ?? '' ) );
+			$partialDays = $item['partialDays'] ?? $item['partial_days'] ?? ( is_array( $item['partialDetails'] ?? null ) ? ( $item['partialDetails']['days'] ?? array() ) : array() );
+			$daysList    = is_array( $partialDays )
+				? array_values( array_filter( array_map( static fn( $d ): string => trim( (string) $d ), $partialDays ) ) )
+				: array();
 
 			$summary = $code !== '' ? "[{$code}] {$title}" : $title;
 			$summary .= " ({$statusLabel})";
@@ -65,6 +69,9 @@ class VolunteerIcsGenerator {
 			$descParts = array( "Availability: {$statusLabel}" );
 			if ( $scope === 'partial' ) {
 				$descParts[] = 'Attendance: Partial';
+				if ( ! empty( $daysList ) ) {
+					$descParts[] = 'Days: ' . implode( ', ', $daysList );
+				}
 				if ( $notes !== '' ) {
 					$descParts[] = "Notes: {$notes}";
 				}
