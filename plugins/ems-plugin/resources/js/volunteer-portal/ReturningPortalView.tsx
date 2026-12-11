@@ -10,7 +10,9 @@ import {
     formatAwardLevel,
     formatExpeditionDateRange,
     formatExpeditionDateTimeRange,
+    formatStageLabel,
     getAwardKey,
+    getStageKey,
 } from './dateUtils';
 
 export interface ReturningPortalViewProps {
@@ -225,10 +227,14 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                         : overnightPref === 'unsure'
                                         ? 'Unsure'
                                         : '';
+                                const stageKey = getStageKey(event?.stage);
+                                const stageLabel = formatStageLabel(event?.stage);
                                 return (
                                     <article
                                         key={entry.expeditionPostId}
-                                        className="ems-vp-event-detail-card"
+                                        className={`ems-vp-event-detail-card${
+                                            stageKey !== 'default' ? ` ems-vp-stage--${stageKey}` : ''
+                                        }`}
                                     >
                                         {event && (
                                             <div className={`ems-vp-event-date-panel ems-vp-award--${awardKey}`}>
@@ -249,6 +255,13 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                         )}
                                         <div className="ems-vp-event-detail-body">
                                             <div className="ems-vp-event-header">
+                                                {stageLabel && (
+                                                    <span
+                                                        className={`ems-vp-badge ems-vp-badge-stage ems-vp-badge-stage--${stageKey}`}
+                                                    >
+                                                        {stageLabel}
+                                                    </span>
+                                                )}
                                                 {event?.code && (
                                                     <span className="ems-vp-badge ems-vp-badge-code">
                                                         {event.code}
@@ -278,7 +291,6 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                                             {dateTimeRange}
                                                         </span>
                                                     )}
-                                                    {event.stage && <span>Stage: {event.stage}</span>}
                                                     {event.transportMode && (
                                                         <span>{event.transportMode}</span>
                                                     )}
@@ -365,10 +377,16 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                         event.location ||
                                         ''
                                     ).trim();
+                                    const stageKey = getStageKey(event.stage);
+                                    const stageLabel = formatStageLabel(event.stage);
                                     return (
                                         <article
                                             key={event.id}
-                                            className="ems-vp-event-detail-card ems-vp-other-event-card"
+                                            className={`ems-vp-event-detail-card ems-vp-other-event-card${
+                                                stageKey !== 'default'
+                                                    ? ` ems-vp-stage--${stageKey}`
+                                                    : ''
+                                            }`}
                                         >
                                             <div
                                                 className={`ems-vp-event-date-panel ems-vp-award--${awardKey} is-muted`}
@@ -391,6 +409,13 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                             </div>
                                             <div className="ems-vp-event-detail-body">
                                                 <div className="ems-vp-event-header">
+                                                    {stageLabel && (
+                                                        <span
+                                                            className={`ems-vp-badge ems-vp-badge-stage ems-vp-badge-stage--${stageKey}`}
+                                                        >
+                                                            {stageLabel}
+                                                        </span>
+                                                    )}
                                                     {event.code && (
                                                         <span className="ems-vp-badge ems-vp-badge-code">
                                                             {event.code}
@@ -411,9 +436,6 @@ export const ReturningPortalView: React.FC<ReturningPortalViewProps> = ({
                                                         <span className="ems-vp-event-datetime">
                                                             {dateTimeRange}
                                                         </span>
-                                                    )}
-                                                    {event.stage && (
-                                                        <span>Stage: {event.stage}</span>
                                                     )}
                                                     {event.transportMode && (
                                                         <span>{event.transportMode}</span>

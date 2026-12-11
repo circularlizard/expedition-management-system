@@ -22,7 +22,7 @@ class Email_Template_Registry {
 	public const OPTION_ACCEPTANCE_DEADLINE      = 'ems_expedition_offer_acceptance_deadline';
 	public const DEFAULT_ACCEPTANCE_DEADLINE     = '31 Dec';
 	public const DEFAULT_PLACE_OFFER_SUBJECT     = '[{{site_name}}] Expedition Place Offer — Team {{team_code}}';
-	public const DEFAULT_PLACE_OFFER_BODY        = "<p>Hi {{explorer_name}},</p>\n<p>We are pleased to offer you a place on <strong>Team {{team_code}}</strong> for your upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Your Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Please confirm your place via the Explorer Portal by <strong>{{acceptance_deadline}}</strong>:</p>\n<p><a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
+	public const DEFAULT_PLACE_OFFER_BODY        = "<p>Hi {{explorer_name}},</p>\n<p>We are pleased to offer you a place on <strong>Team {{team_code}}</strong> for your upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Training:</strong> {{training_dates}}</li>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Your Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Please confirm your place via the Explorer Portal by <strong>{{acceptance_deadline}}</strong>:</p>\n<p><a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
 
 	public const OPTION_OFFER_REMINDER_SUBJECT   = 'ems_place_offer_reminder_subject';
 	public const OPTION_OFFER_REMINDER_REPLY_TO  = 'ems_place_offer_reminder_reply_to';
@@ -31,10 +31,10 @@ class Email_Template_Registry {
 	public const DEFAULT_OFFER_REMINDER_BODY     = "<p>Hi {{explorer_name}},</p>\n<p>This is a reminder that your expedition place offer for <strong>Team {{team_code}}</strong> is still awaiting a response from a parent, guardian, or networker.</p>\n<p>Please respond via the Participant Portal by <strong>{{acceptance_deadline}}</strong>:</p>\n<p><a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
 
 	public const DEFAULT_PLACE_OFFER_PARENT_SUBJECT = '[{{site_name}}] Action Required: Expedition Place Offer for {{explorer_name}} — Team {{team_code}}';
-	public const DEFAULT_PLACE_OFFER_PARENT_BODY    = "<p>Hello,</p>\n<p>We are pleased to offer <strong>{{explorer_name}}</strong> a place on <strong>Team {{team_code}}</strong> for their upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Please respond by <strong>{{acceptance_deadline}}</strong> using one of the options below:</p>\n<p><a href=\"{{offer_accept_url}}\">Accept Place Offer</a> | <a href=\"{{offer_query_url}}\">Query Offer</a> | <a href=\"{{offer_decline_url}}\">Decline Offer</a></p>\n<p>You can also view details in the Participant Portal: <a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
+	public const DEFAULT_PLACE_OFFER_PARENT_BODY    = "<p>Hello,</p>\n<p>We are pleased to offer <strong>{{explorer_name}}</strong> a place on <strong>Team {{team_code}}</strong> for their upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Training:</strong> {{training_dates}}</li>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Please respond by <strong>{{acceptance_deadline}}</strong> using one of the options below:</p>\n<p><a href=\"{{offer_accept_url}}\">Accept Place Offer</a> | <a href=\"{{offer_query_url}}\">Query Offer</a> | <a href=\"{{offer_decline_url}}\">Decline Offer</a></p>\n<p>You can also view details in the Participant Portal: <a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
 
 	public const DEFAULT_PLACE_OFFER_EXPLORER_SUBJECT = '[{{site_name}}] Your Expedition Place Offer — Team {{team_code}}';
-	public const DEFAULT_PLACE_OFFER_EXPLORER_BODY    = "<p>Hi {{explorer_name}},</p>\n<p>Great news! You have been allocated a place on <strong>Team {{team_code}}</strong> for your upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Your Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Your parent/carer has been sent the formal acceptance link and needs to confirm your place by <strong>{{acceptance_deadline}}</strong>.</p>\n<p>You can view your expedition details in the Explorer Portal: <a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
+	public const DEFAULT_PLACE_OFFER_EXPLORER_BODY    = "<p>Hi {{explorer_name}},</p>\n<p>Great news! You have been allocated a place on <strong>Team {{team_code}}</strong> for your upcoming DofE Expedition.</p>\n<p><strong>Expedition Dates:</strong></p>\n<ul>\n<li><strong>Training:</strong> {{training_dates}}</li>\n<li><strong>Practice Expedition:</strong> {{practice_dates}}</li>\n<li><strong>Qualifying Expedition:</strong> {{qualifier_dates}}</li>\n</ul>\n<p><strong>Your Teammates:</strong></p>\n{{teammates_list}}\n{{date_conflict_notice}}\n<p>Your parent/carer has been sent the formal acceptance link and needs to confirm your place by <strong>{{acceptance_deadline}}</strong>.</p>\n<p>You can view your expedition details in the Explorer Portal: <a href=\"{{portal_offer_url}}\">{{portal_offer_url}}</a></p>\n<p>Regards,<br>{{site_name}}</p>";
 
 	/**
 	 * @var array<string, array<string, mixed>>
@@ -414,16 +414,22 @@ class Email_Template_Registry {
 						'example'     => 'B-FOOT-01',
 					),
 					array(
+						'token'       => '{{training_dates}}',
+						'label'       => 'Training Dates',
+						'description' => 'Formatted Training event dates and times (or TBC / Not assigned)',
+						'example'     => '8 May 2027 (09:00 – 17:00)',
+					),
+					array(
 						'token'       => '{{practice_dates}}',
 						'label'       => 'Practice Dates',
-						'description' => 'Formatted Practice expedition dates (or TBC / Not assigned)',
-						'example'     => '16–17 May 2026',
+						'description' => 'Formatted Practice expedition dates and times (or TBC / Not assigned)',
+						'example'     => '16–17 May 2026 (09:00 – 17:00)',
 					),
 					array(
 						'token'       => '{{qualifier_dates}}',
 						'label'       => 'Qualifier Dates',
-						'description' => 'Formatted Qualifying expedition dates (or TBC / Not assigned)',
-						'example'     => '20–21 Jun 2026',
+						'description' => 'Formatted Qualifying expedition dates and times (or TBC / Not assigned)',
+						'example'     => '20–21 Jun 2026 (09:00 – 17:00)',
 					),
 					array(
 						'token'       => '{{teammates_list}}',
@@ -517,8 +523,9 @@ class Email_Template_Registry {
 		$commonOfferTokens = array(
 			array( 'token' => '{{explorer_name}}', 'label' => 'Explorer Name', 'description' => 'Full name of the explorer', 'example' => 'Amy Brown' ),
 			array( 'token' => '{{team_code}}', 'label' => 'Team Code', 'description' => 'Assigned team code', 'example' => 'B-FOOT-01' ),
-			array( 'token' => '{{practice_dates}}', 'label' => 'Practice Dates', 'description' => 'Practice expedition dates', 'example' => '16–17 May 2026' ),
-			array( 'token' => '{{qualifier_dates}}', 'label' => 'Qualifier Dates', 'description' => 'Qualifying expedition dates', 'example' => '20–21 Jun 2026' ),
+			array( 'token' => '{{training_dates}}', 'label' => 'Training Dates', 'description' => 'Training event dates and times', 'example' => '8 May 2027 (09:00 – 17:00)' ),
+			array( 'token' => '{{practice_dates}}', 'label' => 'Practice Dates', 'description' => 'Practice expedition dates and times', 'example' => '16–17 May 2026 (09:00 – 17:00)' ),
+			array( 'token' => '{{qualifier_dates}}', 'label' => 'Qualifier Dates', 'description' => 'Qualifying expedition dates and times', 'example' => '20–21 Jun 2026 (09:00 – 17:00)' ),
 			array( 'token' => '{{teammates_list}}', 'label' => 'Teammates List', 'description' => 'HTML list of teammates', 'example' => '<ul><li>Chris Davis</li></ul>' ),
 			array( 'token' => '{{date_conflict_notice}}', 'label' => 'Date Conflict Notice', 'description' => 'Optional date conflict notice', 'example' => '' ),
 			array( 'token' => '{{portal_offer_url}}', 'label' => 'Portal Offer URL', 'description' => 'Link to the Explorer Portal', 'example' => 'https://example.com/explorer-portal/' ),

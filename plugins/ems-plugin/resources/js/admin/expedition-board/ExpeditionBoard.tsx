@@ -354,8 +354,10 @@ const ExpeditionBoard: React.FC = () => {
                                     nonce={config.nonce}
                                     units={units}
                                     cohorts={planningData.cohorts}
+                                    trainingEvents={planningData.trainingEvents}
                                     practiceEvents={planningData.practiceEvents}
                                     qualifierEvents={planningData.qualifierEvents}
+                                    trainingExplorers={planningData.trainingExplorers}
                                     practiceExplorers={planningData.practiceExplorers}
                                     qualifierExplorers={planningData.qualifierExplorers}
                                     onRefreshAll={planningData.fetchAllData}

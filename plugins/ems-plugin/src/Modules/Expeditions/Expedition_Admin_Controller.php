@@ -2143,12 +2143,26 @@ class Expedition_Admin_Controller {
 		return (string) ( $expedition_signup['leader_email'] ?? '' );
 	}
 
+	private function normalize_planning_transport( string $raw ): string {
+		$norm = strtolower( trim( $raw ) );
+		if ( $norm === 'foot' || $norm === 'walking' || $norm === 'hillwalking' ) {
+			return 'hillwalking';
+		}
+		if ( $norm === 'bike' || $norm === 'cycling' || $norm === 'biking' ) {
+			return 'biking';
+		}
+		if ( $norm === 'canoe' || $norm === 'paddle' || $norm === 'paddling' ) {
+			return 'paddling';
+		}
+		return $norm;
+	}
+
 	public function get_planning_matrix( \WP_REST_Request $request ): \WP_REST_Response {
 		global $wpdb;
 
 		$req_level     = strtolower( trim( (string) ( $request->get_param( 'level' ) ?: 'silver' ) ) );
 		$req_type      = strtolower( trim( (string) ( $request->get_param( 'type' ) ?: 'practice' ) ) );
-		$req_transport = strtolower( trim( (string) ( $request->get_param( 'transport' ) ?: 'hillwalking' ) ) );
+		$req_transport = $this->normalize_planning_transport( (string) ( $request->get_param( 'transport' ) ?: 'hillwalking' ) );
 
 		if ( $req_type === 'qualifier' ) {
 			$req_type = 'qualifying';
@@ -2163,16 +2177,26 @@ class Expedition_Admin_Controller {
 		foreach ( $raw_events as $event ) {
 			$level     = strtolower( $event['ems_level'] ?? '' );
 			$type      = strtolower( $event['ems_type'] ?? '' );
-			$transport = strtolower( $event['ems_transport'] ?? '' );
+			$transport = $this->normalize_planning_transport( (string) ( $event['ems_transport'] ?? '' ) );
 			$status    = strtolower( $event['ems_status'] ?? '' );
 
 			if ( $status === 'archived' ) {
 				continue;
 			}
-			if ( $level !== $req_level || $type !== $req_type ) {
+			if ( $type !== $req_type ) {
 				continue;
 			}
-			if ( ! empty( $req_transport ) && $transport !== $req_transport ) {
+			if ( $req_level !== '' && $req_level !== 'all' && $level !== $req_level && $level !== 'multiple' ) {
+				continue;
+			}
+			if (
+				$req_transport !== '' &&
+				$req_transport !== 'all' &&
+				$transport !== '' &&
+				$transport !== 'all' &&
+				$transport !== 'multiple' &&
+				$transport !== $req_transport
+			) {
 				continue;
 			}
 
@@ -2235,7 +2259,7 @@ class Expedition_Admin_Controller {
 			if ( ( $signup['signup_status'] ?? '' ) === 'archived' ) {
 				continue;
 			}
-			if ( strtolower( $signup['dofe_level'] ?? '' ) !== $req_level ) {
+			if ( $req_level !== '' && $req_level !== 'all' && strtolower( $signup['dofe_level'] ?? '' ) !== $req_level ) {
 				continue;
 			}
 
@@ -2244,8 +2268,8 @@ class Expedition_Admin_Controller {
 				$prefs = array();
 			}
 
-			$pref_transport = strtolower( (string) ( $prefs['exped_type'] ?? $prefs['exped_type_bronze'] ?? 'hillwalking' ) );
-			if ( ! empty( $req_transport ) && $pref_transport !== $req_transport ) {
+			$pref_transport = $this->normalize_planning_transport( (string) ( $prefs['exped_type'] ?? $prefs['exped_type_bronze'] ?? 'hillwalking' ) );
+			if ( $req_transport !== '' && $req_transport !== 'all' && $pref_transport !== $req_transport ) {
 				continue;
 			}
 

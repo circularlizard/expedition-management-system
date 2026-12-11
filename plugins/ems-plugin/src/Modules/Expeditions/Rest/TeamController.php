@@ -448,10 +448,10 @@ class TeamController {
 				default    => 'qualifier',
 			};
 
-			if ( $filter_level !== '' && $ev_level !== $filter_level && $ev_level !== 'multiple' ) {
+			if ( $filter_level !== '' && $filter_level !== 'all' && $ev_level !== $filter_level && $ev_level !== 'multiple' ) {
 				continue;
 			}
-			if ( $filter_transport !== '' && $ev_transport !== $filter_transport ) {
+			if ( $filter_transport !== '' && $filter_transport !== 'all' && $ev_transport !== $filter_transport ) {
 				continue;
 			}
 

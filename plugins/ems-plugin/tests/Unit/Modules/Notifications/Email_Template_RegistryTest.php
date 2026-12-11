@@ -64,4 +64,18 @@ class Email_Template_RegistryTest extends EMSTestCase {
 		$this->assertNotNull( $tpl );
 		$this->assertSame( 'Volunteers', $tpl['category'] );
 	}
+
+	public function test_expedition_offer_templates_include_training_dates_token(): void {
+		$registry = new Email_Template_Registry();
+
+		foreach ( array( 'expedition_place_offer', 'expedition_place_offer_parent', 'expedition_place_offer_explorer' ) as $slug ) {
+			$tpl = $registry->get( $slug );
+			$this->assertNotNull( $tpl );
+			$tokens = array_column( $tpl['tokens'], 'token' );
+			$this->assertContains( '{{training_dates}}', $tokens );
+			$this->assertContains( '{{practice_dates}}', $tokens );
+			$this->assertContains( '{{qualifier_dates}}', $tokens );
+			$this->assertStringContainsString( '{{training_dates}}', $tpl['default_body'] );
+		}
+	}
 }

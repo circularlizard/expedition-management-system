@@ -111,6 +111,7 @@ class Public_Offer_Token_Controller {
 				'dofe_level'                   => ucfirst( strtolower( (string) ( $row['dofe_level'] ?? '' ) ) ),
 				'transport_mode'               => ucfirst( strtolower( (string) ( $row['transport_mode'] ?? 'Foot' ) ) ),
 				'team_code'                    => (string) ( $row['team_code'] ?? 'TBC' ),
+				'training_dates'               => (string) ( $row['training_dates'] ?? 'TBC' ),
 				'practice_dates'               => (string) ( $row['practice_dates'] ?? 'TBC' ),
 				'qualifier_dates'              => (string) ( $row['qualifier_dates'] ?? 'TBC' ),
 				'date_conflict_pending'        => ( (string) ( $row['availability_override'] ?? '' ) ) === 'date_conflict_pending',
@@ -270,6 +271,7 @@ class Public_Offer_Token_Controller {
 			$row['explorer_name'] = 'Explorer';
 		}
 
+		$trainingExpId  = 0;
 		$practiceExpId  = 0;
 		$qualifierExpId = 0;
 		$teamCodes      = array();
@@ -301,7 +303,9 @@ class Public_Offer_Token_Controller {
 				$eid  = (int) ( $tr['expedition_id'] ?? 0 );
 				$type = strtolower( trim( (string) ( $tr['exp_type'] ?? '' ) ) );
 				if ( $eid > 0 ) {
-					if ( $type === 'practice' && $practiceExpId === 0 ) {
+					if ( $type === 'training' && $trainingExpId === 0 ) {
+						$trainingExpId = $eid;
+					} elseif ( $type === 'practice' && $practiceExpId === 0 ) {
 						$practiceExpId = $eid;
 					} elseif ( ( $type === 'qualifying' || $type === 'qualifier' ) && $qualifierExpId === 0 ) {
 						$qualifierExpId = $eid;
@@ -336,6 +340,7 @@ class Public_Offer_Token_Controller {
 		if ( ! empty( $teamCodes ) ) {
 			$row['team_code'] = implode( ' / ', $teamCodes );
 		}
+		$row['training_dates']  = $trainingExpId > 0 ? $this->format_expedition_dates( $trainingExpId ) : 'TBC';
 		$row['practice_dates']  = $practiceExpId > 0 ? $this->format_expedition_dates( $practiceExpId ) : 'TBC';
 		$row['qualifier_dates'] = $qualifierExpId > 0 ? $this->format_expedition_dates( $qualifierExpId ) : 'TBC';
 
@@ -346,8 +351,10 @@ class Public_Offer_Token_Controller {
 		if ( ! function_exists( 'get_post_meta' ) ) {
 			return 'TBC';
 		}
-		$start = trim( (string) get_post_meta( $expeditionPostId, 'ems_start_date', true ) );
-		$end   = trim( (string) get_post_meta( $expeditionPostId, 'ems_end_date', true ) );
+		$start     = trim( (string) get_post_meta( $expeditionPostId, 'ems_start_date', true ) );
+		$end       = trim( (string) get_post_meta( $expeditionPostId, 'ems_end_date', true ) );
+		$startTime = trim( (string) get_post_meta( $expeditionPostId, 'ems_start_time', true ) );
+		$endTime   = trim( (string) get_post_meta( $expeditionPostId, 'ems_end_time', true ) );
 		if ( $start === '' ) {
 			return 'TBC';
 		}
@@ -356,11 +363,26 @@ class Public_Offer_Token_Controller {
 			return $start;
 		}
 		if ( $end === '' || $end === $start ) {
-			return gmdate( 'j M Y', $startTs );
+			$dateLabel = gmdate( 'j F Y', $startTs );
+			if ( $startTime !== '' && $endTime !== '' ) {
+				return $dateLabel . ' (' . $startTime . ' – ' . $endTime . ')';
+			}
+			if ( $startTime !== '' ) {
+				return $dateLabel . ' (from ' . $startTime . ')';
+			}
+			if ( $endTime !== '' ) {
+				return $dateLabel . ' (until ' . $endTime . ')';
+			}
+			return $dateLabel;
 		}
 		$endTs = strtotime( $end );
 		if ( $endTs === false ) {
-			return gmdate( 'j M Y', $startTs );
+			return gmdate( 'j F Y', $startTs );
+		}
+		if ( $startTime !== '' || $endTime !== '' ) {
+			$startPart = gmdate( 'j F Y', $startTs ) . ( $startTime !== '' ? ' (' . $startTime . ')' : '' );
+			$endPart   = gmdate( 'j F Y', $endTs ) . ( $endTime !== '' ? ' (' . $endTime . ')' : '' );
+			return $startPart . ' - ' . $endPart;
 		}
 		if ( gmdate( 'Y', $startTs ) === gmdate( 'Y', $endTs ) ) {
 			return gmdate( 'j M', $startTs ) . ' – ' . gmdate( 'j M Y', $endTs );

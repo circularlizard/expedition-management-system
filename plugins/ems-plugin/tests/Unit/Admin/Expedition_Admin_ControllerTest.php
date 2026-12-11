@@ -1603,6 +1603,78 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         $this->assertTrue( $response->get_data()['updated'] );
         $this->assertSame( 0, $response->get_data()['asn_validated'] );
     }
+
+    public function test_get_planning_matrix_includes_training_events_with_zero_teams_and_route_not_required(): void {
+        Functions\when( 'current_user_can' )->justReturn( true );
+
+        $expeditions = \Mockery::mock( Expedition_Repository::class );
+        $expeditions->shouldReceive( 'list_all_chronological' )->andReturn( [
+            [
+                'ID'                     => 501,
+                'post_title'             => 'Combined 1-day Training (Hill)',
+                'ems_event_code'         => 'H-T1',
+                'ems_level'              => 'silver',
+                'ems_type'               => 'training',
+                'ems_transport'          => 'foot',
+                'ems_status'             => 'active',
+                'ems_route_not_required' => '1',
+                'ems_start_date'         => '2027-05-08',
+                'ems_end_date'           => '2027-05-08',
+            ],
+            [
+                'ID'                     => 502,
+                'post_title'             => 'Combined Multi-Level Training',
+                'ems_event_code'         => 'H-TM',
+                'ems_level'              => 'multiple',
+                'ems_type'               => 'training',
+                'ems_transport'          => 'hillwalking',
+                'ems_status'             => 'active',
+                'ems_route_not_required' => '1',
+                'ems_start_date'         => '2027-05-09',
+                'ems_end_date'           => '2027-05-09',
+            ],
+            [
+                'ID'             => 503,
+                'post_title'     => 'Silver Practice 1',
+                'ems_event_code' => 'H-SP1',
+                'ems_level'      => 'silver',
+                'ems_type'       => 'practice',
+                'ems_transport'  => 'hillwalking',
+                'ems_status'     => 'active',
+                'ems_start_date' => '2027-06-05',
+                'ems_end_date'   => '2027-06-07',
+            ],
+        ] );
+
+        $teams = \Mockery::mock( Team_Repository::class );
+        $teams->shouldReceive( 'list_by_expedition' )->with( 501 )->andReturn( [] );
+        $teams->shouldReceive( 'get_unallocated_team' )->with( 501 )->andReturn( null );
+        $teams->shouldReceive( 'list_by_expedition' )->with( 502 )->andReturn( [] );
+        $teams->shouldReceive( 'get_unallocated_team' )->with( 502 )->andReturn( null );
+
+        $team_members = \Mockery::mock( Team_Member_Repository::class );
+
+        $signups = \Mockery::mock( Signup_Repository::class );
+        $signups->shouldReceive( 'get_expedition_signups' )->with( 'pending' )->andReturn( [] );
+
+        $controller = $this->create_controller( null, $expeditions, $teams, $team_members, null, null, $signups );
+
+        $request = new \WP_REST_Request( 'GET', '/ems/v1/planning-board/matrix' );
+        $request->set_param( 'level', 'silver' );
+        $request->set_param( 'type', 'training' );
+        $request->set_param( 'transport', 'hillwalking' );
+
+        $response = $controller->get_planning_matrix( $request );
+
+        $this->assertSame( 200, $response->get_status() );
+        $data = $response->get_data();
+
+        $this->assertCount( 2, $data['events'] );
+        $this->assertSame( 'H-T1', $data['events'][0]['event_code'] );
+        $this->assertSame( 'training', $data['events'][0]['type'] );
+        $this->assertSame( [], $data['events'][0]['teams'] );
+        $this->assertSame( 'H-TM', $data['events'][1]['event_code'] );
+    }
 }
 
 

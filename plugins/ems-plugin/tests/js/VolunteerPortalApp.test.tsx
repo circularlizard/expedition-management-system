@@ -1383,4 +1383,133 @@ describe('VolunteerPortalApp', () => {
         expect(payload.holdsScoutsPvg).toBe('no');
         expect(payload.permitsQualifications).toEqual([]);
     });
+
+    it('preserves award-level left border while rendering distinct Training, Practice, and Qualifier stage badges', async () => {
+        const eventsWithQualifyingAlias: VolunteerPortalEventDTO[] = [
+            ...SAMPLE_EVENTS,
+            {
+                id: 104,
+                title: 'Bronze Qualifying Expedition',
+                code: 'QLF-04',
+                stage: 'qualifying',
+                awardLevel: 'bronze',
+                transportMode: 'Foot',
+                startDate: '2026-08-14',
+                endDate: '2026-08-16',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Moffat Hills',
+                details: 'Bronze qualifying expedition.',
+            },
+        ];
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(eventsWithQualifyingAlias),
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+
+        const trainingRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        const trainingPanel = trainingRow.querySelector('.ems-vp-event-date-panel')!;
+        expect(trainingPanel).toHaveClass('ems-vp-award--bronze');
+        expect(trainingRow).toHaveClass('ems-vp-stage--training');
+        const trainingBadge = within(trainingRow).getByText('Training');
+        expect(trainingBadge).toHaveClass('ems-vp-badge-stage', 'ems-vp-badge-stage--training');
+
+        const practiceRow = screen.getByText('Silver Practice Expedition').closest('article')!;
+        const practicePanel = practiceRow.querySelector('.ems-vp-event-date-panel')!;
+        expect(practicePanel).toHaveClass('ems-vp-award--silver');
+        expect(practiceRow).toHaveClass('ems-vp-stage--practice');
+        const practiceBadge = within(practiceRow).getByText('Practice');
+        expect(practiceBadge).toHaveClass('ems-vp-badge-stage', 'ems-vp-badge-stage--practice');
+
+        const qualifierRow = screen.getByText('Gold Qualifier Expedition').closest('article')!;
+        const qualifierPanel = qualifierRow.querySelector('.ems-vp-event-date-panel')!;
+        expect(qualifierPanel).toHaveClass('ems-vp-award--gold');
+        expect(qualifierRow).toHaveClass('ems-vp-stage--qualifier');
+        const qualifierBadge = within(qualifierRow).getByText('Qualifier');
+        expect(qualifierBadge).toHaveClass('ems-vp-badge-stage', 'ems-vp-badge-stage--qualifier');
+
+        const aliasRow = screen.getByText('Bronze Qualifying Expedition').closest('article')!;
+        expect(aliasRow.querySelector('.ems-vp-event-date-panel')).toHaveClass('ems-vp-award--bronze');
+        const aliasBadge = within(aliasRow).getByText('Qualifier');
+        expect(aliasBadge).toHaveClass('ems-vp-badge-stage', 'ems-vp-badge-stage--qualifier');
+    });
+
+    it('renders distinct stage badges and preserves award-level left border in returning portal view', async () => {
+        window.history.replaceState({}, '', '?token=stage-view-token');
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                mode: 'returning',
+                profile: {
+                    id: 77,
+                    firstName: 'Alex',
+                    lastName: 'Leader',
+                    email: 'alex@example.org',
+                    pathway: 'expeditions',
+                    holdsAdultRole: true,
+                    scoutsMembershipNumber: '123456',
+                    holdsScoutsPvg: 'yes',
+                    permitsQualifications: [],
+                    nonEventRoles: [],
+                },
+                availability: [
+                    {
+                        expeditionPostId: 101,
+                        status: 'yes',
+                        attendanceScope: 'full',
+                    },
+                    {
+                        expeditionPostId: 103,
+                        status: 'if_needed',
+                        attendanceScope: 'full',
+                    },
+                ],
+                events: SAMPLE_EVENTS,
+                nonEventRoles: [],
+                accountExists: true,
+                emailMismatch: false,
+            } satisfies VolunteerPortalStateDTO),
+        });
+
+        render(<VolunteerPortalApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+
+        const selectedTrainingCard = screen.getByText('Bronze Training Weekend').closest('article')!;
+        expect(selectedTrainingCard.querySelector('.ems-vp-event-date-panel')).toHaveClass('ems-vp-award--bronze');
+        expect(selectedTrainingCard).toHaveClass('ems-vp-stage--training');
+        expect(within(selectedTrainingCard).getByText('Training')).toHaveClass(
+            'ems-vp-badge-stage',
+            'ems-vp-badge-stage--training'
+        );
+
+        const selectedQualifierCard = screen.getByText('Gold Qualifier Expedition').closest('article')!;
+        expect(selectedQualifierCard.querySelector('.ems-vp-event-date-panel')).toHaveClass('ems-vp-award--gold');
+        expect(selectedQualifierCard).toHaveClass('ems-vp-stage--qualifier');
+        expect(within(selectedQualifierCard).getByText('Qualifier')).toHaveClass(
+            'ems-vp-badge-stage',
+            'ems-vp-badge-stage--qualifier'
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Other Upcoming Expeditions/i }));
+
+        const otherPracticeCard = screen.getByText('Silver Practice Expedition').closest('article')!;
+        expect(otherPracticeCard.querySelector('.ems-vp-event-date-panel')).toHaveClass('ems-vp-award--silver');
+        expect(otherPracticeCard).toHaveClass('ems-vp-stage--practice');
+        expect(within(otherPracticeCard).getByText('Practice')).toHaveClass(
+            'ems-vp-badge-stage',
+            'ems-vp-badge-stage--practice'
+        );
+        window.history.replaceState({}, '', '/');
+    });
 });

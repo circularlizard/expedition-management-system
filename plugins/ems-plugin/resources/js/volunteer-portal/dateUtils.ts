@@ -200,6 +200,30 @@ export function getAwardKey(awardLevel?: string): AwardColorKey {
     return 'default';
 }
 
+export type StageColorKey = 'training' | 'practice' | 'qualifier' | 'default';
+
+export function normalizeStage(stage?: string): string {
+    const normalized = (stage || '').trim().toLowerCase();
+    if (normalized === 'qualifying') {
+        return 'qualifier';
+    }
+    return normalized;
+}
+
+export function getStageKey(stage?: string): StageColorKey {
+    const normalized = normalizeStage(stage);
+    if (normalized === 'training' || normalized === 'practice' || normalized === 'qualifier') {
+        return normalized;
+    }
+    return 'default';
+}
+
+export function formatStageLabel(stage?: string): string {
+    const normalized = normalizeStage(stage);
+    if (!normalized) return '';
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
 export function formatAwardLevel(awardLevel?: string): string {
     const trimmed = (awardLevel || '').trim();
     if (!trimmed) return '';

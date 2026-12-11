@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import CohortsContinuityView from '../../resources/js/admin/expedition-board/CohortsContinuityView';
 import { Cohort, MatrixEvent, MatrixExplorer } from '../../resources/js/admin/expedition-board/cohortTypes';
 
@@ -277,7 +277,7 @@ describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
     expect(eventSelect.innerHTML).toContain('[Training] H-TR1');
 
     fireEvent.change(eventSelect, { target: { value: '301' } });
-    fireEvent.click(screen.getByRole('button', { name: /Create Team/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Create Team/i })[0]);
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
@@ -293,5 +293,300 @@ describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
     // Training team renders cleanly without "Copy to Qualifier"
     expect(screen.getByRole('heading', { name: 'H-TR1-A' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copy to Qualifier/i })).not.toBeInTheDocument();
+  });
+
+  it('renders 0-team training events with direct Create Team action when Training filter is active and preserves empty state when no events match', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 91, name: 'H-T1-1' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onFeedback = vi.fn();
+
+    const trainingEvents: MatrixEvent[] = [
+      {
+        id: 305,
+        event_code: 'H-T1',
+        title: 'Combined 1-day Training (Hill)',
+        level: 'silver',
+        type: 'training',
+        transport: 'hillwalking',
+        start_date: '2027-05-08',
+        end_date: '2027-05-08',
+        teams: [],
+      },
+    ];
+
+    const trainingExplorers: MatrixExplorer[] = [
+      {
+        expedition_signup_id: 601,
+        scout_id: 2001,
+        first_name: 'Cara',
+        last_name: 'Reid',
+        unit_name: 'BO-Kelso',
+        team_preferences: '',
+        available_events: ['H-T1'],
+        allocated_event_code: null,
+        allocated_team_code: null,
+        allocated_team_id: null,
+        has_asn: false,
+        additional_support_needs: '',
+        first_aid_status: 'none',
+      },
+    ];
+
+    const { rerender } = render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="https://example.com/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[]}
+        trainingEvents={trainingEvents}
+        practiceEvents={mockPracticeEvents}
+        qualifierEvents={mockQualifierEvents}
+        trainingExplorers={trainingExplorers}
+        practiceExplorers={[]}
+        qualifierExplorers={[]}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Training' }));
+
+    expect(screen.queryByText(/No event teams found for this level\/transport yet/i)).not.toBeInTheDocument();
+    const eventGroup = screen.getByTestId('event-group-H-T1');
+    expect(eventGroup).toBeInTheDocument();
+    expect(within(eventGroup).getByText(/Combined 1-day Training \(Hill\)/i)).toBeInTheDocument();
+    expect(within(eventGroup).getByText(/0 teams · 0 explorers/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Create team for H-T1/i }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        (c: any[]) => String(c[0]).endsWith('/teams') && c[1]?.method === 'POST'
+      );
+      expect(postCall).toBeTruthy();
+      expect(JSON.parse(String(postCall![1]?.body))).toEqual({
+        expedition_id: 305,
+        team_code: '',
+      });
+    });
+
+    // When zero matching training events exist, keep the empty state
+    rerender(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="https://example.com/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={[]}
+        trainingEvents={[]}
+        practiceEvents={mockPracticeEvents}
+        qualifierEvents={mockQualifierEvents}
+        trainingExplorers={trainingExplorers}
+        practiceExplorers={[]}
+        qualifierExplorers={[]}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    expect(screen.getByText(/No event teams found for this level\/transport yet/i)).toBeInTheDocument();
+  });
+
+  it('assigns an explorer from Explorers Pool into a training team', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ added: 1 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onFeedback = vi.fn();
+
+    const trainingEvents: MatrixEvent[] = [
+      {
+        id: 305,
+        event_code: 'H-T1',
+        title: 'Combined 1-day Training (Hill)',
+        level: 'silver',
+        type: 'training',
+        transport: 'hillwalking',
+        start_date: '2027-05-08',
+        end_date: '2027-05-08',
+        teams: [],
+      },
+    ];
+
+    const trainingTeams = [
+      {
+        id: 91,
+        team_post_id: 91,
+        name: 'H-T1-1',
+        team_code: 'H-T1-1',
+        expedition_id: 305,
+        expedition_code: 'H-T1',
+        expedition_title: 'Combined 1-day Training (Hill)',
+        stage: 'training',
+        dofe_level: 'silver',
+        start_date: '2027-05-08',
+        members: [],
+      },
+    ];
+
+    const trainingExplorers: MatrixExplorer[] = [
+      {
+        expedition_signup_id: 601,
+        scout_id: 2001,
+        first_name: 'Cara',
+        last_name: 'Reid',
+        unit_name: 'BO-Kelso',
+        team_preferences: '',
+        available_events: ['H-T1'],
+        allocated_event_code: null,
+        allocated_team_code: null,
+        allocated_team_id: null,
+        has_asn: false,
+        additional_support_needs: '',
+        first_aid_status: 'none',
+      },
+    ];
+
+    render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="https://example.com/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={trainingTeams}
+        trainingEvents={trainingEvents}
+        practiceEvents={[]}
+        qualifierEvents={[]}
+        trainingExplorers={trainingExplorers}
+        practiceExplorers={[]}
+        qualifierExplorers={[]}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Training' }));
+
+    const checkbox = screen.getByRole('checkbox', { name: /Select Cara Reid/i });
+    fireEvent.click(checkbox);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add 1 Selected/i }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        (c: any[]) => String(c[0]).endsWith('/teams/91/members') && c[1]?.method === 'POST'
+      );
+      expect(postCall).toBeTruthy();
+      expect(JSON.parse(String(postCall![1]?.body))).toEqual({
+        expedition_signup_ids: [601],
+      });
+    });
+  });
+
+  it('copies a practice team to a training event via Copy to Event', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 92, name: 'H-T1-2', copied_count: 1 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onFeedback = vi.fn();
+
+    const trainingEvents: MatrixEvent[] = [
+      {
+        id: 305,
+        event_code: 'H-T1',
+        title: 'Combined 1-day Training (Hill)',
+        level: 'silver',
+        type: 'training',
+        transport: 'hillwalking',
+        start_date: '2027-05-08',
+        end_date: '2027-05-08',
+        teams: [],
+      },
+    ];
+
+    const practiceTeams = [
+      {
+        id: 55,
+        team_post_id: 55,
+        name: 'H-SP1-1',
+        team_code: 'H-SP1-1',
+        expedition_id: 101,
+        expedition_code: 'H-SP1',
+        expedition_title: 'Silver Practice 1',
+        stage: 'practice',
+        dofe_level: 'silver',
+        start_date: '2027-06-05',
+        members: [
+          {
+            id: 1,
+            expedition_signup_id: 601,
+            scout_id: 2001,
+            first_name: 'Cara',
+            last_name: 'Reid',
+            unit_name: 'BO-Kelso',
+            notification_status: 'draft',
+            offer_status: 'pending',
+            first_aid_status: 'none',
+            first_aid_level: 'none',
+            expedition_preferences: null,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="https://example.com/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={practiceTeams}
+        trainingEvents={trainingEvents}
+        practiceEvents={mockPracticeEvents}
+        qualifierEvents={mockQualifierEvents}
+        trainingExplorers={[]}
+        practiceExplorers={[]}
+        qualifierExplorers={[]}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy to Event/i }));
+
+    const targetSelect = screen.getByLabelText(/Target event for copying H-SP1-1/i);
+    expect(targetSelect.innerHTML).toContain('[Qualifier] H-SQ2');
+    expect(targetSelect.innerHTML).toContain('[Training] H-T1');
+
+    fireEvent.change(targetSelect, { target: { value: '305' } });
+    fireEvent.click(screen.getByRole('button', { name: /Copy Team/i }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        (c: any[]) => String(c[0]).endsWith('/teams/55/copy-to-event') && c[1]?.method === 'POST'
+      );
+      expect(postCall).toBeTruthy();
+      expect(JSON.parse(String(postCall![1]?.body))).toEqual({
+        target_expedition_id: 305,
+      });
+    });
+
+    expect(onFeedback).toHaveBeenCalledWith({
+      ok: true,
+      msg: 'Copied 1 member(s) into Training team "H-T1-2".',
+    });
   });
 });

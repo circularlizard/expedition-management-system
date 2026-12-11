@@ -9,8 +9,10 @@ import type { PlanningLevel } from './TeamScopeBar';
 
 export interface UseTeamPlanningDataResult {
   cohorts: Cohort[];
+  trainingEvents: MatrixEvent[];
   practiceEvents: MatrixEvent[];
   qualifierEvents: MatrixEvent[];
+  trainingExplorers: MatrixExplorer[];
   practiceExplorers: MatrixExplorer[];
   qualifierExplorers: MatrixExplorer[];
   pendingNotifyCount: number;
@@ -57,8 +59,10 @@ export function useTeamPlanningData(
   const nonce = config.nonce;
 
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
+  const [trainingEvents, setTrainingEvents] = useState<MatrixEvent[]>([]);
   const [practiceEvents, setPracticeEvents] = useState<MatrixEvent[]>([]);
   const [qualifierEvents, setQualifierEvents] = useState<MatrixEvent[]>([]);
+  const [trainingExplorers, setTrainingExplorers] = useState<MatrixExplorer[]>([]);
   const [practiceExplorers, setPracticeExplorers] = useState<MatrixExplorer[]>([]);
   const [qualifierExplorers, setQualifierExplorers] = useState<MatrixExplorer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -90,6 +94,11 @@ export function useTeamPlanningData(
             dofe_level: level,
             transport_mode: transportMode,
           });
+          const trainingParams = new URLSearchParams({
+            level,
+            transport,
+            type: 'training',
+          });
           const practiceParams = new URLSearchParams({
             level,
             transport,
@@ -101,8 +110,11 @@ export function useTeamPlanningData(
             type: 'qualifying',
           });
 
-          const [teamsResp, practiceResp, qualifyingResp] = await Promise.all([
+          const [teamsResp, trainingResp, practiceResp, qualifyingResp] = await Promise.all([
             fetch(`${rootUrl}/teams-builder?${teamParams.toString()}`, {
+              headers: { 'X-WP-Nonce': nonce },
+            }),
+            fetch(`${rootUrl}/planning-board/matrix?${trainingParams.toString()}`, {
               headers: { 'X-WP-Nonce': nonce },
             }),
             fetch(`${rootUrl}/planning-board/matrix?${practiceParams.toString()}`, {
@@ -116,6 +128,9 @@ export function useTeamPlanningData(
           if (!teamsResp.ok) {
             throw new Error(`Failed to load teams (HTTP ${teamsResp.status})`);
           }
+          if (!trainingResp.ok) {
+            throw new Error(`Failed to load training matrix (HTTP ${trainingResp.status})`);
+          }
           if (!practiceResp.ok) {
             throw new Error(`Failed to load practice matrix (HTTP ${practiceResp.status})`);
           }
@@ -123,14 +138,17 @@ export function useTeamPlanningData(
             throw new Error(`Failed to load qualifying matrix (HTTP ${qualifyingResp.status})`);
           }
 
-          const [teamsData, practiceData, qualifyingData] = await Promise.all([
+          const [teamsData, trainingData, practiceData, qualifyingData] = await Promise.all([
             teamsResp.json(),
+            trainingResp.json(),
             practiceResp.json(),
             qualifyingResp.json(),
           ]);
 
           return {
             cohorts: Array.isArray(teamsData) ? (teamsData as Cohort[]) : [],
+            trainingEvents: Array.isArray(trainingData?.events) ? (trainingData.events as MatrixEvent[]) : [],
+            trainingExplorers: Array.isArray(trainingData?.explorers) ? (trainingData.explorers as MatrixExplorer[]) : [],
             practiceEvents: Array.isArray(practiceData?.events) ? (practiceData.events as MatrixEvent[]) : [],
             practiceExplorers: Array.isArray(practiceData?.explorers) ? (practiceData.explorers as MatrixExplorer[]) : [],
             qualifierEvents: Array.isArray(qualifyingData?.events) ? (qualifyingData.events as MatrixEvent[]) : [],
@@ -140,6 +158,8 @@ export function useTeamPlanningData(
       );
 
       setCohorts(dedupeByKey(levelResults.flatMap((r) => r.cohorts), getCohortKey));
+      setTrainingEvents(dedupeByKey(levelResults.flatMap((r) => r.trainingEvents), getEventKey));
+      setTrainingExplorers(dedupeByKey(levelResults.flatMap((r) => r.trainingExplorers), getExplorerKey));
       setPracticeEvents(dedupeByKey(levelResults.flatMap((r) => r.practiceEvents), getEventKey));
       setPracticeExplorers(dedupeByKey(levelResults.flatMap((r) => r.practiceExplorers), getExplorerKey));
       setQualifierEvents(dedupeByKey(levelResults.flatMap((r) => r.qualifierEvents), getEventKey));
@@ -175,8 +195,10 @@ export function useTeamPlanningData(
 
   return {
     cohorts,
+    trainingEvents,
     practiceEvents,
     qualifierEvents,
+    trainingExplorers,
     practiceExplorers,
     qualifierExplorers,
     pendingNotifyCount,

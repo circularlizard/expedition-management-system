@@ -154,6 +154,7 @@ class ExpeditionOfferDispatcher {
 			$cid       = (int) ( $explorer['cohort_id'] ?? 0 );
 			$teammates = $this->get_teammates_for_explorer( $cid, $signup_id, $cohort_rosters );
 			$dates     = $expedition_dates[ $signup_id ] ?? array(
+				'training_dates'  => 'TBC',
 				'practice_dates'  => 'TBC',
 				'qualifier_dates' => 'TBC',
 				'team_code'       => (string) ( $explorer['team_code'] ?? '' ),
@@ -298,6 +299,7 @@ class ExpeditionOfferDispatcher {
 			$cid       = (int) ( $explorer['cohort_id'] ?? 0 );
 			$teammates = $this->get_teammates_for_explorer( $cid, $signup_id, $cohort_rosters );
 			$dates     = $expedition_dates[ $signup_id ] ?? array(
+				'training_dates'  => 'TBC',
 				'practice_dates'  => 'TBC',
 				'qualifier_dates' => 'TBC',
 				'team_code'       => (string) ( $explorer['team_code'] ?? '' ),
@@ -620,8 +622,10 @@ class ExpeditionOfferDispatcher {
 			$sid = (int) $row['expedition_signup_id'];
 			if ( ! isset( $by_signup[ $sid ] ) ) {
 				$row['transport_mode']          = $tr;
+				$row['training_expedition_id']  = null;
 				$row['practice_expedition_id']  = null;
 				$row['qualifier_expedition_id'] = null;
+				$row['training_team_post_id']   = null;
 				$row['practice_team_post_id']   = null;
 				$row['qualifier_team_post_id']  = null;
 				$row['cohort_id']               = (int) $row['team_post_id'];
@@ -629,10 +633,13 @@ class ExpeditionOfferDispatcher {
 				$by_signup[ $sid ]              = $row;
 			}
 			$ev_type = strtolower( trim( (string) ( $row['expedition_type'] ?? '' ) ) );
-			if ( $ev_type === 'practice' ) {
+			if ( $ev_type === 'training' ) {
+				$by_signup[ $sid ]['training_expedition_id'] = (int) $row['expedition_id'];
+				$by_signup[ $sid ]['training_team_post_id']  = (int) $row['team_post_id'];
+			} elseif ( $ev_type === 'practice' ) {
 				$by_signup[ $sid ]['practice_expedition_id'] = (int) $row['expedition_id'];
 				$by_signup[ $sid ]['practice_team_post_id']  = (int) $row['team_post_id'];
-			} else {
+			} elseif ( $ev_type === 'qualifying' || $ev_type === 'qualifier' ) {
 				$by_signup[ $sid ]['qualifier_expedition_id'] = (int) $row['expedition_id'];
 				$by_signup[ $sid ]['qualifier_team_post_id']  = (int) $row['team_post_id'];
 			}
@@ -701,8 +708,10 @@ class ExpeditionOfferDispatcher {
 				'member_status'            => 'active',
 				'cohort_id'                => (int) $row['cohort_id'],
 				'cohort_name'              => (string) $row['cohort_name'],
+				'training_expedition_id'   => $row['training_expedition_id'],
 				'practice_expedition_id'   => $row['practice_expedition_id'],
 				'qualifier_expedition_id'  => $row['qualifier_expedition_id'],
+				'training_team_post_id'    => $row['training_team_post_id'],
 				'practice_team_post_id'    => $row['practice_team_post_id'],
 				'qualifier_team_post_id'   => $row['qualifier_team_post_id'],
 				'notification_status'      => $tm_info['notification_status'],
@@ -833,10 +842,10 @@ class ExpeditionOfferDispatcher {
 	}
 
 	/**
-	 * Resolve Practice/Qualifier expedition dates and team code per explorer.
+	 * Resolve Training/Practice/Qualifier expedition dates and team code per explorer.
 	 *
 	 * @param array<int, array<string, mixed>> $explorers
-	 * @return array<int, array{practice_dates: string, qualifier_dates: string, team_code: string, earliest_date: ?string}>
+	 * @return array<int, array{training_dates: string, practice_dates: string, qualifier_dates: string, team_code: string, earliest_date: ?string}>
 	 */
 	private function resolve_expedition_dates_for_explorers( array $explorers ): array {
 		$resolved = array();
@@ -872,7 +881,10 @@ class ExpeditionOfferDispatcher {
 					if ( $sid <= 0 || $eid <= 0 ) {
 						continue;
 					}
-					if ( $type === 'practice' ) {
+					if ( $type === 'training' ) {
+						$extra_stages[ $sid ]['training_exp_id']  = $extra_stages[ $sid ]['training_exp_id'] ?? $eid;
+						$extra_stages[ $sid ]['training_team_id'] = $extra_stages[ $sid ]['training_team_id'] ?? $tpid;
+					} elseif ( $type === 'practice' ) {
 						$extra_stages[ $sid ]['practice_exp_id']  = $extra_stages[ $sid ]['practice_exp_id'] ?? $eid;
 						$extra_stages[ $sid ]['practice_team_id'] = $extra_stages[ $sid ]['practice_team_id'] ?? $tpid;
 					} elseif ( $type === 'qualifying' || $type === 'qualifier' ) {
@@ -885,13 +897,15 @@ class ExpeditionOfferDispatcher {
 
 		foreach ( $explorers as $exp ) {
 			$sid               = (int) $exp['expedition_signup_id'];
+			$training_exp_id   = (int) ( $exp['training_expedition_id'] ?? $extra_stages[ $sid ]['training_exp_id'] ?? 0 );
 			$practice_exp_id   = (int) ( $exp['practice_expedition_id'] ?? $extra_stages[ $sid ]['practice_exp_id'] ?? 0 );
 			$qualifier_exp_id  = (int) ( $exp['qualifier_expedition_id'] ?? $extra_stages[ $sid ]['qualifier_exp_id'] ?? 0 );
+			$training_team_id  = (int) ( $exp['training_team_post_id'] ?? $extra_stages[ $sid ]['training_team_id'] ?? 0 );
 			$practice_team_id  = (int) ( $exp['practice_team_post_id'] ?? $extra_stages[ $sid ]['practice_team_id'] ?? 0 );
 			$qualifier_team_id = (int) ( $exp['qualifier_team_post_id'] ?? $extra_stages[ $sid ]['qualifier_team_id'] ?? 0 );
 
 			$team_codes = array();
-			foreach ( array( $practice_team_id, $qualifier_team_id ) as $tpid ) {
+			foreach ( array( $training_team_id, $practice_team_id, $qualifier_team_id ) as $tpid ) {
 				if ( $tpid > 0 ) {
 					$code = (string) get_post_meta( $tpid, 'ems_team_code', true );
 					if ( $code !== '' && ! in_array( $code, $team_codes, true ) ) {
@@ -913,11 +927,12 @@ class ExpeditionOfferDispatcher {
 				? implode( ' / ', $team_codes )
 				: (string) ( $exp['cohort_name'] ?? 'TBC' );
 
+			$training_dates  = $training_exp_id > 0 ? $this->format_expedition_date_range( $training_exp_id ) : 'Not assigned';
 			$practice_dates  = $practice_exp_id > 0 ? $this->format_expedition_date_range( $practice_exp_id ) : 'Not assigned';
 			$qualifier_dates = $qualifier_exp_id > 0 ? $this->format_expedition_date_range( $qualifier_exp_id ) : 'Not assigned';
 
 			$earliest = null;
-			foreach ( array( $practice_exp_id, $qualifier_exp_id ) as $eid ) {
+			foreach ( array( $training_exp_id, $practice_exp_id, $qualifier_exp_id ) as $eid ) {
 				if ( $eid > 0 ) {
 					$start = (string) get_post_meta( $eid, 'ems_start_date', true );
 					if ( $start !== '' && ( $earliest === null || $start < $earliest ) ) {
@@ -927,6 +942,7 @@ class ExpeditionOfferDispatcher {
 			}
 
 			$resolved[ $sid ] = array(
+				'training_dates'  => $training_dates,
 				'practice_dates'  => $practice_dates,
 				'qualifier_dates' => $qualifier_dates,
 				'team_code'       => $team_code,
@@ -938,21 +954,43 @@ class ExpeditionOfferDispatcher {
 	}
 
 	private function format_expedition_date_range( int $expedition_post_id ): string {
-		$start = trim( (string) get_post_meta( $expedition_post_id, 'ems_start_date', true ) );
-		$end   = trim( (string) get_post_meta( $expedition_post_id, 'ems_end_date', true ) );
+		$start      = trim( (string) get_post_meta( $expedition_post_id, 'ems_start_date', true ) );
+		$end        = trim( (string) get_post_meta( $expedition_post_id, 'ems_end_date', true ) );
+		$start_time = trim( (string) get_post_meta( $expedition_post_id, 'ems_start_time', true ) );
+		$end_time   = trim( (string) get_post_meta( $expedition_post_id, 'ems_end_time', true ) );
 
 		if ( $start === '' && $end === '' ) {
 			return 'TBC';
 		}
+
+		// Single-day event (or end date omitted): attach times to the single date.
 		if ( $start !== '' && ( $end === '' || $end === $start ) ) {
-			$ts = strtotime( $start );
-			return $ts !== false ? gmdate( 'j M Y', $ts ) : $start;
+			$ts         = strtotime( $start );
+			$date_label = $ts !== false ? gmdate( 'j F Y', $ts ) : $start;
+			if ( $start_time !== '' && $end_time !== '' ) {
+				return $date_label . ' (' . $start_time . ' – ' . $end_time . ')';
+			}
+			if ( $start_time !== '' ) {
+				return $date_label . ' (from ' . $start_time . ')';
+			}
+			if ( $end_time !== '' ) {
+				return $date_label . ' (until ' . $end_time . ')';
+			}
+			return $date_label;
 		}
 
 		$ts_start = strtotime( $start );
 		$ts_end   = strtotime( $end );
 		if ( $ts_start === false || $ts_end === false ) {
-			return trim( $start . ' – ' . $end, ' –' );
+			$start_part = $start . ( $start_time !== '' ? ' (' . $start_time . ')' : '' );
+			$end_part   = $end . ( $end_time !== '' ? ' (' . $end_time . ')' : '' );
+			return trim( $start_part . ' - ' . $end_part, ' -' );
+		}
+
+		if ( $start_time !== '' || $end_time !== '' ) {
+			$start_part = gmdate( 'j F Y', $ts_start ) . ( $start_time !== '' ? ' (' . $start_time . ')' : '' );
+			$end_part   = gmdate( 'j F Y', $ts_end ) . ( $end_time !== '' ? ' (' . $end_time . ')' : '' );
+			return $start_part . ' - ' . $end_part;
 		}
 
 		if ( gmdate( 'Y-m', $ts_start ) === gmdate( 'Y-m', $ts_end ) ) {
@@ -996,7 +1034,7 @@ class ExpeditionOfferDispatcher {
 
 	/**
 	 * @param array<string, mixed>                         $explorer
-	 * @param array{practice_dates: string, qualifier_dates: string, team_code: string, earliest_date?: ?string} $dates
+	 * @param array{training_dates?: string, practice_dates: string, qualifier_dates: string, team_code: string, earliest_date?: ?string} $dates
 	 * @param array<string, string>                        $actionUrls
 	 * @return array<string, string>
 	 */
@@ -1024,6 +1062,7 @@ class ExpeditionOfferDispatcher {
 		return array(
 			'{{explorer_name}}'        => $explorer_name,
 			'{{team_code}}'            => $dates['team_code'],
+			'{{training_dates}}'       => $dates['training_dates'] ?? 'Not assigned',
 			'{{practice_dates}}'       => $dates['practice_dates'],
 			'{{qualifier_dates}}'      => $dates['qualifier_dates'],
 			'{{teammates_list}}'       => $teammates_html,
@@ -1044,13 +1083,31 @@ class ExpeditionOfferDispatcher {
 	private function render_offer_email( array $replacements, string $slug = 'expedition_place_offer' ): array {
 		$def = $this->get_template_definition( $slug );
 
-		return $this->template_service->resolve_template(
+		$rendered = $this->template_service->resolve_template(
 			(string) $def['subject_option'],
 			(string) $def['default_subject'],
 			(string) $def['body_option'],
 			(string) $def['default_body'],
 			$replacements
 		);
+
+		$training_dates = trim( (string) ( $replacements['{{training_dates}}'] ?? '' ) );
+		if (
+			$training_dates !== '' &&
+			$training_dates !== 'Not assigned' &&
+			$training_dates !== 'TBC' &&
+			! str_contains( $rendered['message'], $training_dates ) &&
+			str_contains( $rendered['message'], '<li><strong>Practice Expedition:</strong>' )
+		) {
+			$escaped_training  = function_exists( 'esc_html' ) ? esc_html( $training_dates ) : htmlspecialchars( $training_dates, ENT_QUOTES, 'UTF-8' );
+			$rendered['message'] = str_replace(
+				'<li><strong>Practice Expedition:</strong>',
+				'<li><strong>Training:</strong> ' . $escaped_training . "</li>\n<li><strong>Practice Expedition:</strong>",
+				$rendered['message']
+			);
+		}
+
+		return $rendered;
 	}
 
 	/**

@@ -893,5 +893,8 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-filter-actions', $cssSrc );
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-submit-row', $cssSrc );
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-toggle-group', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--training', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--practice', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--qualifier', $cssSrc );
 	}
 }

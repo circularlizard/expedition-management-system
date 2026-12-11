@@ -533,25 +533,34 @@ export default function CohortsContinuityView({
     return map;
   }, [teams]);
 
-  const handleCreateTeam = async () => {
-    if (!newTeamExpId) return;
+  const createTeamForExpedition = async (expeditionId: number, teamCode = '') => {
+    if (!expeditionId) return false;
     setBusy(true);
     onFeedback(null);
     try {
       const res = await fetch(`${rootUrl}/teams`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
-        body: JSON.stringify({ expedition_id: Number(newTeamExpId), team_code: newTeamCode.trim() }),
+        body: JSON.stringify({ expedition_id: expeditionId, team_code: teamCode.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || 'Failed to create team.');
-      setNewTeamCode('');
       onFeedback({ ok: true, msg: `Created team "${data.name}".` });
       await onRefreshAll();
+      return true;
     } catch (err: any) {
       onFeedback({ ok: false, msg: err?.message || 'Failed to create team.' });
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleCreateTeam = async () => {
+    if (!newTeamExpId) return;
+    const ok = await createTeamForExpedition(Number(newTeamExpId), newTeamCode);
+    if (ok) {
+      setNewTeamCode('');
     }
   };
 
@@ -653,7 +662,7 @@ export default function CohortsContinuityView({
     }
   };
 
-  const handleCopyToQualifier = async (teamPostId: number) => {
+  const handleCopyToEvent = async (teamPostId: number) => {
     if (!copyTargetExpId) return;
     setBusy(true);
     onFeedback(null);
@@ -665,11 +674,14 @@ export default function CohortsContinuityView({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || 'Failed to copy team.');
+      const targetEv = allEvents.find((ev) => String(ev.id) === String(copyTargetExpId));
+      const stageLabel =
+        targetEv?.stage === 'training' ? 'Training' : targetEv?.stage === 'practice' ? 'Practice' : 'Qualifier';
       setCopyingTeamId(null);
       setCopyTargetExpId('');
       onFeedback({
         ok: true,
-        msg: `Copied ${data.copied_count} member(s) into Qualifier team "${data.name}".`,
+        msg: `Copied ${data.copied_count} member(s) into ${stageLabel} team "${data.name}".`,
       });
       await onRefreshAll();
     } catch (err: any) {
@@ -871,6 +883,7 @@ export default function CohortsContinuityView({
                     >
                       <input
                         type="checkbox"
+                        aria-label={`Select ${ex.first_name} ${ex.last_name}`.trim()}
                         checked={checked}
                         onChange={(e) =>
                           setSelectedSignupIds((prev) =>
@@ -1083,16 +1096,35 @@ export default function CohortsContinuityView({
             return { pracAvail, qualAvail };
           };
 
-          const renderMemberMetaBadges = (team: any, m: any, isPractice: boolean, poolMatch: any, partnerMemberIds?: Set<number>) => {
+          const renderMemberMetaBadges = (
+            team: any,
+            m: any,
+            teamStage: 'training' | 'practice' | 'qualifier',
+            poolMatch: any,
+            partnerMemberIds?: Set<number>
+          ) => {
             const isFA = hasValidFirstAid(m.first_aid_level, m.first_aid_status, m.first_aid_expiry);
             const expCode = String(team.expedition_code || '').trim().toUpperCase();
             const { pracAvail, qualAvail } = getMemberAvailability(m, poolMatch);
-            const availCodes = isPractice ? pracAvail : qualAvail;
+            const trainAvail = (poolMatch?.trainingAvail || [])
+              .map((c: string) => String(c || '').trim().toUpperCase())
+              .filter(Boolean);
+            const availCodes =
+              teamStage === 'training' ? trainAvail : teamStage === 'practice' ? pracAvail : qualAvail;
             const isUnavailable = Boolean(expCode && availCodes.length > 0 && !availCodes.includes(expCode));
             const isSplitFromPair = Boolean(
               partnerMemberIds && m.expedition_signup_id && !partnerMemberIds.has(Number(m.expedition_signup_id))
             );
-            const availTooltip = `Practice avail: ${pracAvail.join(', ') || 'None'} | Qualifier avail: ${qualAvail.join(', ') || 'None'}`;
+            const availTooltip =
+              teamStage === 'training'
+                ? `Training avail: ${trainAvail.join(', ') || 'Any'}`
+                : `Practice avail: ${pracAvail.join(', ') || 'None'} | Qualifier avail: ${qualAvail.join(', ') || 'None'}`;
+            const unavailableLabel =
+              teamStage === 'training'
+                ? 'Unavailable: Training'
+                : teamStage === 'practice'
+                  ? 'Unavailable: Practice'
+                  : 'Unavailable: Qualifier';
 
             return (
               <>
@@ -1131,7 +1163,7 @@ export default function CohortsContinuityView({
                       cursor: onOpenConflictResolver ? 'pointer' : 'default',
                     }}
                   >
-                    {isPractice ? 'Unavailable: Practice' : 'Unavailable: Qualifier'}
+                    {unavailableLabel}
                   </button>
                 )}
                 {isSplitFromPair && (
@@ -1221,6 +1253,12 @@ export default function CohortsContinuityView({
               }
               return true;
             });
+            const copyTargetEvents = [
+              ...(isPractice ? qualifierEvents.map((ev) => ({ ...ev, stage: 'qualifier' as const })) : []),
+              ...trainingEvents
+                .filter((ev) => Number(ev.id) !== Number(team.expedition_id))
+                .map((ev) => ({ ...ev, stage: 'training' as const })),
+            ];
             const canAcceptDrop =
               draggedMember !== null &&
               draggedMember.fromTeamId !== teamId &&
@@ -1265,11 +1303,11 @@ export default function CohortsContinuityView({
                     <span
                       className="ems-badge"
                       style={{
-                        background: isPractice ? '#dbeafe' : '#ede9fe',
-                        color: isPractice ? '#1e40af' : '#5b21b6',
+                        background: isTraining ? '#dcfce7' : isPractice ? '#dbeafe' : '#ede9fe',
+                        color: isTraining ? '#166534' : isPractice ? '#1e40af' : '#5b21b6',
                       }}
                     >
-                      {isPractice ? 'Practice' : 'Qualifier'}
+                      {isTraining ? 'Training' : isPractice ? 'Practice' : 'Qualifier'}
                     </span>
                     {teamLevel !== 'other' && (
                       <span className={`ems-pill ems-pill--${teamLevel}`}>
@@ -1316,7 +1354,7 @@ export default function CohortsContinuityView({
                     {selectedExplorers.length > 0 && (() => {
                       const cardScore = scoreEventForExplorers(
                         team.expedition_code,
-                        isPractice ? 'practice' : 'qualifier',
+                        teamStage,
                         selectedExplorers
                       );
                       const allOk = cardScore.availableCount === cardScore.total;
@@ -1383,21 +1421,21 @@ export default function CohortsContinuityView({
                         <FontAwesomeIcon icon={faRightLeft} /> Move to Event…
                       </button>
                     )}
-                    {isPractice && qualifierEvents.length > 0 && (
+                    {copyTargetEvents.length > 0 && (
                       <button
                         type="button"
                         className="button button-small"
                         disabled={busy}
                         onClick={() => {
-                          const nextOpen = copyingTeamId === team.team_post_id ? null : team.team_post_id;
+                          const nextOpen = copyingTeamId === teamId ? null : teamId;
                           setCopyingTeamId(nextOpen);
-                          setCopyTargetExpId(String(qualifierEvents[0]?.id || ''));
+                          setCopyTargetExpId(String(copyTargetEvents[0]?.id || ''));
                           if (nextOpen !== null) {
                             setMovingTeamId(null);
                           }
                         }}
                       >
-                        <FontAwesomeIcon icon={faCopy} /> Copy to Qualifier…
+                        <FontAwesomeIcon icon={faCopy} /> Copy to Event…
                       </button>
                     )}
                     <button
@@ -1473,33 +1511,35 @@ export default function CohortsContinuityView({
                   );
                 })()}
 
-                {copyingTeamId === team.team_post_id && (() => {
+                {copyingTeamId === teamId && (() => {
                   const teamPoolMembers = members
                     .map((m) => mergedExplorers.find((ex) => ex.expedition_signup_id === m.expedition_signup_id))
                     .filter((x): x is NonNullable<typeof x> => Boolean(x));
-                  const selectedQual = qualifierEvents.find((ev) => String(ev.id) === copyTargetExpId);
+                  const selectedTarget = copyTargetEvents.find((ev) => String(ev.id) === copyTargetExpId);
                   const selectedScore =
-                    selectedQual && teamPoolMembers.length > 0
-                      ? scoreEventForExplorers(selectedQual.event_code, 'qualifier', teamPoolMembers)
+                    selectedTarget && selectedTarget.stage !== 'training' && teamPoolMembers.length > 0
+                      ? scoreEventForExplorers(selectedTarget.event_code, selectedTarget.stage, teamPoolMembers)
                       : null;
 
                   return (
                     <div className="ems-mb-12" style={{ padding: '8px', background: '#f8fafc', borderRadius: '6px' }}>
                       <div className="ems-flex-center ems-gap-8 ems-wrap">
-                        <span style={{ fontSize: '12px', fontWeight: 600 }}>Copy members to Qualifier event:</span>
+                        <span style={{ fontSize: '12px', fontWeight: 600 }}>Copy members to event:</span>
                         <select
+                          aria-label={`Target event for copying ${team.name}`}
                           className="ems-select ems-select-sm"
                           value={copyTargetExpId}
                           onChange={(e) => setCopyTargetExpId(e.target.value)}
                         >
-                          {qualifierEvents.map((ev) => {
+                          {copyTargetEvents.map((ev) => {
                             const score =
-                              teamPoolMembers.length > 0
-                                ? scoreEventForExplorers(ev.event_code, 'qualifier', teamPoolMembers)
+                              ev.stage !== 'training' && teamPoolMembers.length > 0
+                                ? scoreEventForExplorers(ev.event_code, ev.stage, teamPoolMembers)
                                 : null;
+                            const stageTag = ev.stage === 'training' ? 'Training' : 'Qualifier';
                             return (
-                              <option key={ev.id} value={String(ev.id)}>
-                                {ev.event_code} — {ev.title} ({formatDateShort(ev.start_date)})
+                              <option key={`${ev.stage}_${ev.id}`} value={String(ev.id)}>
+                                [{stageTag}] {ev.event_code} — {ev.title} ({formatDateShort(ev.start_date)})
                                 {score ? ` · ${score.availableCount}/${score.total} avail` : ''}
                               </option>
                             );
@@ -1509,7 +1549,7 @@ export default function CohortsContinuityView({
                           type="button"
                           className="button button-small button-primary"
                           disabled={busy || !copyTargetExpId}
-                          onClick={() => handleCopyToQualifier(team.team_post_id || team.id)}
+                          onClick={() => handleCopyToEvent(teamId)}
                         >
                           Copy Team
                         </button>
@@ -1519,7 +1559,7 @@ export default function CohortsContinuityView({
                       </div>
                       {selectedScore && selectedScore.unavailableNames.length > 0 && (
                         <div style={{ fontSize: '11.5px', color: '#92400e', marginTop: '6px' }}>
-                          Unavailable for {selectedQual?.event_code}: {selectedScore.unavailableNames.join(', ')}
+                          Unavailable for {selectedTarget?.event_code}: {selectedScore.unavailableNames.join(', ')}
                         </div>
                       )}
                     </div>
@@ -1626,7 +1666,7 @@ export default function CohortsContinuityView({
                               <span style={{ color: '#64748b', fontSize: '11px' }}>
                                 ({m.unit_name || 'Unassigned'})
                               </span>
-                              {renderMemberMetaBadges(team, m, isPractice, poolMatch, partnerMemberIds)}
+                              {renderMemberMetaBadges(team, m, teamStage, poolMatch, partnerMemberIds)}
                             </div>
                             <div className="ems-compact-member-row__right">
                               <span
@@ -1663,7 +1703,7 @@ export default function CohortsContinuityView({
                                     }
                                   }}
                                   aria-label={`Move ${fullName}`}
-                                  title={`Move ${fullName} to another ${isPractice ? 'Practice' : 'Qualifier'} team`}
+                                  title={`Move ${fullName} to another ${isTraining ? 'Training' : isPractice ? 'Practice' : 'Qualifier'} team`}
                                   style={{
                                     color: isMovingThis ? '#2563eb' : '#64748b',
                                     padding: '0 4px',
@@ -1753,26 +1793,43 @@ export default function CohortsContinuityView({
             );
           };
 
-          if (visibleTeams.length === 0) {
+          const resolveEventLevel = (ev: MatrixEvent): AwardLevel => {
+            const norm = normalizeAwardLevel(ev.level);
+            return norm !== 'other' ? norm : defaultSingleLevel;
+          };
+
+          const teamsByLevel = new Map<AwardLevel, any[]>();
+          const trainingEventsByLevel = new Map<AwardLevel, MatrixEvent[]>();
+          for (const lvl of AWARD_LEVEL_ORDER) {
+            teamsByLevel.set(lvl, []);
+            trainingEventsByLevel.set(lvl, []);
+          }
+          for (const team of visibleTeams) {
+            const lvl = resolveTeamLevel(team);
+            teamsByLevel.get(lvl)!.push(team);
+          }
+          if (stageFilter === 'training' || stageFilter === 'all') {
+            for (const ev of trainingEvents) {
+              const lvl = resolveEventLevel(ev);
+              trainingEventsByLevel.get(lvl)!.push(ev);
+            }
+          }
+
+          const activeLevelEntries = AWARD_LEVEL_ORDER
+            .map((lvl) => ({
+              lvl,
+              teamsInLevel: teamsByLevel.get(lvl) || [],
+              trainingEventsInLevel: trainingEventsByLevel.get(lvl) || [],
+            }))
+            .filter(({ teamsInLevel, trainingEventsInLevel }) => teamsInLevel.length > 0 || trainingEventsInLevel.length > 0);
+
+          if (activeLevelEntries.length === 0) {
             return (
               <div className="ems-panel ems-p-16">
                 <p className="ems-meta-text ems-m-0">No event teams found for this level/transport yet. Create one above or in Date Grid.</p>
               </div>
             );
           }
-
-          const teamsByLevel = new Map<AwardLevel, any[]>();
-          for (const lvl of AWARD_LEVEL_ORDER) {
-            teamsByLevel.set(lvl, []);
-          }
-          for (const team of visibleTeams) {
-            const lvl = resolveTeamLevel(team);
-            teamsByLevel.get(lvl)!.push(team);
-          }
-
-          const activeLevelEntries = AWARD_LEVEL_ORDER
-            .map((lvl) => ({ lvl, teamsInLevel: teamsByLevel.get(lvl) || [] }))
-            .filter(({ teamsInLevel }) => teamsInLevel.length > 0);
 
           const renderAwardLevelContainer = (
             lvl: AwardLevel,
@@ -1931,7 +1988,7 @@ export default function CohortsContinuityView({
 
           return (
             <div className="ems-teams-by-event-list" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              {activeLevelEntries.map(({ lvl, teamsInLevel }) => {
+              {activeLevelEntries.map(({ lvl, teamsInLevel, trainingEventsInLevel }) => {
                 const eventGroupsMap = new Map<
                   string,
                   {
@@ -1946,6 +2003,25 @@ export default function CohortsContinuityView({
                     teams: any[];
                   }
                 >();
+
+                for (const ev of trainingEventsInLevel) {
+                  const expId = Number(ev.id || 0);
+                  const eventCode = ev.event_code || 'Unassigned Event';
+                  const groupKey = `training_${expId || eventCode}`;
+                  if (!eventGroupsMap.has(groupKey)) {
+                    eventGroupsMap.set(groupKey, {
+                      key: groupKey,
+                      expedition_id: expId,
+                      event_code: eventCode,
+                      event_title: ev.title || eventCode,
+                      start_date: ev.start_date || '',
+                      end_date: ev.end_date || '',
+                      stage: 'training',
+                      level: lvl,
+                      teams: [],
+                    });
+                  }
+                }
 
                 for (const team of teamsInLevel) {
                   const stageVal: 'training' | 'practice' | 'qualifier' =
@@ -2059,13 +2135,32 @@ export default function CohortsContinuityView({
                                 </span>
                               )}
                             </span>
-                            <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
-                              {group.teams.length} team{group.teams.length === 1 ? '' : 's'} · {totalExplorers} explorer{totalExplorers === 1 ? '' : 's'}
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '12px', fontWeight: 500, color: '#64748b' }}>
+                                {group.teams.length} team{group.teams.length === 1 ? '' : 's'} · {totalExplorers} explorer{totalExplorers === 1 ? '' : 's'}
+                              </span>
+                              {isTraining && group.expedition_id > 0 && (
+                                <button
+                                  type="button"
+                                  className="button button-small button-primary"
+                                  aria-label={`Create team for ${group.event_code}`}
+                                  disabled={busy}
+                                  onClick={() => void createTeamForExpedition(group.expedition_id, '')}
+                                >
+                                  <FontAwesomeIcon icon={faPlus} /> Create Team
+                                </button>
+                              )}
                             </span>
                           </h3>
-                          <div className="ems-teams-compact-grid">
-                            {group.teams.map((team) => renderTeamCard(team))}
-                          </div>
+                          {group.teams.length === 0 ? (
+                            <p className="ems-meta-text ems-m-0" style={{ fontSize: '12.5px' }}>
+                              No teams created for this training event yet.
+                            </p>
+                          ) : (
+                            <div className="ems-teams-compact-grid">
+                              {group.teams.map((team) => renderTeamCard(team))}
+                            </div>
+                          )}
                         </section>
                       );
                     })}

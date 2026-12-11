@@ -10,8 +10,11 @@ import {
     formatAwardLevel,
     formatExpeditionDateRange,
     formatExpeditionDateTimeRange,
+    formatStageLabel,
     getAwardKey,
     getExpeditionPartialSlots,
+    getStageKey,
+    normalizeStage,
 } from './dateUtils';
 
 export type EventLimitField = 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents';
@@ -31,20 +34,6 @@ export interface AvailabilityMatrixProps {
 }
 
 const STAGE_OPTIONS = ['training', 'practice', 'qualifier'];
-
-function normalizeStage(stage: string): string {
-    const normalized = stage.trim().toLowerCase();
-    if (normalized === 'qualifying') {
-        return 'qualifier';
-    }
-    return normalized;
-}
-
-function formatStageLabel(stage: string): string {
-    const normalized = normalizeStage(stage);
-    if (!normalized) return '';
-    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
-}
 
 export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     events,
@@ -288,6 +277,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                         const selectedNights = entry?.partialNights || [];
                         const awardKey = getAwardKey(ev.awardLevel);
                         const awardLabel = formatAwardLevel(ev.awardLevel);
+                        const stageKey = getStageKey(ev.stage);
+                        const stageLabel = formatStageLabel(ev.stage);
                         const cleanPluginUrl = pluginUrl ? pluginUrl.replace(/\/+$/, '') + '/' : '';
                         const hasAwardLogo =
                             cleanPluginUrl !== '' &&
@@ -296,7 +287,9 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                         return (
                             <article
                                 key={ev.id}
-                                className={`ems-vp-event-row${status ? ` is-${status}` : ''}`}
+                                className={`ems-vp-event-row${status ? ` is-${status}` : ''}${
+                                    stageKey !== 'default' ? ` ems-vp-stage--${stageKey}` : ''
+                                }`}
                                 data-event-id={ev.id}
                             >
                                 <div className={`ems-vp-event-date-panel ems-vp-award--${awardKey}`}>
@@ -324,14 +317,16 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                 <div className="ems-vp-event-main">
                                     <div className="ems-vp-event-info">
                                         <div className="ems-vp-event-header">
+                                            {stageLabel && (
+                                                <span
+                                                    className={`ems-vp-badge ems-vp-badge-stage ems-vp-badge-stage--${stageKey}`}
+                                                >
+                                                    {stageLabel}
+                                                </span>
+                                            )}
                                             {ev.code && (
                                                 <span className="ems-vp-badge ems-vp-badge-code">
                                                     {ev.code}
-                                                </span>
-                                            )}
-                                            {ev.stage && (
-                                                <span className="ems-vp-badge ems-vp-badge-stage">
-                                                    {formatStageLabel(ev.stage)}
                                                 </span>
                                             )}
                                             {ev.transportMode && (
