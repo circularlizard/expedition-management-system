@@ -2755,6 +2755,24 @@
     font-size: 0.9rem;
 }
 
+.ems-volunteer-root .ems-vp-section-note {
+    margin: 0 0 1rem;
+    padding: 0.7rem 0.9rem;
+    border-left: 3px solid var(--ems-primary, #15803d);
+    border-radius: var(--ems-radius, 8px);
+    background: var(--ems-bg-main, #fafaf9);
+    color: #44403c;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+
+.ems-volunteer-root .ems-vp-field-help {
+    margin: 0.35rem 0 0;
+    color: #57534e;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
 .ems-volunteer-root .ems-vp-pathway-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -3000,6 +3018,8 @@
 
 .ems-volunteer-root .ems-vp-filter-actions {
     flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
 }
 
 .ems-volunteer-root .ems-vp-matrix-list {
@@ -3247,8 +3267,10 @@
 .ems-volunteer-root .ems-vp-scope-controls {
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+    max-width: 100%;
 }
 
 .ems-volunteer-root .ems-vp-partial-panel {
@@ -3282,6 +3304,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    max-width: 100%;
     padding: 0.35rem 0.7rem;
     border: 1px solid var(--ems-border, #e7e5e4);
     border-radius: var(--ems-radius-badge, 9999px);
@@ -3372,6 +3395,7 @@
 
 .ems-volunteer-root .ems-vp-submit-row {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.75rem;
 }
@@ -3588,12 +3612,32 @@
         max-width: 100%;
         flex-wrap: wrap;
     }
+
+    .ems-volunteer-root .ems-vp-filter-actions {
+        flex: 1 1 100%;
+    }
+
+    .ems-volunteer-root .ems-vp-filter-actions .ems-vp-btn {
+        width: 100%;
+    }
+
+    .ems-volunteer-root .ems-vp-submit-row {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
+    .ems-volunteer-root .ems-vp-toggle-group,
+    .ems-volunteer-root .ems-vp-scope-group {
+        width: 100%;
+    }
+
     .ems-volunteer-root .ems-vp-toggle-btn,
     .ems-volunteer-root .ems-vp-scope-btn {
+        flex: 1 1 auto;
         padding: 0.4rem 0.65rem;
         font-size: 0.825rem;
+        text-align: center;
     }
 }

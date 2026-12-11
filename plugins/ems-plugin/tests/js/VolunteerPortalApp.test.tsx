@@ -1306,4 +1306,81 @@ describe('VolunteerPortalApp', () => {
         });
         expect(screen.getByText(/If Needed, some of it/i)).toBeInTheDocument();
     });
+
+    it('renders non-mandatory permits note without working-toward copy and allows general helpers to submit without optional fields', async () => {
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => createNewPortalState(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 88,
+                    isUpdate: false,
+                    accountExists: false,
+                }),
+            });
+
+        const { container } = render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        });
+
+        // Non-mandatory permits note is present and clear
+        expect(
+            screen.getByText(/Permits and qualifications are not mandatory at all to volunteer/i)
+        ).toBeInTheDocument();
+        expect(
+            screen.getByText(/operational planning and matching you to suitable roles/i)
+        ).toBeInTheDocument();
+
+        // No "working toward" copy anywhere in the rendered form
+        expect(container.textContent).not.toMatch(/working\s+towards?/i);
+
+        // Availability card controls & partial notes label
+        const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: /^Yes$/i }));
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: /^Some of it$/i }));
+        expect(within(bronzeRow).getByLabelText(/Additional notes \(optional\)/i)).toBeInTheDocument();
+        fireEvent.change(within(bronzeRow).getByLabelText(/Additional notes \(optional\)/i), {
+            target: { value: 'Daytime helper only' },
+        });
+
+        // General helper without adult role, without membership number, without PVG yet, and without permits
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Sam' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Helper' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), {
+            target: { value: 'sam.helper@example.org' },
+        });
+
+        const adultRoleGroup = screen.getByRole('group', {
+            name: /Do you currently hold an adult role in Scouts/i,
+        });
+        fireEvent.click(within(adultRoleGroup).getByLabelText(/^No$/i));
+        expect(
+            screen.getByText(/No PVG yet\? You can still submit your availability/i)
+        ).toBeInTheDocument();
+
+        const pvgGroup = screen.getByRole('group', {
+            name: /Do you hold a Scouts PVG/i,
+        });
+        fireEvent.click(within(pvgGroup).getByLabelText(/^No$/i));
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering!/i)).toBeInTheDocument();
+        });
+
+        const postCall = fetchMock.mock.calls[1];
+        const payload = JSON.parse(postCall[1].body as string) as VolunteerSignupPayloadDTO;
+        expect(payload.holdsAdultRole).toBe(false);
+        expect(payload.scoutsMembershipNumber).toBe('');
+        expect(payload.holdsScoutsPvg).toBe('no');
+        expect(payload.permitsQualifications).toEqual([]);
+    });
 });

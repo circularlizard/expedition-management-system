@@ -874,4 +874,24 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertSame( 'https://example.org/roles/kit', $storedOptions[ Volunteer_Constants::OPTION_NON_EVENT_ROLES ][0]['info_url'] );
 		$this->assertFalse( $storedOptions[ Volunteer_Constants::OPTION_NON_EVENT_ROLES ][1]['enabled'] );
 	}
+
+	public function test_volunteer_portal_assets_keep_elementor_isolation_and_non_mandatory_permits_copy(): void {
+		$pluginRoot     = dirname( __DIR__, 4 );
+		$complianceFile = $pluginRoot . '/resources/js/volunteer-portal/ComplianceForm.tsx';
+		$cssFile        = $pluginRoot . '/resources/css/ems-portal.css';
+
+		$this->assertFileExists( $complianceFile );
+		$this->assertFileExists( $cssFile );
+
+		$complianceSrc = (string) file_get_contents( $complianceFile );
+		$this->assertStringContainsString( 'Permits and qualifications are not mandatory at all to volunteer', $complianceSrc );
+		$this->assertStringContainsString( 'operational planning and matching you to suitable roles', $complianceSrc );
+		$this->assertDoesNotMatchRegularExpression( '/working\s+towards?/i', $complianceSrc );
+
+		$cssSrc = (string) file_get_contents( $cssFile );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-section-note', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-filter-actions', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-submit-row', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-toggle-group', $cssSrc );
+	}
 }

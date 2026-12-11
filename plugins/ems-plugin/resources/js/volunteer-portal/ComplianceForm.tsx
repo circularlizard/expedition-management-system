@@ -194,6 +194,10 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
                                 <span>In progress</span>
                             </label>
                         </div>
+                        <p className="ems-vp-field-help">
+                            No PVG yet? You can still submit your availability — we can help arrange
+                            one if needed.
+                        </p>
                     </fieldset>
                 )}
             </div>
@@ -203,7 +207,12 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
                     Scouts Permits, Qualifications &amp; Operational Licences
                 </h3>
                 <p className="ems-vp-section-help">
-                    Select all current permits, qualifications, or operational licences you hold.
+                    Select any current permits, qualifications, or operational licences you hold.
+                </p>
+                <p className="ems-vp-section-note">
+                    Permits and qualifications are not mandatory at all to volunteer — general and
+                    event helpers are always welcome. If you do hold any, sharing them helps us
+                    with operational planning and matching you to suitable roles.
                 </p>
 
                 <div className="ems-vp-permits-groups">
