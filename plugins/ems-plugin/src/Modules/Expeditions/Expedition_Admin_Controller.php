@@ -695,6 +695,7 @@ class Expedition_Admin_Controller {
 				$members              = $this->team_members->list_by_team( $team['ID'] );
 				$team['member_count'] = count( $members );
 				$team['size_warning'] = $team['member_count'] < 4 || $team['member_count'] > 7;
+				$team['members']      = $this->hydrate_members( $members );
 				$teams[]              = $team;
 			}
 			$unallocated_team = $this->teams->get_unallocated_team( $event['ID'] );
@@ -915,14 +916,27 @@ class Expedition_Admin_Controller {
 	private function hydrate_members( array $members ): array {
 		$hydrated = array();
 		foreach ( $members as $member ) {
-			$member['scout_id'] = (int) ( $member['scout_id'] ?? 0 );
-			$explorer           = $this->explorers->find_by_scout_id( $member['scout_id'] );
+			$scout_id  = (int) ( $member['scout_id'] ?? 0 );
+			$signup_id = (int) ( $member['expedition_signup_id'] ?? 0 );
+			$signup    = $signup_id > 0 ? $this->signups->get_expedition_signup( $signup_id ) : null;
+			if ( $scout_id <= 0 && is_array( $signup ) && ! empty( $signup['scout_id'] ) ) {
+				$scout_id = (int) $signup['scout_id'];
+			}
+
+			$member['scout_id'] = $scout_id;
+			$explorer           = $scout_id > 0 ? $this->explorers->find_by_scout_id( $scout_id ) : null;
 			if ( $explorer ) {
 				$member['first_name']      = $explorer['first_name'] ?? '';
 				$member['last_name']       = $explorer['last_name'] ?? '';
 				$member['patrol']          = $explorer['patrol'] ?? '';
 				$member['first_aid_level'] = $explorer['first_aid_level'] ?? 'none';
-				$member['has_asn']         = ! empty( $explorer['additional_support_needs'] ) || $this->has_signup_asn( $member['scout_id'] );
+				$member['has_asn']         = ! empty( $explorer['additional_support_needs'] ) || $this->has_signup_asn( $scout_id );
+			} elseif ( is_array( $signup ) ) {
+				$member['first_name']      = $signup['explorer_first_name'] ?? '';
+				$member['last_name']       = $signup['explorer_last_name'] ?? '';
+				$member['patrol']          = $signup['unit_name'] ?? '';
+				$member['first_aid_level'] = $signup['first_aid_status'] ?? 'none';
+				$member['has_asn']         = ! empty( $signup['additional_support_needs'] );
 			}
 			$hydrated[] = $member;
 		}
@@ -2235,7 +2249,9 @@ class Expedition_Admin_Controller {
 				continue;
 			}
 
-			if ( $req_type === 'practice' ) {
+			if ( $req_type === 'training' ) {
+				$available_dates = $prefs['exped_training_dates'] ?? $prefs['exped_silver_training_dates'] ?? $prefs['exped_gold_training_dates'] ?? array();
+			} elseif ( $req_type === 'practice' ) {
 				$available_dates = $prefs['exped_practice_dates'] ?? $prefs['exped_silver_practice_dates'] ?? $prefs['exped_gold_practice_dates'] ?? array();
 			} elseif ( $req_type === 'qualifying' ) {
 				$available_dates = $prefs['exped_qualifier_dates'] ?? $prefs['exped_silver_qualifier_dates'] ?? $prefs['exped_gold_qualifier_dates'] ?? array();
@@ -2249,17 +2265,37 @@ class Expedition_Admin_Controller {
 				$available_dates = array_column( $matched_events, 'event_code' );
 			}
 
-			$scout_id = (int) $signup['scout_id'];
+			$scout_id  = (int) $signup['scout_id'];
+			$signup_id = (int) ( $signup['id'] ?? 0 );
 
 			$allocations = array();
 			if ( ! empty( $event_ids ) && $wpdb ) {
-				$allocations = $wpdb->get_results(
-					$wpdb->prepare(
-						"SELECT team_post_id FROM {$table} WHERE scout_id = %d",
-						$scout_id
-					),
-					ARRAY_A
-				) ?: array();
+				if ( $scout_id > 0 && $signup_id > 0 ) {
+					$allocations = $wpdb->get_results(
+						$wpdb->prepare(
+							"SELECT team_post_id FROM {$table} WHERE scout_id = %d OR expedition_signup_id = %d",
+							$scout_id,
+							$signup_id
+						),
+						ARRAY_A
+					) ?: array();
+				} elseif ( $scout_id > 0 ) {
+					$allocations = $wpdb->get_results(
+						$wpdb->prepare(
+							"SELECT team_post_id FROM {$table} WHERE scout_id = %d",
+							$scout_id
+						),
+						ARRAY_A
+					) ?: array();
+				} elseif ( $signup_id > 0 ) {
+					$allocations = $wpdb->get_results(
+						$wpdb->prepare(
+							"SELECT team_post_id FROM {$table} WHERE expedition_signup_id = %d",
+							$signup_id
+						),
+						ARRAY_A
+					) ?: array();
+				}
 			}
 
 			$allocated_event_code = null;

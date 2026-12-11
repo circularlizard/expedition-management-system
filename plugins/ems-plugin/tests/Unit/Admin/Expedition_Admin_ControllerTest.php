@@ -299,7 +299,10 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         $team_members->shouldReceive( 'list_by_team' )->with( 20 )->andReturn( [ [ 'scout_id' => 1 ], [ 'scout_id' => 2 ], [ 'scout_id' => 3 ], [ 'scout_id' => 4 ] ] );
         $team_members->shouldReceive( 'list_by_team' )->with( 21 )->andReturn( [ [ 'scout_id' => 5 ] ] );
 
-        $controller = $this->create_controller( null, $expeditions, $teams, $team_members );
+        $explorers = \Mockery::mock( OSM_Explorer_Repository::class );
+        $explorers->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
+        $controller = $this->create_controller( null, $expeditions, $teams, $team_members, $explorers );
         $request    = new \WP_REST_Request( 'GET', '/ems/v1/events' );
         $request->set_param( 'tab', 'upcoming' );
         $response = $controller->list_events( $request );
@@ -1076,7 +1079,10 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         // Expect assignment to team 202
         $team_members->shouldReceive( 'assign' )->once()->with( 202, 4001, 1, 0 )->andReturn( 15 );
 
-        $controller = $this->create_controller( null, $expeditions, $teams, $team_members );
+        $explorers = \Mockery::mock( OSM_Explorer_Repository::class );
+        $explorers->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
+        $controller = $this->create_controller( null, $expeditions, $teams, $team_members, $explorers );
         
         $request = $this->json_request( [
             'scout_ids'  => [ 4001 ],
@@ -1139,7 +1145,10 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         // Assign to 203
         $team_members->shouldReceive( 'assign' )->once()->with( 203, 4001, 1, 0 )->andReturn( 16 );
 
-        $controller = $this->create_controller( null, $expeditions, $teams, $team_members );
+        $explorers = \Mockery::mock( OSM_Explorer_Repository::class );
+        $explorers->shouldReceive( 'find_by_scout_id' )->andReturn( null );
+
+        $controller = $this->create_controller( null, $expeditions, $teams, $team_members, $explorers );
         
         $request = $this->json_request( [
             'scout_ids'  => [ 4001 ],

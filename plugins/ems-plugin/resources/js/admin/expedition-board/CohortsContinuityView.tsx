@@ -31,8 +31,10 @@ export interface CohortsContinuityViewProps {
   nonce: string;
   units: any[];
   cohorts: any[];
+  trainingEvents?: MatrixEvent[];
   practiceEvents: MatrixEvent[];
   qualifierEvents: MatrixEvent[];
+  trainingExplorers?: MatrixExplorer[];
   practiceExplorers: MatrixExplorer[];
   qualifierExplorers: MatrixExplorer[];
   onRefreshAll: () => Promise<void>;
@@ -122,8 +124,10 @@ export default function CohortsContinuityView({
   nonce,
   units,
   cohorts: teams,
+  trainingEvents = [],
   practiceEvents,
   qualifierEvents,
+  trainingExplorers = [],
   practiceExplorers,
   qualifierExplorers,
   onRefreshAll,
@@ -141,7 +145,7 @@ export default function CohortsContinuityView({
   const [districtFilter, setDistrictFilter] = useState('all');
   const [unitFilter, setUnitFilter] = useState('all');
   const [asnFilter, setAsnFilter] = useState('all');
-  const [stageFilter, setStageFilter] = useState<'all' | 'practice' | 'qualifier'>('all');
+  const [stageFilter, setStageFilter] = useState<'all' | 'training' | 'practice' | 'qualifier'>('all');
   const [groupByUnit, setGroupByUnit] = useState(false);
   const [hideAllocated, setHideAllocated] = useState(true);
   const [viewMode, setViewModeState] = useState<'by_event' | 'matched'>(readStoredViewMode);
@@ -170,7 +174,7 @@ export default function CohortsContinuityView({
     signupId: number;
     scoutId: number;
     name: string;
-    stage: 'practice' | 'qualifier';
+    stage: 'training' | 'practice' | 'qualifier';
   } | null>(null);
   const [moveTargetTeamId, setMoveTargetTeamId] = useState<string>('');
   const [draggedMember, setDraggedMember] = useState<{
@@ -178,20 +182,21 @@ export default function CohortsContinuityView({
     signupId: number;
     scoutId: number;
     name: string;
-    stage: 'practice' | 'qualifier';
+    stage: 'training' | 'practice' | 'qualifier';
   } | null>(null);
   const [dropTargetTeamId, setDropTargetTeamId] = useState<number | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
 
   const allEvents = useMemo(
     () => [
+      ...trainingEvents.map((e) => ({ ...e, stage: 'training' as const })),
       ...practiceEvents.map((e) => ({ ...e, stage: 'practice' as const })),
       ...qualifierEvents.map((e) => ({ ...e, stage: 'qualifier' as const })),
     ],
-    [practiceEvents, qualifierEvents]
+    [trainingEvents, practiceEvents, qualifierEvents]
   );
 
-  // Merge practice & qualifier explorers keyed by expedition_signup_id
+  // Merge training, practice & qualifier explorers keyed by expedition_signup_id
   const mergedExplorers = useMemo(() => {
     const map = new Map<
       number,
@@ -203,6 +208,7 @@ export default function CohortsContinuityView({
         unit_name: string;
         district: string;
         team_preferences: string;
+        trainingAvail: string[];
         practiceAvail: string[];
         qualifierAvail: string[];
         has_asn: boolean;
@@ -230,6 +236,7 @@ export default function CohortsContinuityView({
         unit_name: exp.unit_name || 'Unassigned',
         district: exp.district || '',
         team_preferences: exp.team_preferences || '',
+        trainingAvail: [],
         practiceAvail: exp.available_events || [],
         qualifierAvail: [],
         has_asn: exp.has_asn,
@@ -259,6 +266,7 @@ export default function CohortsContinuityView({
           unit_name: exp.unit_name || 'Unassigned',
           district: exp.district || '',
           team_preferences: exp.team_preferences || '',
+          trainingAvail: [],
           practiceAvail: [],
           qualifierAvail: exp.available_events || [],
           has_asn: exp.has_asn,
@@ -271,21 +279,54 @@ export default function CohortsContinuityView({
       }
     }
 
+    for (const exp of trainingExplorers) {
+      const id = exp.expedition_signup_id;
+      if (!id) continue;
+      const existing = map.get(id);
+      if (existing) {
+        existing.trainingAvail = exp.available_events || [];
+        if (existing.confirmed_preferences.length === 0) {
+          existing.confirmed_preferences = extractEdges(exp);
+        }
+      } else {
+        map.set(id, {
+          expedition_signup_id: id,
+          scout_id: exp.scout_id,
+          first_name: exp.first_name,
+          last_name: exp.last_name,
+          unit_name: exp.unit_name || 'Unassigned',
+          district: exp.district || '',
+          team_preferences: exp.team_preferences || '',
+          trainingAvail: exp.available_events || [],
+          practiceAvail: [],
+          qualifierAvail: [],
+          has_asn: exp.has_asn,
+          additional_support_needs: exp.additional_support_needs || '',
+          asn_validated: exp.asn_validated ?? null,
+          first_aid_status: exp.first_aid_status || 'none',
+          first_aid_expiry: exp.first_aid_expiry ?? null,
+          confirmed_preferences: extractEdges(exp),
+        });
+      }
+    }
+
     return Array.from(map.values());
-  }, [practiceExplorers, qualifierExplorers]);
+  }, [trainingExplorers, practiceExplorers, qualifierExplorers]);
 
   const assignmentMaps = useMemo(() => {
+    const train = new Map<number, string>();
     const prac = new Map<number, string>();
     const qual = new Map<number, string>();
     for (const t of teams) {
       for (const m of t.members || []) {
         const sid = Number(m.expedition_signup_id || 0);
         if (sid <= 0) continue;
-        if (t.stage === 'practice') prac.set(sid, t.name);
+        if (t.stage === 'training') train.set(sid, t.name);
+        else if (t.stage === 'practice') prac.set(sid, t.name);
         else qual.set(sid, t.name);
       }
     }
-    return { prac, qual };
+    return { train, prac, qual };
   }, [teams]);
 
   const uniqueDistricts = useMemo(
@@ -368,9 +409,11 @@ export default function CohortsContinuityView({
   const filteredPool = useMemo(() => {
     return mergedExplorers
       .filter((exp) => {
+        const inTrain = assignmentMaps.train.has(exp.expedition_signup_id);
         const inPrac = assignmentMaps.prac.has(exp.expedition_signup_id);
         const inQual = assignmentMaps.qual.has(exp.expedition_signup_id);
         if (hideAllocated) {
+          if (stageFilter === 'training' && inTrain) return false;
           if (stageFilter === 'practice' && inPrac) return false;
           if (stageFilter === 'qualifier' && inQual) return false;
           if (stageFilter === 'all' && inPrac && inQual) return false;
@@ -455,13 +498,13 @@ export default function CohortsContinuityView({
 
   const scoreEventForExplorers = (
     eventCode: string,
-    stage: 'practice' | 'qualifier',
-    explorersList: Array<{ first_name: string; last_name: string; practiceAvail: string[]; qualifierAvail: string[] }>
+    stage: 'training' | 'practice' | 'qualifier',
+    explorersList: Array<{ first_name: string; last_name: string; trainingAvail: string[]; practiceAvail: string[]; qualifierAvail: string[] }>
   ) => {
     const unavailableNames: string[] = [];
     let availableCount = 0;
     for (const ex of explorersList) {
-      const avail = stage === 'practice' ? ex.practiceAvail : ex.qualifierAvail;
+      const avail = stage === 'training' ? ex.trainingAvail : stage === 'practice' ? ex.practiceAvail : ex.qualifierAvail;
       if (avail.includes(eventCode)) {
         availableCount += 1;
       } else {
@@ -917,15 +960,16 @@ export default function CohortsContinuityView({
               value={newTeamExpId}
               onChange={(e) => setNewTeamExpId(e.target.value)}
             >
-              <option value="">Select Practice or Qualifier event…</option>
+              <option value="">Select event…</option>
               {allEvents.map((ev) => {
                 const score =
-                  selectedExplorers.length > 0
+                  selectedExplorers.length > 0 && ev.stage !== 'training'
                     ? scoreEventForExplorers(ev.event_code, ev.stage, selectedExplorers)
                     : null;
+                const stageTag = ev.stage === 'training' ? 'Training' : ev.stage === 'practice' ? 'Practice' : 'Qualifier';
                 return (
                   <option key={ev.id} value={String(ev.id)}>
-                    [{ev.stage === 'practice' ? 'Practice' : 'Qualifier'}] {ev.event_code} — {ev.title} ({formatDateShort(ev.start_date)})
+                    [{stageTag}] {ev.event_code} — {ev.title} ({formatDateShort(ev.start_date)})
                     {score ? ` · ${score.availableCount}/${score.total} avail` : ''}
                   </option>
                 );
@@ -974,7 +1018,7 @@ export default function CohortsContinuityView({
             </div>
 
             <div className="ems-btn-group" role="group" aria-label="Stage Filter">
-              {(['all', 'practice', 'qualifier'] as const).map((st) => (
+              {(['all', 'training', 'practice', 'qualifier'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -986,7 +1030,7 @@ export default function CohortsContinuityView({
                     }
                   }}
                 >
-                  {st === 'all' ? 'All Stages' : st === 'practice' ? 'Practice' : 'Qualifier'}
+                  {st === 'all' ? 'All Stages' : st === 'training' ? 'Training' : st === 'practice' ? 'Practice' : 'Qualifier'}
                 </button>
               ))}
             </div>
@@ -1119,8 +1163,8 @@ export default function CohortsContinuityView({
             );
           };
 
-          const eventLookup = new Map<number, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
-          const eventByCode = new Map<string, MatrixEvent & { stage: 'practice' | 'qualifier' }>();
+          const eventLookup = new Map<number, MatrixEvent & { stage: 'training' | 'practice' | 'qualifier' }>();
+          const eventByCode = new Map<string, MatrixEvent & { stage: 'training' | 'practice' | 'qualifier' }>();
           for (const ev of allEvents) {
             eventLookup.set(ev.id, ev);
             if (ev.event_code) {
@@ -1137,7 +1181,8 @@ export default function CohortsContinuityView({
           })();
 
           const resolveTeamLevel = (t: any): AwardLevel => {
-            const tStage: 'practice' | 'qualifier' = t.stage === 'qualifier' ? 'qualifier' : 'practice';
+            const tStage: 'training' | 'practice' | 'qualifier' =
+              t.stage === 'training' ? 'training' : t.stage === 'qualifier' ? 'qualifier' : 'practice';
             const expId = Number(t.expedition_id || 0);
             const evMeta =
               (expId > 0 ? eventLookup.get(expId) : undefined) ||
@@ -1163,9 +1208,11 @@ export default function CohortsContinuityView({
             ).length;
             const faOk = faCount >= 2;
             const teamLevel = resolveTeamLevel(team);
+            const isTraining = team.stage === 'training';
             const isPractice = team.stage === 'practice';
-            const teamStage: 'practice' | 'qualifier' = isPractice ? 'practice' : 'qualifier';
-            const moveTargetEvents = (isPractice ? practiceEvents : qualifierEvents).filter((ev) => {
+            const teamStage: 'training' | 'practice' | 'qualifier' = isTraining ? 'training' : isPractice ? 'practice' : 'qualifier';
+            const stageEventsPool = isTraining ? trainingEvents : isPractice ? practiceEvents : qualifierEvents;
+            const moveTargetEvents = stageEventsPool.filter((ev) => {
               if (Number(ev.id) === Number(team.expedition_id)) return false;
               const evLevel = String(ev.level || '').toLowerCase();
               const tLevel = String(teamLevel || '').toLowerCase();
@@ -1777,6 +1824,7 @@ export default function CohortsContinuityView({
             return (
               <div className="ems-teams-paired-list" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                 {activeLevelEntries.map(({ lvl, teamsInLevel }) => {
+                  const trainingList = teamsInLevel.filter((t) => t.stage === 'training');
                   const practiceList = teamsInLevel.filter((t) => t.stage === 'practice');
                   const qualifierList = teamsInLevel.filter((t) => t.stage === 'qualifier');
                   const usedQualIds = new Set<number>();
@@ -1862,6 +1910,18 @@ export default function CohortsContinuityView({
                           {unpairedQuals.map((q) => renderTeamCard(q))}
                         </div>
                       )}
+                      {trainingList.length > 0 && (
+                        <div className="ems-paired-card">
+                          <div className="ems-paired-card__header">
+                            <span>
+                              <strong>Training Events</strong> (no paired qualifier required)
+                            </span>
+                          </div>
+                          <div className="ems-teams-compact-grid">
+                            {trainingList.map((t) => renderTeamCard(t))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1881,14 +1941,15 @@ export default function CohortsContinuityView({
                     event_title: string;
                     start_date: string;
                     end_date: string;
-                    stage: 'practice' | 'qualifier';
+                    stage: 'training' | 'practice' | 'qualifier';
                     level: AwardLevel;
                     teams: any[];
                   }
                 >();
 
                 for (const team of teamsInLevel) {
-                  const stageVal: 'practice' | 'qualifier' = team.stage === 'qualifier' ? 'qualifier' : 'practice';
+                  const stageVal: 'training' | 'practice' | 'qualifier' =
+                    team.stage === 'training' ? 'training' : team.stage === 'qualifier' ? 'qualifier' : 'practice';
                   const expId = Number(team.expedition_id || 0);
                   const evMeta =
                     (expId > 0 ? eventLookup.get(expId) : undefined) ||
@@ -1913,8 +1974,9 @@ export default function CohortsContinuityView({
                   group.teams.push(team);
                 }
 
+                const stageOrder = { training: 0, practice: 1, qualifier: 2 } as const;
                 const eventGroups = Array.from(eventGroupsMap.values()).sort((a, b) => {
-                  if (a.stage !== b.stage) return a.stage === 'practice' ? -1 : 1;
+                  if (a.stage !== b.stage) return stageOrder[a.stage] - stageOrder[b.stage];
                   const dateCmp = a.start_date.localeCompare(b.start_date);
                   if (dateCmp !== 0) return dateCmp;
                   return a.event_code.localeCompare(b.event_code);
@@ -1929,6 +1991,7 @@ export default function CohortsContinuityView({
                   teamsInLevel,
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     {eventGroups.map((group) => {
+                      const isTraining = group.stage === 'training';
                       const isPractice = group.stage === 'practice';
                       const totalExplorers = group.teams.reduce((sum, t) => sum + (t.members?.length || 0), 0);
                       const dateLabel = group.start_date
@@ -1964,8 +2027,8 @@ export default function CohortsContinuityView({
                               </span>
                               <span
                                 style={{
-                                  background: isPractice ? '#dbeafe' : '#ede9fe',
-                                  color: isPractice ? '#1e40af' : '#5b21b6',
+                                  background: isTraining ? '#dcfce7' : isPractice ? '#dbeafe' : '#ede9fe',
+                                  color: isTraining ? '#166534' : isPractice ? '#1e40af' : '#5b21b6',
                                   padding: '2px 8px',
                                   borderRadius: '4px',
                                   fontSize: '11px',
@@ -1973,7 +2036,7 @@ export default function CohortsContinuityView({
                                   textTransform: 'uppercase',
                                 }}
                               >
-                                {isPractice ? 'Practice' : 'Qualifier'}
+                                {isTraining ? 'Training' : isPractice ? 'Practice' : 'Qualifier'}
                               </span>
                               {onOpenEvent && group.expedition_id > 0 ? (
                                 <button

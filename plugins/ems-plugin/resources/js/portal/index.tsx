@@ -22,6 +22,7 @@ interface EventData {
     location: string;
     end_location?: string;
     required_first_aid_level: string;
+    route_not_required?: boolean;
     route_deadline?: string;
     route_info?: string;
     whatsapp_explorers?: string | null;
@@ -1270,7 +1271,11 @@ export function PortalApp() {
                                                 <h4 style={{ margin: '0 0 8px 0', color: 'var(--ems-scout-navy)' }}>
                                                     {formatEventCardTitle(ev)}
                                                 </h4>
-                                                {!hasAnyRoute ? (
+                                                {ev.route_not_required ? (
+                                                    <p style={{ color: '#475569', fontStyle: 'italic' }}>
+                                                        No route is required for this event.
+                                                    </p>
+                                                ) : !hasAnyRoute ? (
                                                     <p style={{ color: '#475569', fontStyle: 'italic' }}>
                                                         Route information has not been specified yet and will be added later.
                                                     </p>

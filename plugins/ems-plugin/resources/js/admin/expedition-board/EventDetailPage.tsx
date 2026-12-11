@@ -14,7 +14,7 @@ import { OSMReadOnlyMap } from './OSMReadOnlyMap';
 import { EventRosterPanel } from '../volunteers/EventRosterPanel';
 import { RichTextEditor } from './RichTextEditor';
 import { OSMMapPicker, ActiveWaypointTarget } from './OSMMapPicker';
-import { RouteDeadlineInput, formatRouteDeadlineWithOffset } from './RouteDeadlineInput';
+import { RouteDeadlineInput, formatRouteDeadlineWithOffset, isRouteNotRequired } from './RouteDeadlineInput';
 
 interface EventDetailPageProps {
     event: Expedition;
@@ -263,10 +263,19 @@ const OverviewTab: React.FC<{
                         </div>
                         <div className="ems-summary-kpi">
                             <div className="ems-summary-kpi__label">Route Plans</div>
-                            <div className="ems-summary-kpi__value">{routesApproved}/{allocatedTeams} Approved</div>
-                            <div className="ems-summary-kpi__sub">
-                                Deadline: {formatRouteDeadlineWithOffset(event.ems_route_deadline, event.ems_start_date, formatDate)}
-                            </div>
+                            {isRouteNotRequired(event) ? (
+                                <>
+                                    <div className="ems-summary-kpi__value">No route required</div>
+                                    <div className="ems-summary-kpi__sub">Route submission exempt</div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="ems-summary-kpi__value">{routesApproved}/{allocatedTeams} Approved</div>
+                                    <div className="ems-summary-kpi__sub">
+                                        Deadline: {formatRouteDeadlineWithOffset(event.ems_route_deadline, event.ems_start_date, formatDate)}
+                                    </div>
+                                </>
+                            )}
                         </div>
                         <div className="ems-summary-kpi">
                             <div className="ems-summary-kpi__label">OSM Event</div>
@@ -313,7 +322,10 @@ const OverviewTab: React.FC<{
                                 <FieldVal label="Required Volunteers" value={event.ems_req_volunteers || '0'} />
                                 <FieldVal label="Max Teams" value={maxTeamsNum > 0 ? String(maxTeamsNum) : 'Uncapped'} />
                                 <FieldVal label="OSM Event" value={osmEventDisplay} />
-                                <FieldVal label="Route Status" value={capitalize(event.ems_route_status || 'draft')} />
+                                <FieldVal
+                                    label="Route Status"
+                                    value={isRouteNotRequired(event) ? 'No route required' : capitalize(event.ems_route_status || 'draft')}
+                                />
                             </div>
                         </div>
 
@@ -340,7 +352,8 @@ const RouteTab: React.FC<{ event: Expedition; onUpdated?: (e: Expedition) => voi
     const [activeTarget, setActiveTarget] = useState<ActiveWaypointTarget | null>(null);
     const [formData, setFormData] = useState({
         ems_route_status: event.ems_route_status || 'draft',
-        ems_route_deadline: event.ems_route_deadline || '',
+        ems_route_deadline: isRouteNotRequired(event) ? '' : event.ems_route_deadline || '',
+        ems_route_not_required: isRouteNotRequired(event) ? '1' : '0',
         ems_route_info: event.ems_route_info || '',
     });
 
@@ -350,7 +363,8 @@ const RouteTab: React.FC<{ event: Expedition; onUpdated?: (e: Expedition) => voi
             setActiveTarget(null);
             setFormData({
                 ems_route_status: event.ems_route_status || 'draft',
-                ems_route_deadline: event.ems_route_deadline || '',
+                ems_route_deadline: isRouteNotRequired(event) ? '' : event.ems_route_deadline || '',
+                ems_route_not_required: isRouteNotRequired(event) ? '1' : '0',
                 ems_route_info: event.ems_route_info || '',
             });
         }
@@ -678,6 +692,14 @@ const RouteTab: React.FC<{ event: Expedition; onUpdated?: (e: Expedition) => voi
                         <RouteDeadlineInput
                             startDate={event.ems_start_date}
                             deadline={formData.ems_route_deadline}
+                            noRouteRequired={formData.ems_route_not_required === '1'}
+                            onToggleNoRouteRequired={(checked) =>
+                                setFormData((prev) => ({
+                                    ...prev,
+                                    ems_route_not_required: checked ? '1' : '0',
+                                    ems_route_deadline: checked ? '' : prev.ems_route_deadline,
+                                }))
+                            }
                             onChange={(nextDeadline) =>
                                 setFormData((prev) => ({ ...prev, ems_route_deadline: nextDeadline }))
                             }
@@ -701,11 +723,23 @@ const RouteTab: React.FC<{ event: Expedition; onUpdated?: (e: Expedition) => voi
                 </div>
             ) : (
                 <div className="ems-tab-section">
+                    {isRouteNotRequired(event) && (
+                        <div className="notice notice-info ems-mb-16">
+                            <p>No route is required for this event.</p>
+                        </div>
+                    )}
                     <div className="ems-form-grid-3 ems-mb-16">
-                        <FieldVal label="Route Status" value={capitalize(event.ems_route_status || 'draft')} />
+                        <FieldVal
+                            label="Route Status"
+                            value={isRouteNotRequired(event) ? 'No route required' : capitalize(event.ems_route_status || 'draft')}
+                        />
                         <FieldVal
                             label="Route Deadline"
-                            value={formatRouteDeadlineWithOffset(event.ems_route_deadline, event.ems_start_date, formatDate)}
+                            value={
+                                isRouteNotRequired(event)
+                                    ? 'No route required'
+                                    : formatRouteDeadlineWithOffset(event.ems_route_deadline, event.ems_start_date, formatDate)
+                            }
                         />
                         <FieldVal label="Days Planned" value={`${readOnlyDays.length} day${readOnlyDays.length === 1 ? '' : 's'}`} />
                     </div>
@@ -1361,6 +1395,12 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
             console.error(e);
         }
     };
+
+    useEffect(() => {
+        if (activeTab === 'teams') {
+            refreshTeams();
+        }
+    }, [activeTab, event.ID]);
 
     const tabBtn = (tab: DetailTab, label: string, id: string) => (
         <button id={id} type="button" className={`nav-tab ${activeTab === tab ? 'nav-tab-active' : ''}`} onClick={() => setActiveTab(tab)}>{label}</button>

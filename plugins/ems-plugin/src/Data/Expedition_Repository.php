@@ -56,6 +56,7 @@ class Expedition_Repository {
 			'ems_route_info',
 			'ems_joining_instructions',
 			'ems_route_deadline',
+			'ems_route_not_required',
 			'ems_osm_event_id',
 			'ems_status',
 			'ems_first_aid_level',
@@ -71,6 +72,17 @@ class Expedition_Repository {
 			if ( ! empty( $normalized_days ) ) {
 				update_post_meta( $post_id, 'ems_route_days', wp_json_encode( $normalized_days ) );
 			}
+		}
+
+		if ( array_key_exists( 'ems_route_not_required', $data ) ) {
+			$raw_nr = $data['ems_route_not_required'];
+			$is_nr  = $raw_nr === true || $raw_nr === 1 || $raw_nr === '1' || $raw_nr === 'true';
+			$data['ems_route_not_required'] = $is_nr ? '1' : '0';
+			if ( $is_nr ) {
+				$data['ems_route_deadline'] = '';
+			}
+		} elseif ( isset( $data['ems_type'] ) && $data['ems_type'] === 'training' && empty( $data['ems_route_deadline'] ) ) {
+			$data['ems_route_not_required'] = '1';
 		}
 
 		foreach ( $meta_fields as $key ) {
@@ -126,6 +138,7 @@ class Expedition_Repository {
 			'ems_route_info',
 			'ems_joining_instructions',
 			'ems_route_deadline',
+			'ems_route_not_required',
 			'ems_osm_event_id',
 			'ems_status',
 			'ems_first_aid_level',
@@ -142,6 +155,15 @@ class Expedition_Repository {
 				update_post_meta( $id, 'ems_route_days', wp_json_encode( $normalized_days ) );
 			} else {
 				delete_post_meta( $id, 'ems_route_days' );
+			}
+		}
+
+		if ( array_key_exists( 'ems_route_not_required', $data ) ) {
+			$raw_nr = $data['ems_route_not_required'];
+			$is_nr  = $raw_nr === true || $raw_nr === 1 || $raw_nr === '1' || $raw_nr === 'true';
+			$data['ems_route_not_required'] = $is_nr ? '1' : '0';
+			if ( $is_nr ) {
+				$data['ems_route_deadline'] = '';
 			}
 		}
 
@@ -342,6 +364,7 @@ class Expedition_Repository {
 			'ems_route_info',
 			'ems_joining_instructions',
 			'ems_route_deadline',
+			'ems_route_not_required',
 			'ems_osm_event_id',
 			'ems_status',
 			'ems_first_aid_level',

@@ -71,6 +71,7 @@ class CPT_Registry {
 				'type'   => 'string',
 				'format' => 'date',
 			),
+			'ems_route_not_required'            => array( 'type' => 'string' ),
 			'ems_start_location'                => array( 'type' => 'string' ),
 			'ems_end_location'                  => array( 'type' => 'string' ),
 			'ems_location_name'                 => array( 'type' => 'string' ),

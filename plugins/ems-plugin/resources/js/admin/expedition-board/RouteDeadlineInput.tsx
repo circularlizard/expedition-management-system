@@ -62,20 +62,37 @@ export function formatRouteDeadlineWithOffset(
     return `${formatted} (${n} day${n === 1 ? '' : 's'} prior)`;
 }
 
+export function isRouteNotRequired(event?: {
+    ems_route_not_required?: string | boolean;
+    ems_type?: string;
+    ems_route_deadline?: string;
+}): boolean {
+    if (!event) return false;
+    const raw = event.ems_route_not_required;
+    if (raw === true || raw === '1' || raw === 'true') return true;
+    if (raw === false || raw === '0' || raw === 'false') return false;
+    return event.ems_type === 'training' && !(event.ems_route_deadline || '').trim();
+}
+
 interface RouteDeadlineInputProps {
     startDate?: string;
     deadline: string;
     onChange: (nextDeadline: string) => void;
+    noRouteRequired?: boolean;
+    onToggleNoRouteRequired?: (nextNoRouteRequired: boolean) => void;
     className?: string;
 }
 
 /**
- * Dual input allowing a route deadline to be configured by concrete date or days prior to start.
+ * Dual input allowing a route deadline to be configured by concrete date or days prior to start,
+ * with an optional toggle for route-exempt events.
  */
 export const RouteDeadlineInput: React.FC<RouteDeadlineInputProps> = ({
     startDate,
     deadline,
     onChange,
+    noRouteRequired = false,
+    onToggleNoRouteRequired,
     className = '',
 }) => {
     const [pendingOffset, setPendingOffset] = useState<string>('');
@@ -115,32 +132,50 @@ export const RouteDeadlineInput: React.FC<RouteDeadlineInputProps> = ({
     return (
         <div className={`ems-form-group ${className}`.trim()}>
             <div className="ems-form-label">Route Deadline</div>
-            <div className="ems-route-deadline-row">
-                <input
-                    type="date"
-                    aria-label="Route Deadline Date"
-                    value={deadline}
-                    onChange={(e) => handleDateChange(e.target.value)}
-                    className="ems-form-input ems-route-deadline-date"
-                />
-                <div className="ems-route-deadline-offset">
+            {onToggleNoRouteRequired && (
+                <label className="ems-checkbox-inline ems-route-deadline-exempt-toggle">
                     <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        aria-label="Days Prior to Start"
-                        placeholder="Days prior"
-                        value={derivedOffset}
-                        onChange={(e) => handleOffsetChange(e.target.value)}
-                        className="ems-form-input ems-route-deadline-offset-input"
+                        type="checkbox"
+                        checked={noRouteRequired}
+                        onChange={(e) => onToggleNoRouteRequired(e.target.checked)}
                     />
-                    <span className="ems-meta-text ems-route-deadline-suffix">
-                        days prior
-                    </span>
+                    <span>No route required / No route submission deadline</span>
+                </label>
+            )}
+            {noRouteRequired ? (
+                <div className="ems-meta-text ems-route-deadline-exempt-note">
+                    No route or route submission deadline is required for this event.
                 </div>
-            </div>
-            {!startDate && (
-                <span className="ems-meta-text">Set start date to calculate due date from offset.</span>
+            ) : (
+                <>
+                    <div className="ems-route-deadline-row">
+                        <input
+                            type="date"
+                            aria-label="Route Deadline Date"
+                            value={deadline}
+                            onChange={(e) => handleDateChange(e.target.value)}
+                            className="ems-form-input ems-route-deadline-date"
+                        />
+                        <div className="ems-route-deadline-offset">
+                            <input
+                                type="number"
+                                min={0}
+                                step={1}
+                                aria-label="Days Prior to Start"
+                                placeholder="Days prior"
+                                value={derivedOffset}
+                                onChange={(e) => handleOffsetChange(e.target.value)}
+                                className="ems-form-input ems-route-deadline-offset-input"
+                            />
+                            <span className="ems-meta-text ems-route-deadline-suffix">
+                                days prior
+                            </span>
+                        </div>
+                    </div>
+                    {!startDate && (
+                        <span className="ems-meta-text">Set start date to calculate due date from offset.</span>
+                    )}
+                </>
             )}
         </div>
     );

@@ -110,4 +110,42 @@ describe('EventForm', () => {
         fireEvent.change(screen.getByLabelText(/Max Teams/i), { target: { value: '5' } });
         expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument();
     });
+
+    it('defaults No route required for training events, hides deadline inputs, and allows manual override', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({ ID: 55, ems_event_code: 'H-TR1', ems_type: 'training' }),
+        });
+        const onSaved = vi.fn();
+
+        render(<EventForm seasonId={1} onSaved={onSaved} />);
+
+        const typeSelect = screen.getByLabelText('Type') as HTMLSelectElement;
+        fireEvent.change(typeSelect, { target: { value: 'training' } });
+
+        const noRouteCheckbox = screen.getByLabelText(/No route required/i) as HTMLInputElement;
+        expect(noRouteCheckbox.checked).toBe(true);
+        expect(screen.queryByLabelText('Route Deadline Date')).not.toBeInTheDocument();
+        expect(screen.getByText(/No route or route submission deadline is required for this event/i)).toBeInTheDocument();
+
+        // Manual override re-enables the deadline inputs
+        fireEvent.click(noRouteCheckbox);
+        expect(noRouteCheckbox.checked).toBe(false);
+        expect(screen.getByLabelText('Route Deadline Date')).toBeInTheDocument();
+
+        // Toggle back on and submit
+        fireEvent.click(noRouteCheckbox);
+        fireEvent.change(screen.getByLabelText('Event Code *'), { target: { value: 'H-TR1' } });
+        fireEvent.change(screen.getByLabelText('Start Date *'), { target: { value: '2027-04-10' } });
+        fireEvent.change(screen.getByLabelText('End Date *'), { target: { value: '2027-04-12' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalled();
+            const call = (global.fetch as any).mock.calls[0];
+            const body = JSON.parse(call[1].body);
+            expect(body.ems_route_not_required).toBe('1');
+            expect(body.ems_route_deadline).toBe('');
+        });
+    });
 });

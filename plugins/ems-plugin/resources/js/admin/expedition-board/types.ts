@@ -71,6 +71,7 @@ export interface Expedition {
     ems_joining_instructions?: string;
     ems_route_days?: ExpeditionRouteDay[];
     ems_route_deadline?: string;
+    ems_route_not_required?: string | boolean;
     ems_osm_event_id?: number | string;
     ems_status?: string;
     ems_route_status?: string;

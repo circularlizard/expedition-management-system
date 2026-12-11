@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Expedition, OSMEvent } from './types';
-import { RouteDeadlineInput } from './RouteDeadlineInput';
+import { RouteDeadlineInput, isRouteNotRequired } from './RouteDeadlineInput';
 
 interface EventFormProps {
     seasonId: number;
@@ -51,6 +51,7 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
         ems_route_info: '',
         ems_joining_instructions: '',
         ems_route_deadline: '',
+        ems_route_not_required: '0',
         ems_status: 'active',
         ems_route_status: 'draft',
         ems_osm_event_id: '',
@@ -60,9 +61,11 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const [initialFormData, setInitialFormData] = useState<Record<string, string> | null>(null);
+    const [routeOverrideManual, setRouteOverrideManual] = useState(false);
 
     useEffect(() => {
         if (initialEvent) {
+            const routeNotRequired = isRouteNotRequired(initialEvent);
             const populated: Record<string, string> = {
                 post_title: initialEvent.post_title || '',
                 ems_event_code: initialEvent.ems_event_code || '',
@@ -87,7 +90,8 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                 ems_end_location: initialEvent.ems_end_location || '',
                 ems_route_info: initialEvent.ems_route_info || '',
                 ems_joining_instructions: initialEvent.ems_joining_instructions || '',
-                ems_route_deadline: initialEvent.ems_route_deadline || '',
+                ems_route_deadline: routeNotRequired ? '' : initialEvent.ems_route_deadline || '',
+                ems_route_not_required: routeNotRequired ? '1' : '0',
                 ems_status: initialEvent.ems_status || 'active',
                 ems_route_status: initialEvent.ems_route_status || 'draft',
                 ems_osm_event_id: String(initialEvent.ems_osm_event_id || ''),
@@ -96,6 +100,7 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
             };
             setFormData(populated);
             setInitialFormData(populated);
+            setRouteOverrideManual(false);
         }
     }, [initialEvent]);
 
@@ -108,12 +113,23 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
         
-        if (name === 'ems_start_date' && value) {
+        if (name === 'ems_type' && !routeOverrideManual) {
+            const isTraining = value === 'training';
+            setFormData((prev) => ({
+                ...prev,
+                ems_type: value,
+                ems_route_not_required: isTraining ? '1' : '0',
+                ems_route_deadline: isTraining
+                    ? ''
+                    : prev.ems_route_deadline || (prev.ems_start_date ? calculateDefaultRouteDeadline(prev.ems_start_date) : ''),
+            }));
+            setErrors((prev) => ({ ...prev, ems_type: '' }));
+        } else if (name === 'ems_start_date' && value) {
             const defaultDeadline = calculateDefaultRouteDeadline(value);
             setFormData((prev) => ({
                 ...prev,
                 ems_start_date: value,
-                ems_route_deadline: prev.ems_route_deadline || defaultDeadline
+                ems_route_deadline: prev.ems_route_not_required === '1' ? '' : prev.ems_route_deadline || defaultDeadline
             }));
             setErrors((prev) => ({ ...prev, ems_start_date: '' }));
         } else {
@@ -292,6 +308,17 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                         <RouteDeadlineInput
                             startDate={formData.ems_start_date}
                             deadline={formData.ems_route_deadline}
+                            noRouteRequired={formData.ems_route_not_required === '1'}
+                            onToggleNoRouteRequired={(checked) => {
+                                setRouteOverrideManual(true);
+                                setFormData((prev) => ({
+                                    ...prev,
+                                    ems_route_not_required: checked ? '1' : '0',
+                                    ems_route_deadline: checked
+                                        ? ''
+                                        : prev.ems_route_deadline || (prev.ems_start_date ? calculateDefaultRouteDeadline(prev.ems_start_date) : ''),
+                                }));
+                            }}
                             onChange={(nextDeadline) =>
                                 setFormData((prev) => ({ ...prev, ems_route_deadline: nextDeadline }))
                             }

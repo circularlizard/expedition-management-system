@@ -351,4 +351,58 @@ describe('EventDetailPage Tab Functions', () => {
             expect(body.ems_route_deadline).toBe('2026-06-14');
         });
     });
+
+    it('shows No route required on Overview and Route tab when route-exempt', () => {
+        const trainingEvent = {
+            ...mockEvent,
+            ems_type: 'training' as const,
+            ems_route_not_required: '1',
+            ems_route_deadline: '',
+        };
+
+        render(<EventDetailPage event={trainingEvent} onBack={() => {}} />);
+
+        expect(screen.getAllByText('No route required').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByText('Route submission exempt')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByText('Route'));
+        expect(screen.getByText('No route is required for this event.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit Route' }));
+        expect(screen.queryByLabelText('Route Deadline Date')).not.toBeInTheDocument();
+    });
+
+    it('renders hydrated team members on the Teams tab matching team member counts', async () => {
+        const hydratedTeams = [
+            {
+                ID: 201,
+                post_title: 'Team A',
+                ems_team_code: 'H-SP1-A',
+                ems_team_number: 1,
+                event_id: 10,
+                member_count: 2,
+                members: [
+                    { id: 1, user_id: 0, scout_id: 1001, first_name: 'Alice', last_name: 'Smith', first_aid_level: 'first_response' as const },
+                    { id: 2, user_id: 0, scout_id: 0, expedition_signup_id: 55, first_name: 'Ben', last_name: 'Jones', first_aid_level: 'none' as const },
+                ],
+            },
+        ];
+
+        (global.fetch as any).mockResolvedValue({
+            ok: true,
+            json: async () => hydratedTeams,
+        });
+
+        render(<EventDetailPage event={{ ...mockEvent, teams: hydratedTeams }} onBack={() => {}} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
+
+        await waitFor(() => {
+            expect(screen.getByText('H-SP1-A')).toBeInTheDocument();
+            expect(screen.getByText('2 members')).toBeInTheDocument();
+            expect(screen.getByText('Alice Smith')).toBeInTheDocument();
+            expect(screen.getByText('Ben Jones')).toBeInTheDocument();
+        });
+        expect(screen.queryByText('No members yet.')).not.toBeInTheDocument();
+    });
 });

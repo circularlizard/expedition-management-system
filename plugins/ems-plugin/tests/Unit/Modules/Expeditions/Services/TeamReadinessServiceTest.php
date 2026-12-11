@@ -276,4 +276,68 @@ class TeamReadinessServiceTest extends EMSTestCase {
 		$this->assertSame( 1, $rows[0]['training_summary']['complete'] );
 		$this->assertSame( 1, $rows[0]['training_summary']['unlinked_oidc'] );
 	}
+
+	public function test_route_exempt_expedition_skips_route_deadline_and_cutoff_warnings(): void {
+		$team_post = (object) array(
+			'ID'          => 503,
+			'post_type'   => 'team',
+			'post_status' => 'publish',
+			'post_title'  => 'H-TR1-A',
+			'post_parent' => 103,
+		);
+
+		Functions\when( 'get_posts' )->justReturn( array( $team_post ) );
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( int $post_id, string $key, bool $single = false ) {
+				if ( $post_id === 503 && $key === 'ems_team_code' ) {
+					return 'H-TR1-A';
+				}
+				return '';
+			}
+		);
+
+		$wpdb         = \Mockery::mock( 'wpdb' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static fn( $q ) => $q );
+		$wpdb->shouldReceive( 'get_results' )->andReturn( array() );
+
+		$cohorts = \Mockery::mock( CohortRepository::class );
+		$cohorts->shouldReceive( 'listByFilters' )->andReturn( array() );
+		$cohort_members = \Mockery::mock( CohortMemberRepository::class );
+
+		$exp_103 = array(
+			'ID'                     => 103,
+			'post_title'             => 'Hillwalking Training 1',
+			'ems_level'              => 'silver',
+			'ems_transport'          => 'hillwalking',
+			'ems_type'               => 'training',
+			'ems_event_code'         => 'H-TR1',
+			'ems_start_date'         => '2026-01-10',
+			'ems_route_not_required' => '1',
+			'ems_route_deadline'     => '',
+		);
+		$expeditions = \Mockery::mock( Expedition_Repository::class );
+		$expeditions->shouldReceive( 'get_by_id' )->with( 103 )->andReturn( $exp_103 );
+
+		$route_submissions = \Mockery::mock( Route_Submission_Repository::class );
+		$training          = \Mockery::mock( TrainingComplianceInterface::class );
+		$training->shouldReceive( 'is_available' )->andReturn( false );
+
+		$service = new TeamReadinessService(
+			$wpdb,
+			$cohorts,
+			$cohort_members,
+			$expeditions,
+			$route_submissions,
+			$training
+		);
+
+		$rows = $service->getReadiness();
+
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'not_required', $rows[0]['route_plan']['status'] );
+		$this->assertNull( $rows[0]['route_plan']['cutoff_date'] );
+		$this->assertNull( $rows[0]['route_plan']['days_until_cutoff'] );
+		$this->assertFalse( $rows[0]['route_plan']['is_past_cutoff'] );
+	}
 }

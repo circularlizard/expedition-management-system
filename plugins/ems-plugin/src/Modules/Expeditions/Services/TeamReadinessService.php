@@ -134,8 +134,9 @@ class TeamReadinessService {
 					'stage'            => $stage,
 					'expedition_id'    => $expedition_id > 0 ? $expedition_id : null,
 					'expedition_code'  => $expedition !== null ? (string) ( $expedition['ems_event_code'] ?? $expedition['ems_expedition_code'] ?? '' ) : '',
-					'expedition_title' => $expedition !== null ? (string) ( $expedition['post_title'] ?? '' ) : '',
-					'expedition_date'  => $expedition_date,
+					'expedition_title'   => $expedition !== null ? (string) ( $expedition['post_title'] ?? '' ) : '',
+					'expedition_date'    => $expedition_date,
+					'route_not_required' => $this->isExpeditionRouteNotRequired( $expedition, $stage ),
 				),
 				$members,
 				$tutor_active
@@ -231,7 +232,8 @@ class TeamReadinessService {
 		$member_count    = count( $enriched_members );
 		$size_valid      = $member_count >= 4 && $member_count <= 7;
 		$first_aid_valid = $first_aid_count >= 2;
-		$route_plan      = $this->evaluateRoutePlan( $team_post_id, $expedition_date );
+		$route_not_required = ! empty( $meta['route_not_required'] );
+		$route_plan         = $this->evaluateRoutePlan( $team_post_id, $expedition_date, $route_not_required );
 
 		return array_merge(
 			$meta,
@@ -357,11 +359,40 @@ class TeamReadinessService {
 	}
 
 	/**
+	 * Determine whether the expedition has opted out of route submissions / deadlines.
+	 *
+	 * @param array<string, mixed>|null $expedition
+	 */
+	private function isExpeditionRouteNotRequired( ?array $expedition, string $stage ): bool {
+		if ( $expedition === null ) {
+			return false;
+		}
+		$flag = trim( (string) ( $expedition['ems_route_not_required'] ?? '' ) );
+		if ( $flag === '1' ) {
+			return true;
+		}
+		if ( $flag === '0' ) {
+			return false;
+		}
+		$deadline = trim( (string) ( $expedition['ems_route_deadline'] ?? '' ) );
+		return $stage === 'training' && $deadline === '';
+	}
+
+	/**
 	 * Evaluate Route Plan submission status and 14-day cutoff countdown.
 	 *
 	 * @return array{version: int, status: string, cutoff_date: ?string, days_until_cutoff: ?int, is_past_cutoff: bool}
 	 */
-	private function evaluateRoutePlan( ?int $team_post_id, string $expedition_date ): array {
+	private function evaluateRoutePlan( ?int $team_post_id, string $expedition_date, bool $route_not_required = false ): array {
+		if ( $route_not_required ) {
+			return array(
+				'version'           => 0,
+				'status'            => 'not_required',
+				'cutoff_date'       => null,
+				'days_until_cutoff' => null,
+				'is_past_cutoff'    => false,
+			);
+		}
 		$version = 0;
 		$status  = 'not_started';
 

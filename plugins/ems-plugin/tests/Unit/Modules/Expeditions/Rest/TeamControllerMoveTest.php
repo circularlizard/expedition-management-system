@@ -417,4 +417,60 @@ class TeamControllerMoveTest extends EMSTestCase {
 		$this->assertSame( 1, $data['re_notify_count'] );
 		$this->assertSame( array(), $data['errors'] );
 	}
+
+	public function test_list_teams_preserves_training_stage_for_training_events(): void {
+		$team_post = (object) array(
+			'ID'          => 90,
+			'post_type'   => 'team',
+			'post_status' => 'publish',
+			'post_title'  => 'H-TR1-A',
+			'post_parent' => 301,
+		);
+
+		Functions\when( 'get_posts' )->justReturn( array( $team_post ) );
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( int $post_id, string $key, bool $single = false ) {
+				if ( $post_id === 90 && $key === 'ems_team_code' ) {
+					return 'H-TR1-A';
+				}
+				if ( $post_id === 301 ) {
+					return match ( $key ) {
+						'ems_level'      => 'silver',
+						'ems_transport'  => 'hillwalking',
+						'ems_type'       => 'training',
+						'ems_event_code' => 'H-TR1',
+						'ems_start_date' => '2027-04-10',
+						default          => '',
+					};
+				}
+				return '';
+			}
+		);
+		Functions\when( 'get_the_title' )->justReturn( 'Hillwalking Training 1' );
+		Functions\when( 'get_option' )->justReturn( array() );
+
+		global $wpdb;
+		$wpdb         = \Mockery::mock( 'wpdb' );
+		$wpdb->prefix = 'wp_';
+		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static fn( $q ) => $q );
+		$wpdb->shouldReceive( 'get_results' )->andReturn( array() );
+
+		$controller = new TeamController(
+			\Mockery::mock( Expedition_Repository::class ),
+			\Mockery::mock( Team_Repository::class ),
+			\Mockery::mock( Team_Member_Repository::class )
+		);
+
+		$req = new \WP_REST_Request();
+		$req->set_param( 'dofe_level', 'silver' );
+		$req->set_param( 'transport_mode', 'foot' );
+
+		$res  = $controller->list_teams( $req );
+		$data = $res->get_data();
+
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertCount( 1, $data );
+		$this->assertSame( 'training', $data[0]['stage'] );
+		$this->assertSame( 'H-TR1-A', $data[0]['team_code'] );
+	}
 }

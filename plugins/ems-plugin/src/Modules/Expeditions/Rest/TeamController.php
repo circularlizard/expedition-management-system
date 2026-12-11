@@ -442,7 +442,11 @@ class TeamController {
 			$ev_level     = strtolower( trim( (string) get_post_meta( $exp_id, 'ems_level', true ) ) );
 			$ev_transport = $this->normalize_transport( (string) ( get_post_meta( $exp_id, 'ems_transport', true ) ?: 'foot' ) );
 			$ev_type      = strtolower( trim( (string) get_post_meta( $exp_id, 'ems_type', true ) ) );
-			$stage        = ( $ev_type === 'practice' ) ? 'practice' : 'qualifier';
+			$stage        = match ( $ev_type ) {
+				'training' => 'training',
+				'practice' => 'practice',
+				default    => 'qualifier',
+			};
 
 			if ( $filter_level !== '' && $ev_level !== $filter_level && $ev_level !== 'multiple' ) {
 				continue;

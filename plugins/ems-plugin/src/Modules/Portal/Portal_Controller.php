@@ -650,6 +650,10 @@ class Portal_Controller {
 			$whatsapp_meta_key = ( $access_type === 'parent' ) ? 'ems_expedition_whatsapp_parents' : 'ems_expedition_whatsapp_explorers';
 			$whatsapp_link     = get_post_meta( $expedition_id, $whatsapp_meta_key, true ) ?: null;
 
+			$route_deadline_raw = get_post_meta( $expedition_id, 'ems_route_deadline', true ) ?: '';
+			$route_nr_flag      = (string) get_post_meta( $expedition_id, 'ems_route_not_required', true );
+			$route_not_required = ( $route_nr_flag === '1' ) || ( $route_nr_flag !== '0' && $type === 'training' && $route_deadline_raw === '' );
+
 			$event_data = array(
 				'id'                       => $expedition_id,
 				'name'                     => $expedition_post->post_title,
@@ -663,7 +667,8 @@ class Portal_Controller {
 				'level'                    => $level,
 				'event_code'               => get_post_meta( $expedition_id, 'ems_event_code', true ) ?: get_post_meta( $expedition_id, 'ems_expedition_code', true ) ?: '',
 				'required_first_aid_level' => get_post_meta( $expedition_id, 'ems_first_aid_level', true ) ?: 'none',
-				'route_deadline'           => get_post_meta( $expedition_id, 'ems_route_deadline', true ) ?: '',
+				'route_not_required'       => $route_not_required,
+				'route_deadline'           => $route_not_required ? '' : $route_deadline_raw,
 				'route_info'               => get_post_meta( $expedition_id, 'ems_route_info', true ) ?: get_post_meta( $expedition_id, 'ems_expedition_route_info', true ) ?: '',
 				'whatsapp_explorers'       => get_post_meta( $expedition_id, 'ems_expedition_whatsapp_explorers', true ) ?: null,
 				'whatsapp_parents'         => get_post_meta( $expedition_id, 'ems_expedition_whatsapp_parents', true ) ?: null,

@@ -201,7 +201,7 @@ describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
 
     await waitFor(() => {
       const postCall = fetchMock.mock.calls.find(
-        ([callUrl, callInit]) => callUrl.endsWith('/teams') && callInit?.method === 'POST'
+        (c: any[]) => String(c[0]).endsWith('/teams') && c[1]?.method === 'POST'
       );
       expect(postCall).toBeTruthy();
       const body = JSON.parse(String(postCall![1]?.body));
@@ -212,5 +212,86 @@ describe('CohortsContinuityView — Event-Scoped Team Builder', () => {
     });
 
     expect(onRefreshAll).toHaveBeenCalled();
+  });
+
+  it('supports selecting and creating teams for training events without paired qualifiers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ id: 88, name: 'H-TR1-B' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onFeedback = vi.fn();
+
+    const trainingEvents: MatrixEvent[] = [
+      {
+        id: 301,
+        event_code: 'H-TR1',
+        title: 'Hillwalking Training Weekend',
+        level: 'silver',
+        type: 'training',
+        transport: 'hillwalking',
+        start_date: '2027-04-10',
+        end_date: '2027-04-12',
+        teams: [],
+      },
+    ];
+
+    const trainingTeams = [
+      {
+        id: 77,
+        team_post_id: 77,
+        name: 'H-TR1-A',
+        team_code: 'H-TR1-A',
+        expedition_id: 301,
+        expedition_code: 'H-TR1',
+        expedition_title: 'Hillwalking Training Weekend',
+        stage: 'training',
+        dofe_level: 'silver',
+        start_date: '2027-04-10',
+        members: [],
+      },
+    ];
+
+    render(
+      <CohortsContinuityView
+        level="silver"
+        transport="hillwalking"
+        rootUrl="https://example.com/wp-json/ems/v1"
+        nonce="test-nonce"
+        units={[]}
+        cohorts={trainingTeams}
+        trainingEvents={trainingEvents}
+        practiceEvents={mockPracticeEvents}
+        qualifierEvents={mockQualifierEvents}
+        trainingExplorers={[]}
+        practiceExplorers={[]}
+        qualifierExplorers={[]}
+        onRefreshAll={onRefreshAll}
+        onFeedback={onFeedback}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Training' })).toBeInTheDocument();
+    const eventSelect = screen.getByLabelText(/Select event for new team/i);
+    expect(eventSelect.innerHTML).toContain('[Training] H-TR1');
+
+    fireEvent.change(eventSelect, { target: { value: '301' } });
+    fireEvent.click(screen.getByRole('button', { name: /Create Team/i }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        (c: any[]) => String(c[0]).endsWith('/teams') && c[1]?.method === 'POST'
+      );
+      expect(postCall).toBeTruthy();
+      expect(JSON.parse(String(postCall![1]?.body))).toEqual({
+        expedition_id: 301,
+        team_code: '',
+      });
+    });
+
+    // Training team renders cleanly without "Copy to Qualifier"
+    expect(screen.getByRole('heading', { name: 'H-TR1-A' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy to Qualifier/i })).not.toBeInTheDocument();
   });
 });

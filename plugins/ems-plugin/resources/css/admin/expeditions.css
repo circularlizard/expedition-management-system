@@ -1656,6 +1656,19 @@
     white-space: nowrap;
 }
 
+.ems-route-deadline-exempt-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.ems-route-deadline-exempt-note {
+    font-style: italic;
+}
+
 
 
 

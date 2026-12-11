@@ -49,8 +49,10 @@ export default function CohortPlanningMatrix({
 
   // ── Data State ──────────────────────────────────────────────────────────────
   const [cohorts, setCohorts] = useState<Cohort[]>([]);
+  const [trainingEvents, setTrainingEvents] = useState<MatrixEvent[]>([]);
   const [practiceEvents, setPracticeEvents] = useState<MatrixEvent[]>([]);
   const [qualifierEvents, setQualifierEvents] = useState<MatrixEvent[]>([]);
+  const [trainingExplorers, setTrainingExplorers] = useState<MatrixExplorer[]>([]);
   const [practiceExplorers, setPracticeExplorers] = useState<MatrixExplorer[]>([]);
   const [qualifierExplorers, setQualifierExplorers] = useState<MatrixExplorer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -78,6 +80,11 @@ export default function CohortPlanningMatrix({
       dofe_level: level,
       transport_mode: transportMode,
     });
+    const trainingParams = new URLSearchParams({
+      level,
+      transport,
+      type: 'training',
+    });
     const practiceParams = new URLSearchParams({
       level,
       transport,
@@ -90,8 +97,11 @@ export default function CohortPlanningMatrix({
     });
 
     try {
-      const [cohortsResp, practiceResp, qualifyingResp] = await Promise.all([
+      const [cohortsResp, trainingResp, practiceResp, qualifyingResp] = await Promise.all([
         fetch(`${rootUrl}/teams-builder?${cohortParams.toString()}`, {
+          headers: { 'X-WP-Nonce': nonce },
+        }),
+        fetch(`${rootUrl}/planning-board/matrix?${trainingParams.toString()}`, {
           headers: { 'X-WP-Nonce': nonce },
         }),
         fetch(`${rootUrl}/planning-board/matrix?${practiceParams.toString()}`, {
@@ -112,13 +122,16 @@ export default function CohortPlanningMatrix({
         throw new Error(`Failed to load qualifying matrix (HTTP ${qualifyingResp.status})`);
       }
 
-      const [cohortsData, practiceData, qualifyingData] = await Promise.all([
+      const [cohortsData, trainingData, practiceData, qualifyingData] = await Promise.all([
         cohortsResp.json(),
+        trainingResp.ok ? trainingResp.json() : Promise.resolve({ events: [], explorers: [] }),
         practiceResp.json(),
         qualifyingResp.json(),
       ]);
 
       setCohorts(Array.isArray(cohortsData) ? cohortsData : []);
+      setTrainingEvents(Array.isArray(trainingData?.events) ? trainingData.events : []);
+      setTrainingExplorers(Array.isArray(trainingData?.explorers) ? trainingData.explorers : []);
       setPracticeEvents(Array.isArray(practiceData?.events) ? practiceData.events : []);
       setPracticeExplorers(Array.isArray(practiceData?.explorers) ? practiceData.explorers : []);
       setQualifierEvents(Array.isArray(qualifyingData?.events) ? qualifyingData.events : []);
@@ -274,8 +287,10 @@ export default function CohortPlanningMatrix({
             nonce={nonce}
             units={units}
             cohorts={cohorts}
+            trainingEvents={trainingEvents}
             practiceEvents={practiceEvents}
             qualifierEvents={qualifierEvents}
+            trainingExplorers={trainingExplorers}
             practiceExplorers={practiceExplorers}
             qualifierExplorers={qualifierExplorers}
             onRefreshAll={fetchAllData}
