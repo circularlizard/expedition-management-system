@@ -168,6 +168,25 @@ export const RichTextContent: React.FC<{ html?: string | null; className?: strin
     return <div className={className} dangerouslySetInnerHTML={{ __html: safe }} />;
 };
 
+export const DEFAULT_CHANGE_RESPONSE_NOTICE =
+    'If your plans change, you can update your response any time before {{deadline}}.';
+
+export function formatChangeResponseNotice(
+    template?: string | null,
+    deadlineRaw?: string | null
+): string {
+    const formattedDeadline = deadlineRaw ? formatOrdinalDate(deadlineRaw) : '';
+    const raw = (template || '').trim() || DEFAULT_CHANGE_RESPONSE_NOTICE;
+    const replacement = formattedDeadline || 'the communicated response deadline';
+    if (raw.includes('{{deadline}}')) {
+        return raw.replace(/\{\{deadline\}\}/g, replacement);
+    }
+    if (formattedDeadline && !raw.includes(formattedDeadline)) {
+        return `${raw} (Response deadline: ${formattedDeadline})`;
+    }
+    return raw;
+}
+
 export const CodeTokens: React.FC<{ value?: string | null; className?: string }> = ({
     value,
     className,

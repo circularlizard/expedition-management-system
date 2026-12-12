@@ -137,7 +137,7 @@ describe('OfferConfirmApp', () => {
         fireEvent.click(submitQueryBtn);
 
         await waitFor(() => {
-            expect(screen.getByText(/Response Recorded: Queried/i)).toBeDefined();
+            expect(screen.getByText(/Response Recorded: Query Sent/i)).toBeDefined();
         });
 
         expect(global.fetch).toHaveBeenLastCalledWith(
@@ -197,25 +197,37 @@ describe('OfferConfirmApp', () => {
         );
     });
 
-    it('renders expired and superseded error states with a link to [ems-portal]', async () => {
+    it('renders locked status callout with disabled response buttons when expired and error state when superseded', async () => {
         window.history.pushState({}, '', '/expedition-offer/?t=tok_exp');
 
         (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
             ok: true,
             json: async () =>
                 makeOfferDTO({
+                    offer_status: 'accepted',
+                    communicated_deadline: '2027-01-06',
                     is_expired: true,
                     can_respond: false,
                     block_reason: 'The place offer hard cutoff has passed.',
                 }),
         });
 
-        const { unmount } = render(<OfferConfirmApp />);
+        const { container, unmount } = render(<OfferConfirmApp />);
 
         await waitFor(() => {
-            expect(screen.getByText(/Offer Link Expired/i)).toBeDefined();
+            expect(screen.getByText(/has passed and changes are now locked/i)).toBeDefined();
         });
-        expect(screen.getByText(/The place offer hard cutoff has passed./i)).toBeDefined();
+        expect(container.querySelector('.ems-offer-status-badge')).toBeNull();
+        expect(screen.getByText(/Current status:/i)).toBeDefined();
+        expect(screen.getByText('Accepted')).toBeDefined();
+        expect(screen.getByText(/The response deadline \(6th January 2027\) has passed/i)).toBeDefined();
+        expect(screen.getByRole('link', { name: 'expeditions@sesscouts.org.uk' })).toHaveAttribute(
+            'href',
+            'mailto:expeditions@sesscouts.org.uk'
+        );
+        expect((screen.getByRole('button', { name: 'Accept' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Query' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByRole('link', { name: /Go to Expedition Portal/i }).getAttribute('href')).toBe(
             'https://example.com/expedition-portal/'
         );
@@ -277,15 +289,18 @@ describe('OfferConfirmApp', () => {
                     communicated_deadline: '2027-01-15',
                     offer_acceptance_declaration:
                         '<p>Please confirm:</p><ul><li><strong>Practice</strong> attendance</li><li><a href="https://example.com/terms">Terms</a></li></ul>',
-                    offer_decline_disclaimer: 'You can change your mind before 15th January 2027.',
+                    offer_change_response_notice: 'You can update your response any time before {{deadline}}.',
                 }),
         });
 
         const { container } = render(<OfferConfirmApp />);
 
         expect(await screen.findByText('Respond by 15th January 2027')).toBeDefined();
+        expect(container.querySelector('.ems-offer-status-badge')).toBeNull();
         expect(screen.getByText('14 March 2027 (09:00 – 16:00)')).toBeDefined();
         expect(screen.getByRole('link', { name: 'Go to Expedition Portal' })).toBeDefined();
+        expect(screen.getByText(/Current status:/i)).toBeDefined();
+        expect(screen.getByText('Pending Response')).toBeDefined();
 
         // Non-wrapping team code tokens
         const codeTokens = Array.from(container.querySelectorAll('.ems-code-token')).map((el) => el.textContent);
@@ -294,10 +309,11 @@ describe('OfferConfirmApp', () => {
         // Rich-text bullet list & link
         expect(container.querySelector('.ems-offer-declaration-box__text ul li')).not.toBeNull();
         expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://example.com/terms');
+        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
 
-        // Switch to Decline: notice shown without a checkbox, prominent Confirm Decline button
+        // Switch to Decline: unified callout remains above buttons, prominent Confirm Decline button without checkbox
         fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
-        expect(screen.getByText('You can change your mind before 15th January 2027.')).toBeDefined();
+        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
         expect(screen.queryByRole('checkbox')).toBeNull();
         const declineBtn = screen.getByRole('button', { name: 'Confirm Decline' });
         expect(declineBtn.className).toContain('ems-btn-scout-decline');

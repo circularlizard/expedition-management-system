@@ -435,6 +435,7 @@ export interface PublicOfferTokenDTO {
   communicated_deadline: string | null;
   offer_acceptance_declaration: string;
   offer_decline_disclaimer?: string | null;
+  offer_change_response_notice?: string | null;
   is_expired: boolean;
   is_superseded: boolean;
   can_respond: boolean;

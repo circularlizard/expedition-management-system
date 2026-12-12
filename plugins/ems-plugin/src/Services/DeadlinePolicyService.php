@@ -14,6 +14,8 @@ class DeadlinePolicyService {
 	public const DEFAULT_OFFER_ACCEPTANCE_DECLARATION = 'I confirm that the participant will attend both the Practice and Qualifying expeditions, that parent/carer consent is given (where applicable), and that all required OSM payments and medical/consent details will be completed by the stated deadlines.';
 	public const OPTION_OFFER_DECLINE_DISCLAIMER = 'ems_offer_decline_disclaimer';
 	public const DEFAULT_OFFER_DECLINE_DISCLAIMER = 'If your plans change, you can update your response any time before the communicated response deadline.';
+	public const OPTION_OFFER_CHANGE_RESPONSE_NOTICE = 'ems_offer_change_response_notice';
+	public const DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE = 'If your plans change, you can update your response any time before {{deadline}}.';
 
 	/**
 	 * Default policy configuration.
@@ -89,6 +91,9 @@ class DeadlinePolicyService {
 		if ( array_key_exists( 'offer_decline_disclaimer', $input ) ) {
 			$this->save_offer_decline_disclaimer( (string) $input['offer_decline_disclaimer'] );
 		}
+		if ( array_key_exists( 'offer_change_response_notice', $input ) ) {
+			$this->save_offer_change_response_notice( (string) $input['offer_change_response_notice'] );
+		}
 		return $this->get_policies();
 	}
 
@@ -162,6 +167,31 @@ class DeadlinePolicyService {
 			return self::DEFAULT_OFFER_DECLINE_DISCLAIMER;
 		}
 		update_option( self::OPTION_OFFER_DECLINE_DISCLAIMER, $clean );
+		return $clean;
+	}
+
+	/**
+	 * Returns the shared configurable Place Offer change-of-mind notice text.
+	 */
+	public function get_offer_change_response_notice(): string {
+		$raw = trim( (string) get_option( self::OPTION_OFFER_CHANGE_RESPONSE_NOTICE, '' ) );
+		if ( $raw !== '' ) {
+			return $raw;
+		}
+		$legacy = trim( (string) get_option( self::OPTION_OFFER_DECLINE_DISCLAIMER, '' ) );
+		return $legacy !== '' ? $legacy : self::DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE;
+	}
+
+	/**
+	 * Saves the shared Place Offer change-of-mind notice rich text.
+	 */
+	public function save_offer_change_response_notice( string $notice ): string {
+		$clean = $this->sanitize_rich_text( $notice );
+		if ( $clean === '' ) {
+			delete_option( self::OPTION_OFFER_CHANGE_RESPONSE_NOTICE );
+			return self::DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE;
+		}
+		update_option( self::OPTION_OFFER_CHANGE_RESPONSE_NOTICE, $clean );
 		return $clean;
 	}
 

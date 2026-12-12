@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { CodeTokens, formatOrdinalDate, RichTextContent } from '../shared/offerFormatUtils';
+import {
+    CodeTokens,
+    formatChangeResponseNotice,
+    formatOrdinalDate,
+    RichTextContent,
+} from '../shared/offerFormatUtils';
 import { OfferAction, OfferConfirmConfig, OfferRespondResponseDTO, PublicOfferTokenDTO } from './types';
 
 function getConfig(): OfferConfirmConfig {
@@ -26,7 +31,7 @@ function formatOfferStatus(status: string): string {
         case 'accepted':
             return 'Accepted';
         case 'queried':
-            return 'Queried';
+            return 'Query Sent';
         case 'declined':
             return 'Declined';
         default:
@@ -175,25 +180,20 @@ export const OfferConfirmApp: React.FC = () => {
                         <div className="ems-offer-confirm-eyebrow">Scouts Scotland · SEEE DofE Expeditions</div>
                         <h1 className="ems-offer-confirm-title">Expedition Place Offer</h1>
                     </div>
-                    {offer && (
+                    {offer && offer.communicated_deadline && (
                         <div className="ems-offer-confirm-badges">
-                            <span className={`ems-offer-status-badge ems-offer-status-badge--${(offer.offer_status || 'pending').toLowerCase()}`}>
-                                {formatOfferStatus(offer.offer_status)}
+                            <span
+                                className="ems-portal-deadline-pill"
+                                style={
+                                    offer.is_expired
+                                        ? { background: '#fee2e2', color: '#991b1b', borderColor: '#fecaca' }
+                                        : undefined
+                                }
+                            >
+                                {offer.is_expired
+                                    ? `Closed ${formatOrdinalDate(offer.communicated_deadline)}`
+                                    : `Respond by ${formatOrdinalDate(offer.communicated_deadline)}`}
                             </span>
-                            {offer.communicated_deadline && (
-                                <span
-                                    className="ems-portal-deadline-pill"
-                                    style={
-                                        offer.is_expired
-                                            ? { background: '#fee2e2', color: '#991b1b', borderColor: '#fecaca' }
-                                            : undefined
-                                    }
-                                >
-                                    {offer.is_expired
-                                        ? `Closed ${formatOrdinalDate(offer.communicated_deadline)}`
-                                        : `Respond by ${formatOrdinalDate(offer.communicated_deadline)}`}
-                                </span>
-                            )}
                         </div>
                     )}
                 </div>
@@ -277,8 +277,18 @@ export const OfferConfirmApp: React.FC = () => {
                                 <p>
                                     Thank you. Your response has been saved and a confirmation receipt has been sent to your registered email address.
                                 </p>
+                                {!offer.is_expired && (
+                                    <div className="ems-offer-change-notice" role="note">
+                                        <RichTextContent
+                                            html={formatChangeResponseNotice(
+                                                offer.offer_change_response_notice || offer.offer_decline_disclaimer,
+                                                offer.communicated_deadline
+                                            )}
+                                        />
+                                    </div>
+                                )}
                                 <a className="ems-btn-scout-primary ems-offer-portal-link" href={config.portalUrl}>
-                                    View in Expedition Portal
+                                    Go to Expedition Portal
                                 </a>
                             </div>
                         ) : offer.is_superseded ? (
@@ -292,18 +302,7 @@ export const OfferConfirmApp: React.FC = () => {
                                     Go to Expedition Portal
                                 </a>
                             </div>
-                        ) : offer.is_expired ? (
-                            <div className="ems-offer-confirm-alert ems-offer-confirm-alert--error" role="alert">
-                                <strong>Offer Link Expired</strong>
-                                <p>
-                                    {offer.block_reason ||
-                                        'The deadline to respond via this link has passed. Please log in to the Expedition Portal or contact the Expedition Team.'}
-                                </p>
-                                <a className="ems-btn-scout-primary ems-offer-portal-link" href={config.portalUrl}>
-                                    Go to Expedition Portal
-                                </a>
-                            </div>
-                        ) : !canRespond(offer) ? (
+                        ) : offer.actor_role === 'explorer' ? (
                             <div className="ems-offer-confirm-alert ems-offer-confirm-alert--info" role="status">
                                 <strong>Response Already Recorded ({formatOfferStatus(offer.offer_status)})</strong>
                                 <p>
@@ -316,40 +315,65 @@ export const OfferConfirmApp: React.FC = () => {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} className="ems-offer-confirm-form">
-                                {offer.offer_status !== 'pending' && (
-                                    <div className="ems-offer-confirm-alert ems-offer-confirm-alert--info">
-                                        Current recorded status: <strong>{formatOfferStatus(offer.offer_status)}</strong>. You may update your response below.
+                                {canRespond(offer) ? (
+                                    <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
+                                        <span className="ems-offer-status-callout__status">
+                                            Current status: <strong>{formatOfferStatus(offer.offer_status)}</strong>.{' '}
+                                        </span>
+                                        <RichTextContent
+                                            html={formatChangeResponseNotice(
+                                                offer.offer_change_response_notice ||
+                                                    offer.offer_decline_disclaimer ||
+                                                    'You may update your response below any time before {{deadline}}.',
+                                                offer.communicated_deadline
+                                            )}
+                                            className="ems-offer-status-callout__notice"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="ems-offer-status-callout ems-offer-status-callout--locked" role="alert">
+                                        <span>
+                                            Current status: <strong>{formatOfferStatus(offer.offer_status)}</strong>. The response deadline
+                                            {offer.communicated_deadline
+                                                ? ` (${formatOrdinalDate(offer.communicated_deadline)})`
+                                                : ''}{' '}
+                                            has passed and changes are now locked. Please email{' '}
+                                            <a href="mailto:expeditions@sesscouts.org.uk">expeditions@sesscouts.org.uk</a> if you need to request any changes.
+                                        </span>
                                     </div>
                                 )}
 
                                 <div className="ems-offer-confirm-mode-group" role="group" aria-label="Choose your response">
                                     <button
                                         type="button"
-                                        className={`ems-offer-mode-btn ${selectedAction === 'accept' ? 'is-selected is-accept' : ''}`}
-                                        aria-pressed={selectedAction === 'accept'}
+                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'accept' ? 'is-selected is-accept' : ''}`}
+                                        aria-pressed={canRespond(offer) && selectedAction === 'accept'}
+                                        disabled={!canRespond(offer)}
                                         onClick={() => handleActionChange('accept')}
                                     >
                                         Accept
                                     </button>
                                     <button
                                         type="button"
-                                        className={`ems-offer-mode-btn ${selectedAction === 'query' ? 'is-selected is-query' : ''}`}
-                                        aria-pressed={selectedAction === 'query'}
+                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'query' ? 'is-selected is-query' : ''}`}
+                                        aria-pressed={canRespond(offer) && selectedAction === 'query'}
+                                        disabled={!canRespond(offer)}
                                         onClick={() => handleActionChange('query')}
                                     >
                                         Query
                                     </button>
                                     <button
                                         type="button"
-                                        className={`ems-offer-mode-btn ${selectedAction === 'decline' ? 'is-selected is-decline' : ''}`}
-                                        aria-pressed={selectedAction === 'decline'}
+                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'decline' ? 'is-selected is-decline' : ''}`}
+                                        aria-pressed={canRespond(offer) && selectedAction === 'decline'}
+                                        disabled={!canRespond(offer)}
                                         onClick={() => handleActionChange('decline')}
                                     >
                                         Decline
                                     </button>
                                 </div>
 
-                                {selectedAction === 'accept' && (
+                                {canRespond(offer) && selectedAction === 'accept' && (
                                     <div className="ems-offer-declaration-box">
                                         <div className="ems-offer-declaration-box__title">Acceptance Declaration</div>
                                         <RichTextContent
@@ -370,7 +394,7 @@ export const OfferConfirmApp: React.FC = () => {
                                     </div>
                                 )}
 
-                                {selectedAction === 'query' && (
+                                {canRespond(offer) && selectedAction === 'query' && (
                                     <div className="ems-portal-query-box">
                                         <label htmlFor="ems-offer-query-note" className="ems-offer-note-label">
                                             Query / Availability Details <span aria-hidden="true">*</span>
@@ -388,16 +412,8 @@ export const OfferConfirmApp: React.FC = () => {
                                     </div>
                                 )}
 
-                                {selectedAction === 'decline' && (
+                                {canRespond(offer) && selectedAction === 'decline' && (
                                     <div className="ems-portal-query-box">
-                                        <div className="ems-offer-decline-notice" role="note">
-                                            <RichTextContent
-                                                html={
-                                                    offer.offer_decline_disclaimer ||
-                                                    'If your plans change, you can update your response any time before the communicated response deadline.'
-                                                }
-                                            />
-                                        </div>
                                         <label htmlFor="ems-offer-decline-note" className="ems-offer-note-label">
                                             Reason for declining (optional)
                                         </label>
@@ -419,7 +435,7 @@ export const OfferConfirmApp: React.FC = () => {
                                 )}
 
                                 <div className="ems-offer-confirm-submit-row">
-                                    {selectedAction === 'accept' && (
+                                    {canRespond(offer) && selectedAction === 'accept' && (
                                         <button
                                             type="submit"
                                             className="ems-btn-scout-primary"
@@ -428,7 +444,7 @@ export const OfferConfirmApp: React.FC = () => {
                                             {submitting ? 'Submitting…' : 'Confirm Acceptance'}
                                         </button>
                                     )}
-                                    {selectedAction === 'query' && (
+                                    {canRespond(offer) && selectedAction === 'query' && (
                                         <button
                                             type="submit"
                                             className="ems-btn-scout-secondary"
@@ -437,7 +453,7 @@ export const OfferConfirmApp: React.FC = () => {
                                             {submitting ? 'Submitting…' : 'Submit Query'}
                                         </button>
                                     )}
-                                    {selectedAction === 'decline' && (
+                                    {canRespond(offer) && selectedAction === 'decline' && (
                                         <button
                                             type="submit"
                                             className="ems-btn-scout-decline"

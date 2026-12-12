@@ -6,6 +6,7 @@ import { ModuleErrorBoundary } from '../shared/ModuleErrorBoundary';
 import {
     CodeTokens,
     compareChronologicalEvents,
+    formatChangeResponseNotice,
     formatDateRange,
     formatOrdinalDate,
     RichTextContent,
@@ -121,6 +122,7 @@ interface OfferRecord {
     offer_responded_at?: string | null;
     offer_acceptance_declaration?: string;
     offer_decline_disclaimer?: string;
+    offer_change_response_notice?: string;
     deadline?: {
         allowed: boolean;
         communicated_date: string | null;
@@ -903,6 +905,17 @@ export function PortalApp() {
                                                                                         DEFAULT_ACCEPTANCE_DECLARATION
                                                                                     }
                                                                                     className="ems-offer-declaration-box__text"
+                                                                                />
+                                                                            </div>
+                                                                        )}
+                                                                        {canRespond && (
+                                                                            <div className="ems-offer-change-notice" role="note">
+                                                                                <RichTextContent
+                                                                                    html={formatChangeResponseNotice(
+                                                                                        offer.offer_change_response_notice ||
+                                                                                            offer.offer_decline_disclaimer,
+                                                                                        displayDeadlineDate
+                                                                                    )}
                                                                                 />
                                                                             </div>
                                                                         )}

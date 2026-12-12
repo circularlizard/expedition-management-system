@@ -1506,6 +1506,16 @@ class Settings_Page {
 			}
 		}
 
+		if ( isset( $post_data['ems_offer_change_response_notice'] ) ) {
+			$raw_notice = (string) $post_data['ems_offer_change_response_notice'];
+			$notice     = function_exists( 'wp_unslash' ) ? (string) wp_unslash( $raw_notice ) : $raw_notice;
+			if ( method_exists( $service, 'save_offer_change_response_notice' ) ) {
+				$service->save_offer_change_response_notice( $notice );
+			} else {
+				update_option( 'ems_offer_change_response_notice', $notice );
+			}
+		}
+
 		if ( isset( $post_data['ems_offer_decline_disclaimer'] ) ) {
 			$raw_disclaimer = (string) $post_data['ems_offer_decline_disclaimer'];
 			$disclaimer     = function_exists( 'wp_unslash' ) ? (string) wp_unslash( $raw_disclaimer ) : $raw_disclaimer;
@@ -1527,12 +1537,12 @@ class Settings_Page {
 		if ( trim( $declaration ) === '' ) {
 			$declaration = $default_declaration;
 		}
-		$default_decline_notice = \EMS\Services\DeadlinePolicyService::DEFAULT_OFFER_DECLINE_DISCLAIMER;
-		$decline_notice         = method_exists( $service, 'get_offer_decline_disclaimer' )
-			? (string) $service->get_offer_decline_disclaimer()
-			: (string) get_option( 'ems_offer_decline_disclaimer', $default_decline_notice );
-		if ( trim( $decline_notice ) === '' ) {
-			$decline_notice = $default_decline_notice;
+		$default_change_notice = \EMS\Services\DeadlinePolicyService::DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE;
+		$change_notice         = method_exists( $service, 'get_offer_change_response_notice' )
+			? (string) $service->get_offer_change_response_notice()
+			: (string) get_option( 'ems_offer_change_response_notice', $default_change_notice );
+		if ( trim( $change_notice ) === '' ) {
+			$change_notice = $default_change_notice;
 		}
 		?>
 		<form method="post">
@@ -1610,18 +1620,18 @@ class Settings_Page {
 					</tr>
 					<tr>
 						<th scope="row">
-							<label for="ems_offer_decline_disclaimer">
-								<?php esc_html_e( 'Place Offer Decline Notice', 'ems-plugin' ); ?>
+							<label for="ems_offer_change_response_notice">
+								<?php esc_html_e( 'Place Offer Change-of-Mind Notice', 'ems-plugin' ); ?>
 							</label>
 						</th>
 						<td>
 							<?php
 							if ( function_exists( 'wp_editor' ) ) {
 								wp_editor(
-									$decline_notice,
-									'ems_offer_decline_disclaimer',
+									$change_notice,
+									'ems_offer_change_response_notice',
 									array(
-										'textarea_name' => 'ems_offer_decline_disclaimer',
+										'textarea_name' => 'ems_offer_change_response_notice',
 										'textarea_rows' => 4,
 										'media_buttons' => false,
 										'teeny'         => false,
@@ -1635,16 +1645,16 @@ class Settings_Page {
 							} else {
 								?>
 								<textarea
-									id="ems_offer_decline_disclaimer"
-									name="ems_offer_decline_disclaimer"
+									id="ems_offer_change_response_notice"
+									name="ems_offer_change_response_notice"
 									rows="3"
 									class="large-text"
-								><?php echo esc_textarea( $decline_notice ); ?></textarea>
+								><?php echo esc_textarea( $change_notice ); ?></textarea>
 								<?php
 							}
 							?>
 							<p class="description">
-								<?php esc_html_e( 'Notice displayed inside the Decline panel (supports bullet lists, bold text, and links; no checkbox required) explaining that recipients can change their mind before the communicated response deadline.', 'ems-plugin' ); ?>
+								<?php esc_html_e( 'Shared notice displayed across acceptance, decline, and portal offer states (supports {{deadline}} placeholder, bullet lists, bold text, and links; no checkbox required).', 'ems-plugin' ); ?>
 							</p>
 						</td>
 					</tr>

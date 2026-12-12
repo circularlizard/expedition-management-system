@@ -124,6 +124,7 @@ class Public_Offer_Token_Controller {
 				'block_reason'                 => $blockReason,
 				'offer_acceptance_declaration' => $this->deadline_policy->get_offer_acceptance_declaration(),
 				'offer_decline_disclaimer'     => $this->deadline_policy->get_offer_decline_disclaimer(),
+				'offer_change_response_notice' => $this->deadline_policy->get_offer_change_response_notice(),
 			),
 			200
 		);

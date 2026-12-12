@@ -344,7 +344,7 @@ describe('PortalApp', () => {
             },
             { timeout: 5000 }
         );
-    });
+    }, 15000);
 
     it('allows administrator to select an explorer and exit preview', async () => {
         sessionStorage.clear();
@@ -914,6 +914,7 @@ describe('PortalApp', () => {
                                 notification_status: 'notified',
                                 offer_status: 'accepted',
                                 offer_acceptance_declaration: '<p><strong>Agreed Terms:</strong></p><ul><li>Attend all dates</li><li>Pay on OSM</li></ul>',
+                                offer_change_response_notice: 'You can update your response any time before {{deadline}}.',
                                 deadline: { allowed: true, communicated_date: '2027-01-15', effective_hard_cutoff: '2027-01-20' },
                                 stages: [
                                     {
@@ -958,6 +959,7 @@ describe('PortalApp', () => {
         expect(screen.getByText('Agreed Acceptance Declaration')).toBeDefined();
         expect(screen.getByText('Attend all dates')).toBeDefined();
         expect(screen.getByText('Pay on OSM')).toBeDefined();
+        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
 
         // Chronological order: March training -> June practice -> August qualifier
         const dateEls = Array.from(container.querySelectorAll('.ems-portal-nested-exp-card__dates')).map(

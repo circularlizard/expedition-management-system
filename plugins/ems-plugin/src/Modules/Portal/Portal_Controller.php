@@ -1157,6 +1157,7 @@ class Portal_Controller {
 					'deadline'                     => $eval,
 					'offer_acceptance_declaration' => $deadline_svc->get_offer_acceptance_declaration(),
 					'offer_decline_disclaimer'     => $deadline_svc->get_offer_decline_disclaimer(),
+					'offer_change_response_notice' => $deadline_svc->get_offer_change_response_notice(),
 					'stages'                       => array(),
 					'_team_codes'          => array(),
 				);

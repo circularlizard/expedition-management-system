@@ -103,5 +103,10 @@ class DeadlinePolicyServiceTest extends TestCase {
 		$savedNotice = $svc->save_offer_decline_disclaimer( 'You can update your response before the deadline.' );
 		$this->assertSame( 'You can update your response before the deadline.', $svc->get_offer_decline_disclaimer() );
 		$this->assertSame( 'You can update your response before the deadline.', $savedNotice );
+
+		$savedShared = $svc->save_offer_change_response_notice( '<p>Update before <strong>{{deadline}}</strong>.</p><script>alert(1)</script>' );
+		$this->assertStringContainsString( '<p>Update before <strong>{{deadline}}</strong>.</p>', $savedShared );
+		$this->assertStringNotContainsString( '<script>', $savedShared );
+		$this->assertSame( $savedShared, $svc->get_offer_change_response_notice() );
 	}
 }
