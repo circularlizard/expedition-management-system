@@ -311,9 +311,10 @@ describe('OfferConfirmApp', () => {
         expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://example.com/terms');
         expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
 
-        // Switch to Decline: unified callout remains above buttons, prominent Confirm Decline button without checkbox
+        // Switch to Decline: decline notice shown inside panel without checkbox, prominent Confirm Decline button
         fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
-        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
+        expect(container.querySelector('.ems-offer-decline-notice')).not.toBeNull();
+        expect(screen.getAllByText('You can update your response any time before 15th January 2027.').length).toBeGreaterThanOrEqual(1);
         expect(screen.queryByRole('checkbox')).toBeNull();
         const declineBtn = screen.getByRole('button', { name: 'Confirm Decline' });
         expect(declineBtn.className).toContain('ems-btn-scout-decline');

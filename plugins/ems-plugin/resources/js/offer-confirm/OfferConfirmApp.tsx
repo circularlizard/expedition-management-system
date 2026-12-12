@@ -427,6 +427,14 @@ export const OfferConfirmApp: React.FC = () => {
 
                                 {canRespond(offer) && selectedAction === 'decline' && (
                                     <div className="ems-portal-query-box">
+                                        <div className="ems-offer-decline-notice" role="note">
+                                            <RichTextContent
+                                                html={formatChangeResponseNotice(
+                                                    offer.offer_change_response_notice || offer.offer_decline_disclaimer,
+                                                    offer.communicated_deadline
+                                                )}
+                                            />
+                                        </div>
                                         <label htmlFor="ems-offer-decline-note" className="ems-offer-note-label">
                                             Reason for declining (optional)
                                         </label>

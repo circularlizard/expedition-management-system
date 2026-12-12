@@ -1919,21 +1919,10 @@
     opacity: 1;
 }
 
-.ems-portal-root .ems-offer-mode-btn.is-selected.is-accept {
+.ems-portal-root .ems-offer-mode-btn.is-selected,
+.ems-portal-root .ems-offer-mode-btn.is-selected:hover:not(:disabled) {
     border-color: #003982;
     background: #003982;
-    color: #ffffff;
-}
-
-.ems-portal-root .ems-offer-mode-btn.is-selected.is-query {
-    border-color: #006ddf;
-    background: #006ddf;
-    color: #ffffff;
-}
-
-.ems-portal-root .ems-offer-mode-btn.is-selected.is-decline {
-    border-color: #991b1b;
-    background: #991b1b;
     color: #ffffff;
 }
 
