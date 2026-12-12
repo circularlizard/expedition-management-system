@@ -318,4 +318,24 @@ describe('OfferConfirmApp', () => {
         const declineBtn = screen.getByRole('button', { name: 'Confirm Decline' });
         expect(declineBtn.className).toContain('ems-btn-scout-decline');
     });
+
+    it('replaces legacy communicated response deadline phrase with clean up-to date', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_legacy');
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () =>
+                makeOfferDTO({
+                    communicated_deadline: '2027-01-06',
+                    offer_change_response_notice:
+                        'If your plans change, you can update your response any time before the communicated response deadline.',
+                }),
+        });
+
+        render(<OfferConfirmApp />);
+
+        expect(
+            await screen.findByText('If your plans change, you can update your response any time up to 6th January 2027.')
+        ).toBeDefined();
+    });
 });

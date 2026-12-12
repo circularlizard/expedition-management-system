@@ -169,7 +169,7 @@ export const RichTextContent: React.FC<{ html?: string | null; className?: strin
 };
 
 export const DEFAULT_CHANGE_RESPONSE_NOTICE =
-    'If your plans change, you can update your response any time before {{deadline}}.';
+    'You can update your response any time up to {{deadline}}.';
 
 export function formatChangeResponseNotice(
     template?: string | null,
@@ -181,8 +181,16 @@ export function formatChangeResponseNotice(
     if (raw.includes('{{deadline}}')) {
         return raw.replace(/\{\{deadline\}\}/g, replacement);
     }
-    if (formattedDeadline && !raw.includes(formattedDeadline)) {
-        return `${raw} (Response deadline: ${formattedDeadline})`;
+    if (formattedDeadline) {
+        if (/before the communicated response deadline/i.test(raw)) {
+            return raw.replace(/before the communicated response deadline/gi, `up to ${formattedDeadline}`);
+        }
+        if (/the communicated response deadline/i.test(raw)) {
+            return raw.replace(/the communicated response deadline/gi, formattedDeadline);
+        }
+        if (!raw.includes(formattedDeadline)) {
+            return `${raw} Response deadline: ${formattedDeadline}.`;
+        }
     }
     return raw;
 }

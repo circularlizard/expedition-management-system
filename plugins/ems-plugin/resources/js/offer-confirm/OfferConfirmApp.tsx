@@ -317,14 +317,19 @@ export const OfferConfirmApp: React.FC = () => {
                             <form onSubmit={handleSubmit} className="ems-offer-confirm-form">
                                 {canRespond(offer) ? (
                                     <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
-                                        <span className="ems-offer-status-callout__status">
-                                            Current status: <strong>{formatOfferStatus(offer.offer_status)}</strong>.{' '}
-                                        </span>
+                                        <div className="ems-offer-status-callout__header">
+                                            Current status:{' '}
+                                            <span
+                                                className={`ems-offer-status-callout__pill ems-offer-status-callout__pill--${(offer.offer_status || 'pending').toLowerCase()}`}
+                                            >
+                                                {formatOfferStatus(offer.offer_status)}
+                                            </span>
+                                        </div>
                                         <RichTextContent
                                             html={formatChangeResponseNotice(
                                                 offer.offer_change_response_notice ||
                                                     offer.offer_decline_disclaimer ||
-                                                    'You may update your response below any time before {{deadline}}.',
+                                                    'You can update your response any time up to {{deadline}}.',
                                                 offer.communicated_deadline
                                             )}
                                             className="ems-offer-status-callout__notice"
@@ -332,14 +337,22 @@ export const OfferConfirmApp: React.FC = () => {
                                     </div>
                                 ) : (
                                     <div className="ems-offer-status-callout ems-offer-status-callout--locked" role="alert">
-                                        <span>
-                                            Current status: <strong>{formatOfferStatus(offer.offer_status)}</strong>. The response deadline
+                                        <div className="ems-offer-status-callout__header">
+                                            Current status:{' '}
+                                            <span
+                                                className={`ems-offer-status-callout__pill ems-offer-status-callout__pill--${(offer.offer_status || 'pending').toLowerCase()}`}
+                                            >
+                                                {formatOfferStatus(offer.offer_status)}
+                                            </span>
+                                        </div>
+                                        <p className="ems-offer-status-callout__notice">
+                                            The response deadline
                                             {offer.communicated_deadline
                                                 ? ` (${formatOrdinalDate(offer.communicated_deadline)})`
                                                 : ''}{' '}
                                             has passed and changes are now locked. Please email{' '}
                                             <a href="mailto:expeditions@sesscouts.org.uk">expeditions@sesscouts.org.uk</a> if you need to request any changes.
-                                        </span>
+                                        </p>
                                     </div>
                                 )}
 

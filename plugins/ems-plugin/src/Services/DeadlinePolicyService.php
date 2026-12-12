@@ -15,7 +15,7 @@ class DeadlinePolicyService {
 	public const OPTION_OFFER_DECLINE_DISCLAIMER = 'ems_offer_decline_disclaimer';
 	public const DEFAULT_OFFER_DECLINE_DISCLAIMER = 'If your plans change, you can update your response any time before the communicated response deadline.';
 	public const OPTION_OFFER_CHANGE_RESPONSE_NOTICE = 'ems_offer_change_response_notice';
-	public const DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE = 'If your plans change, you can update your response any time before {{deadline}}.';
+	public const DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE = 'You can update your response any time up to {{deadline}}.';
 
 	/**
 	 * Default policy configuration.
@@ -179,7 +179,10 @@ class DeadlinePolicyService {
 			return $raw;
 		}
 		$legacy = trim( (string) get_option( self::OPTION_OFFER_DECLINE_DISCLAIMER, '' ) );
-		return $legacy !== '' ? $legacy : self::DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE;
+		if ( $legacy !== '' && $legacy !== self::DEFAULT_OFFER_DECLINE_DISCLAIMER ) {
+			return $legacy;
+		}
+		return self::DEFAULT_OFFER_CHANGE_RESPONSE_NOTICE;
 	}
 
 	/**
