@@ -405,4 +405,27 @@ describe('EventDetailPage Tab Functions', () => {
         });
         expect(screen.queryByText('No members yet.')).not.toBeInTheDocument();
     });
+
+    it('displays Volunteer Portal visibility and scope tags on the read-only Overview tab', () => {
+        (global.fetch as any).mockResolvedValue({
+            ok: true,
+            json: async () => [],
+        });
+
+        render(
+            <EventDetailPage
+                event={{
+                    ...mockEvent,
+                    _ems_exclude_from_volunteer_portal: '1',
+                    ems_volunteer_scopes: 'pentland, lothian',
+                }}
+                onBack={() => {}}
+            />
+        );
+
+        expect(screen.getByText('Volunteer Portal')).toBeInTheDocument();
+        expect(screen.getByText('Excluded')).toBeInTheDocument();
+        expect(screen.getByText('Volunteer Portal Scope Tags')).toBeInTheDocument();
+        expect(screen.getByText('pentland, lothian')).toBeInTheDocument();
+    });
 });

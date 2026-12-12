@@ -326,6 +326,19 @@ const OverviewTab: React.FC<{
                                     label="Route Status"
                                     value={isRouteNotRequired(event) ? 'No route required' : capitalize(event.ems_route_status || 'draft')}
                                 />
+                                <FieldVal
+                                    label="Volunteer Portal"
+                                    value={
+                                        event._ems_exclude_from_volunteer_portal === true ||
+                                        event._ems_exclude_from_volunteer_portal === '1'
+                                            ? 'Excluded'
+                                            : 'Visible'
+                                    }
+                                />
+                                <FieldVal
+                                    label="Volunteer Portal Scope Tags"
+                                    value={event.ems_volunteer_scopes?.trim() || 'None'}
+                                />
                             </div>
                         </div>
 
