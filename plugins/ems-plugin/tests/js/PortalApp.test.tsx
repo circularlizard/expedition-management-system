@@ -532,14 +532,20 @@ describe('PortalApp', () => {
         render(<PortalApp />);
 
         // 4-tab navigation & default My Expeditions view
-        expect(await screen.findByRole('tab', { name: 'My Expeditions' })).toHaveAttribute('aria-selected', 'true');
+        const tablist = await screen.findByRole('tablist', { name: 'Participant Portal Navigation' });
+        expect(tablist.className).toContain('ems-portal-tabs');
+        expect(screen.getByRole('tab', { name: 'My Expeditions' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('tab', { name: 'Online training' })).toBeDefined();
         expect(screen.getByRole('tab', { name: 'Route Planner' })).toBeDefined();
         expect(screen.getByRole('tab', { name: 'My Sign-ups' })).toBeDefined();
 
-        // Unified Team & Place Offer Card with nested expedition sub-card
-        expect(screen.getByText('Team 1 · Silver · Hillwalking')).toBeDefined();
-        expect(screen.getByText(/Respond by 15th December 2026/)).toBeDefined();
+        // Unified Team & Place Offer Card with clean <Level> <Mode> heading and no duplicate Offer Sent / Respond by pills or repeated Team codes
+        expect(screen.getByRole('heading', { name: 'Silver Hillwalking' })).toBeDefined();
+        expect(screen.queryByText('Team 1 · Silver · Hillwalking')).toBeNull();
+        expect(screen.queryByText(/Team:/i)).toBeNull();
+        expect(screen.queryByText('Offer Sent')).toBeNull();
+        expect(screen.queryByText(/Respond by/i)).toBeNull();
+        expect(screen.getByText('You can update your response any time up to 15th December 2026.')).toBeDefined();
         expect(screen.getByText('Eagles')).toBeDefined();
         expect(screen.getByText('Alice M')).toBeDefined();
         expect(screen.getByText('H-SP2')).toBeDefined();
@@ -842,7 +848,9 @@ describe('PortalApp', () => {
 
         render(<PortalApp />);
 
-        expect(await screen.findByText('Respond by 20th December 2026')).toBeDefined();
+        expect(await screen.findByText('You can update your response any time up to 20th December 2026.')).toBeDefined();
+        expect(screen.queryByText(/Respond by/i)).toBeNull();
+        expect(screen.queryByText('Offer Sent')).toBeNull();
         expect(screen.getByText('Closed 10th November 2026')).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Update Response' })).toBeNull();
     });

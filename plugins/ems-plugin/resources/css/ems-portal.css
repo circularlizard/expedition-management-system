@@ -1032,6 +1032,7 @@
 
     max-width: 1000px;
     margin: 0 auto;
+    padding-bottom: 48px;
     font-family: inherit;
     color: #0f172a;
 }
@@ -1157,6 +1158,43 @@
     border-bottom-color: var(--ems-scout-navy);
     font-weight: 700;
     box-shadow: none;
+}
+
+@media (max-width: 640px) {
+    .ems-portal-root {
+        padding-bottom: 84px;
+    }
+
+    .ems-portal-root .ems-portal-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 6px;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 18px;
+    }
+
+    .ems-portal-root .ems-portal-tab {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 10px 8px;
+        margin-bottom: 0;
+        border-bottom: 0;
+        border-radius: 7px;
+        font-size: 13.5px;
+    }
+
+    .ems-portal-root .ems-portal-tab.is-active {
+        background: #ffffff;
+        color: var(--ems-scout-navy);
+        border-bottom-color: transparent;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
 }
 
 .ems-portal-root .ems-btn-scout-primary {
