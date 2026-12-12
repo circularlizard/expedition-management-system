@@ -3,7 +3,17 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { OSMReadOnlyMap } from '../admin/expedition-board/OSMReadOnlyMap';
 import { ModuleErrorBoundary } from '../shared/ModuleErrorBoundary';
+import {
+    CodeTokens,
+    compareChronologicalEvents,
+    formatDateRange,
+    formatOrdinalDate,
+    RichTextContent,
+} from '../shared/offerFormatUtils';
 import { AdminPreviewBar, PreviewTarget } from './AdminPreviewBar';
+
+const DEFAULT_ACCEPTANCE_DECLARATION =
+    'I confirm that the participant will attend both the Practice and Qualifying expeditions, that parent/carer consent is given (where applicable), and that all required OSM payments and medical/consent details will be completed by the stated deadlines.';
 
 interface Teammate {
     first_name: string;
@@ -109,6 +119,8 @@ interface OfferRecord {
     offer_status: 'pending' | 'accepted' | 'queried' | 'declined';
     offer_query_message?: string | null;
     offer_responded_at?: string | null;
+    offer_acceptance_declaration?: string;
+    offer_decline_disclaimer?: string;
     deadline?: {
         allowed: boolean;
         communicated_date: string | null;
@@ -147,62 +159,6 @@ interface ExplorerDetail {
     can_respond_to_offer?: boolean;
 }
 
-const MONTHS = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-function getOrdinalSuffix(day: number): string {
-    const mod100 = day % 100;
-    if (mod100 >= 11 && mod100 <= 13) return 'th';
-    if (day % 10 === 1) return 'st';
-    if (day % 10 === 2) return 'nd';
-    if (day % 10 === 3) return 'rd';
-    return 'th';
-}
-
-function parseDateParts(raw?: string | null): { day: number; monthIdx: number; year: number } | null {
-    if (!raw) return null;
-    const match = String(raw).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (match) {
-        return {
-            year: Number(match[1]),
-            monthIdx: Number(match[2]) - 1,
-            day: Number(match[3]),
-        };
-    }
-    const parsed = new Date(raw);
-    if (Number.isNaN(parsed.getTime())) return null;
-    return {
-        day: parsed.getDate(),
-        monthIdx: parsed.getMonth(),
-        year: parsed.getFullYear(),
-    };
-}
-
-function formatOrdinalDate(raw?: string | null): string {
-    const parts = parseDateParts(raw);
-    if (!parts) return raw ? String(raw) : '';
-    return `${parts.day}${getOrdinalSuffix(parts.day)} ${MONTHS[parts.monthIdx] || ''} ${parts.year}`;
-}
-
-function formatDateRange(startRaw?: string | null, endRaw?: string | null): string {
-    const s = parseDateParts(startRaw);
-    const e = parseDateParts(endRaw);
-    if (!s && !e) return '';
-    if (s && !e) return formatOrdinalDate(startRaw);
-    if (!s && e) return formatOrdinalDate(endRaw);
-    if (!s || !e) return '';
-
-    if (s.year === e.year && s.monthIdx === e.monthIdx) {
-        if (s.day === e.day) {
-            return `${s.day}${getOrdinalSuffix(s.day)} ${MONTHS[s.monthIdx]} ${s.year}`;
-        }
-        return `${s.day}${getOrdinalSuffix(s.day)}–${e.day}${getOrdinalSuffix(e.day)} ${MONTHS[s.monthIdx]} ${s.year}`;
-    }
-    return `${formatOrdinalDate(startRaw)} – ${formatOrdinalDate(endRaw)}`;
-}
-
 function capitalizeLabel(value?: string | null): string {
     const norm = (value || '').trim();
     if (!norm) return '';
@@ -210,10 +166,27 @@ function capitalizeLabel(value?: string | null): string {
     return norm.charAt(0).toUpperCase() + norm.slice(1).toLowerCase();
 }
 
+function stripRedundantStagePrefix(value: string, stageLabel?: string): string {
+    let out = (value || '').trim();
+    if (!out) return '';
+    const prefixes = ['training', 'practice', 'qualifier', 'qualifying'];
+    if (stageLabel) {
+        prefixes.unshift(stageLabel.trim().toLowerCase());
+    }
+    for (const prefix of prefixes) {
+        const re = new RegExp(`^${prefix}\\s*[·\\-:|]\\s*`, 'i');
+        if (re.test(out)) {
+            out = out.replace(re, '').trim();
+            break;
+        }
+    }
+    return out;
+}
+
 function formatEventCardTitle(ev: EventData): string {
     const code = (ev.event_code || '').trim();
-    const name = (ev.name || '').trim();
     const typeNorm = (ev.type || '').toLowerCase();
+    const name = stripRedundantStagePrefix((ev.name || '').trim(), typeNorm);
     const stageLabel =
         typeNorm === 'practice'
             ? 'Practice Expedition'
@@ -557,9 +530,12 @@ export function PortalApp() {
     }
 
     const expeditionEvents = [
+        ...(explorerDetail?.events?.training || []),
         ...(explorerDetail?.events?.practice || []),
         ...(explorerDetail?.events?.qualifying || []),
-    ];
+    ].sort((a, b) =>
+        compareChronologicalEvents(a.start_date, a.start_time, b.start_date, b.start_time, a.type, b.type)
+    );
 
     const primaryOffer = explorerDetail?.offers?.[0];
     const defaultTransport = primaryOffer?.transport_mode ? capitalizeLabel(primaryOffer.transport_mode) : 'Hillwalking';
@@ -610,7 +586,7 @@ export function PortalApp() {
                     {(
                         [
                             { id: 'expeditions', label: 'My Expeditions' },
-                            { id: 'training', label: 'Training' },
+                            { id: 'training', label: 'Online training' },
                             { id: 'route', label: 'Route Planner' },
                             { id: 'signups', label: 'My Sign-ups' },
                         ] as const
@@ -718,23 +694,33 @@ export function PortalApp() {
                                     const transportLabel = capitalizeLabel(offer.transport_mode) || defaultTransport;
 
                                     const sortedStages = [...(offer.stages || [])].sort((a, b) => {
-                                        const aRank = a.type?.toLowerCase() === 'practice' ? 0 : 1;
-                                        const bRank = b.type?.toLowerCase() === 'practice' ? 0 : 1;
-                                        return aRank - bRank;
+                                        const evA = eventsById.get(a.expedition_id);
+                                        const evB = eventsById.get(b.expedition_id);
+                                        return compareChronologicalEvents(
+                                            a.start_date || evA?.start_date,
+                                            evA?.start_time,
+                                            b.start_date || evB?.start_date,
+                                            evB?.start_time,
+                                            a.type || evA?.type,
+                                            b.type || evB?.type
+                                        );
                                     });
 
                                     const stages = sortedStages.map((st) => {
                                         const matchedEv = eventsById.get(st.expedition_id);
                                         if (matchedEv) matchedEventIds.add(matchedEv.id);
                                         const stageLabel =
-                                            st.type?.toLowerCase() === 'practice'
+                                            st.type?.toLowerCase() === 'training'
+                                                ? 'Training'
+                                                : st.type?.toLowerCase() === 'practice'
                                                 ? 'Practice'
                                                 : st.type?.toLowerCase().includes('qualif')
                                                 ? 'Qualifier'
                                                 : capitalizeLabel(st.type) || 'Stage';
+                                        const rawEventCode = st.event_code || matchedEv?.event_code || st.expedition_name;
                                         return {
                                             stageLabel,
-                                            eventCode: st.event_code || matchedEv?.event_code || st.expedition_name,
+                                            eventCode: stripRedundantStagePrefix(rawEventCode, stageLabel),
                                             teamCode: st.team_code || '',
                                             teammates: st.teammates,
                                             startDate: st.start_date || matchedEv?.start_date || '',
@@ -755,22 +741,40 @@ export function PortalApp() {
                                             ? `${explorerDetail.team.team_code} · ${defaultTransport}`
                                             : 'Assigned Expeditions',
                                         transportLabel: defaultTransport,
-                                        stages: unmatchedEvents.map((ev) => ({
-                                            stageLabel:
-                                                ev.type?.toLowerCase() === 'practice'
+                                        stages: unmatchedEvents.map((ev) => {
+                                            const stageLabel =
+                                                ev.type?.toLowerCase() === 'training'
+                                                    ? 'Training'
+                                                    : ev.type?.toLowerCase() === 'practice'
                                                     ? 'Practice'
                                                     : ev.type?.toLowerCase().includes('qualif')
                                                     ? 'Qualifier'
-                                                    : capitalizeLabel(ev.type) || 'Expedition',
-                                            eventCode: ev.event_code || ev.name,
-                                            teamCode: explorerDetail.team?.team_code || '',
-                                            teammates: undefined as Teammate[] | undefined,
-                                            startDate: ev.start_date,
-                                            endDate: ev.end_date,
-                                            event: ev,
-                                        })),
+                                                    : capitalizeLabel(ev.type) || 'Expedition';
+                                            return {
+                                                stageLabel,
+                                                eventCode: stripRedundantStagePrefix(ev.event_code || ev.name, stageLabel),
+                                                teamCode: explorerDetail.team?.team_code || '',
+                                                teammates: undefined as Teammate[] | undefined,
+                                                startDate: ev.start_date,
+                                                endDate: ev.end_date,
+                                                event: ev,
+                                            };
+                                        }),
                                     });
                                 }
+
+                                teamContainers.sort((a, b) => {
+                                    const aFirst = a.stages[0];
+                                    const bFirst = b.stages[0];
+                                    return compareChronologicalEvents(
+                                        aFirst?.startDate,
+                                        aFirst?.event?.start_time,
+                                        bFirst?.startDate,
+                                        bFirst?.event?.start_time,
+                                        aFirst?.stageLabel,
+                                        bFirst?.stageLabel
+                                    );
+                                });
 
                                 if (teamContainers.length === 0) {
                                     return (
@@ -788,7 +792,9 @@ export function PortalApp() {
                                         {teamContainers.map((teamItem) => {
                                             const offer = teamItem.offer;
                                             const canRoleRespond =
-                                                typeof explorerDetail.can_respond_to_offer === 'boolean'
+                                                explorerDetail.actor_role === 'explorer'
+                                                    ? false
+                                                    : typeof explorerDetail.can_respond_to_offer === 'boolean'
                                                     ? explorerDetail.can_respond_to_offer
                                                     : me?.access_type === 'parent' ||
                                                       me?.access_type === 'network_member' ||
@@ -807,7 +813,9 @@ export function PortalApp() {
                                             return (
                                                 <div key={teamItem.key} className="ems-portal-offer-card">
                                                     <div className="ems-portal-offer-card__header">
-                                                        <h3 className="ems-portal-offer-card__title">{teamItem.title}</h3>
+                                                        <h3 className="ems-portal-offer-card__title">
+                                                            <CodeTokens value={teamItem.title} />
+                                                        </h3>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                                             {offer && offer.offer_status === 'pending' && offer.notification_status === 'notified' && (
                                                                 <span className="ems-portal-status-pill ems-portal-status-pill--info">
@@ -852,35 +860,51 @@ export function PortalApp() {
                                                         <>
                                                             {offer.offer_status !== 'pending' &&
                                                                 updatingOfferKey !== teamItem.key && (
-                                                                    <div
-                                                                        className={`ems-portal-offer-confirmation ems-portal-offer-confirmation--${offer.offer_status}`}
-                                                                    >
-                                                                        <div>
-                                                                            <strong>
-                                                                                {offer.offer_status === 'accepted'
-                                                                                    ? 'Offer Accepted'
-                                                                                    : offer.offer_status === 'queried'
-                                                                                    ? 'Query Sent to Expedition Team'
-                                                                                    : 'Offer Declined'}
-                                                                            </strong>
-                                                                            {offer.offer_status === 'queried' &&
-                                                                                offer.offer_query_message && (
-                                                                                    <div style={{ marginTop: '4px', fontSize: '13px' }}>
-                                                                                        “{offer.offer_query_message}”
-                                                                                    </div>
-                                                                                )}
+                                                                    <div className="ems-portal-offer-confirmation-wrap">
+                                                                        <div
+                                                                            className={`ems-portal-offer-confirmation ems-portal-offer-confirmation--${offer.offer_status}`}
+                                                                        >
+                                                                            <div>
+                                                                                <strong>
+                                                                                    {offer.offer_status === 'accepted'
+                                                                                        ? 'Offer Accepted'
+                                                                                        : offer.offer_status === 'queried'
+                                                                                        ? 'Query Sent to Expedition Team'
+                                                                                        : 'Offer Declined'}
+                                                                                </strong>
+                                                                                {offer.offer_status === 'queried' &&
+                                                                                    offer.offer_query_message && (
+                                                                                        <div style={{ marginTop: '4px', fontSize: '13px' }}>
+                                                                                            “{offer.offer_query_message}”
+                                                                                        </div>
+                                                                                    )}
+                                                                            </div>
+                                                                            {canRespond && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    className="ems-btn-scout-link"
+                                                                                    onClick={() => {
+                                                                                        setUpdatingOfferKey(teamItem.key);
+                                                                                        setQueryingOfferKey(null);
+                                                                                    }}
+                                                                                >
+                                                                                    Update Response
+                                                                                </button>
+                                                                            )}
                                                                         </div>
-                                                                        {canRespond && (
-                                                                            <button
-                                                                                type="button"
-                                                                                className="ems-btn-scout-link"
-                                                                                onClick={() => {
-                                                                                    setUpdatingOfferKey(teamItem.key);
-                                                                                    setQueryingOfferKey(null);
-                                                                                }}
-                                                                            >
-                                                                                Update Response
-                                                                            </button>
+                                                                        {offer.offer_status === 'accepted' && (
+                                                                            <div className="ems-offer-declaration-box ems-offer-declaration-box--recorded">
+                                                                                <div className="ems-offer-declaration-box__title">
+                                                                                    Agreed Acceptance Declaration
+                                                                                </div>
+                                                                                <RichTextContent
+                                                                                    html={
+                                                                                        offer.offer_acceptance_declaration ||
+                                                                                        DEFAULT_ACCEPTANCE_DECLARATION
+                                                                                    }
+                                                                                    className="ems-offer-declaration-box__text"
+                                                                                />
+                                                                            </div>
                                                                         )}
                                                                     </div>
                                                                 )}
@@ -1064,9 +1088,13 @@ export function PortalApp() {
                                                                 const modeLabel =
                                                                     capitalizeLabel(ev?.transport_mode) ||
                                                                     teamItem.transportLabel;
-                                                                const licName = ev?.leader_in_charge?.name
-                                                                    ? ev.leader_in_charge.name
-                                                                    : 'To be confirmed';
+                                                                const rawLicName = (ev?.leader_in_charge?.name || '').trim();
+                                                                const licName =
+                                                                    !rawLicName ||
+                                                                    rawLicName.toLowerCase() === 'tbc' ||
+                                                                    rawLicName.toLowerCase() === 'to be confirmed'
+                                                                        ? 'To be confirmed'
+                                                                        : rawLicName;
                                                                 const hasWhatsApp = Boolean(
                                                                     ev?.whatsapp_explorers || ev?.whatsapp_parents
                                                                 );
@@ -1082,15 +1110,17 @@ export function PortalApp() {
                                                                             </span>
                                                                             {st.teamCode && (
                                                                                 <span
-                                                                                    className="ems-portal-stage-badge"
+                                                                                    className="ems-portal-stage-badge ems-code-token"
                                                                                     style={{ background: '#e0e7ff', color: '#3730a3' }}
                                                                                 >
                                                                                     {st.teamCode}
                                                                                 </span>
                                                                             )}
-                                                                            <span className="ems-portal-nested-exp-card__code">
-                                                                                {st.stageLabel} · {st.eventCode}
-                                                                            </span>
+                                                                            {st.eventCode && (
+                                                                                <span className="ems-portal-nested-exp-card__code ems-code-token">
+                                                                                    {st.eventCode}
+                                                                                </span>
+                                                                            )}
                                                                         </div>
                                                                         <div className="ems-portal-nested-exp-card__dates">
                                                                             {formatDateRange(st.startDate, st.endDate)}
@@ -1098,7 +1128,7 @@ export function PortalApp() {
                                                                         <div className="ems-portal-nested-exp-card__meta">
                                                                             Mode: {modeLabel} · Leader in Charge:{' '}
                                                                             <strong>{licName}</strong>
-                                                                            {ev?.leader_in_charge?.email && (
+                                                                            {licName !== 'To be confirmed' && ev?.leader_in_charge?.email && (
                                                                                 <div>
                                                                                     <a href={`mailto:${ev.leader_in_charge.email}`}>
                                                                                         {ev.leader_in_charge.email}

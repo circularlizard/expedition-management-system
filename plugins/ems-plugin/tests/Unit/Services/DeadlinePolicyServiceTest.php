@@ -70,7 +70,38 @@ class DeadlinePolicyServiceTest extends TestCase {
 
 		$svc = new DeadlinePolicyService();
 		$this->assertSame( DeadlinePolicyService::DEFAULT_OFFER_ACCEPTANCE_DECLARATION, $svc->get_offer_acceptance_declaration() );
+		$this->assertSame( DeadlinePolicyService::DEFAULT_OFFER_DECLINE_DISCLAIMER, $svc->get_offer_decline_disclaimer() );
 		$this->assertSame( strtotime( '2026-06-05 23:59:59' ), $svc->getPlaceOfferHardCutoffTimestamp() );
 		$this->assertSame( strtotime( '2026-06-10 23:59:59' ), $svc->getPlaceOfferHardCutoffTimestamp( '2026-06-03 10:00:00' ) );
+	}
+
+	public function test_rich_text_declaration_and_decline_disclaimer_preserve_safe_html(): void {
+		Functions\when( 'wp_unslash' )->returnArg();
+		$stored = array();
+		Functions\when( 'update_option' )->alias(
+			static function ( string $key, $value ) use ( &$stored ): bool {
+				$stored[ $key ] = $value;
+				return true;
+			}
+		);
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, $default = false ) use ( &$stored ) {
+				return $stored[ $key ] ?? $default;
+			}
+		);
+
+		$svc   = new DeadlinePolicyService();
+		$input = '<p><strong>Confirm:</strong></p><ul><li>Item 1</li><li><a href="https://example.com">Link</a></li></ul><script>alert(1)</script>';
+		$saved = $svc->save_offer_acceptance_declaration( $input );
+
+		$this->assertStringContainsString( '<ul><li>Item 1</li>', $saved );
+		$this->assertStringContainsString( '<strong>Confirm:</strong>', $saved );
+		$this->assertStringContainsString( '<a href="https://example.com">Link</a>', $saved );
+		$this->assertStringNotContainsString( '<script>', $saved );
+		$this->assertSame( $saved, $svc->get_offer_acceptance_declaration() );
+
+		$savedNotice = $svc->save_offer_decline_disclaimer( 'You can update your response before the deadline.' );
+		$this->assertSame( 'You can update your response before the deadline.', $svc->get_offer_decline_disclaimer() );
+		$this->assertSame( 'You can update your response before the deadline.', $savedNotice );
 	}
 }

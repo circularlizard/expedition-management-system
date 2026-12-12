@@ -123,6 +123,7 @@ class Public_Offer_Token_Controller {
 				'can_respond'                  => $canRespond,
 				'block_reason'                 => $blockReason,
 				'offer_acceptance_declaration' => $this->deadline_policy->get_offer_acceptance_declaration(),
+				'offer_decline_disclaimer'     => $this->deadline_policy->get_offer_decline_disclaimer(),
 			),
 			200
 		);
@@ -388,12 +389,15 @@ class Public_Offer_Token_Controller {
 		if ( $startTime !== '' || $endTime !== '' ) {
 			$startPart = gmdate( 'j F Y', $startTs ) . ( $startTime !== '' ? ' (' . $startTime . ')' : '' );
 			$endPart   = gmdate( 'j F Y', $endTs ) . ( $endTime !== '' ? ' (' . $endTime . ')' : '' );
-			return $startPart . ' - ' . $endPart;
+			return $startPart . ' – ' . $endPart;
 		}
 		if ( gmdate( 'Y', $startTs ) === gmdate( 'Y', $endTs ) ) {
-			return gmdate( 'j M', $startTs ) . ' – ' . gmdate( 'j M Y', $endTs );
+			if ( gmdate( 'm', $startTs ) === gmdate( 'm', $endTs ) ) {
+				return gmdate( 'j', $startTs ) . '–' . gmdate( 'j F Y', $endTs );
+			}
+			return gmdate( 'j F', $startTs ) . ' – ' . gmdate( 'j F Y', $endTs );
 		}
-		return gmdate( 'j M Y', $startTs ) . ' – ' . gmdate( 'j M Y', $endTs );
+		return gmdate( 'j F Y', $startTs ) . ' – ' . gmdate( 'j F Y', $endTs );
 	}
 
 	/**

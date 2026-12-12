@@ -12,6 +12,8 @@ class DeadlinePolicyService {
 	public const OPTION_NAME = 'ems_deadline_policies';
 	public const OPTION_OFFER_ACCEPTANCE_DECLARATION = 'ems_offer_acceptance_declaration';
 	public const DEFAULT_OFFER_ACCEPTANCE_DECLARATION = 'I confirm that the participant will attend both the Practice and Qualifying expeditions, that parent/carer consent is given (where applicable), and that all required OSM payments and medical/consent details will be completed by the stated deadlines.';
+	public const OPTION_OFFER_DECLINE_DISCLAIMER = 'ems_offer_decline_disclaimer';
+	public const DEFAULT_OFFER_DECLINE_DISCLAIMER = 'If your plans change, you can update your response any time before the communicated response deadline.';
 
 	/**
 	 * Default policy configuration.
@@ -84,11 +86,45 @@ class DeadlinePolicyService {
 		if ( array_key_exists( 'offer_acceptance_declaration', $input ) ) {
 			$this->save_offer_acceptance_declaration( (string) $input['offer_acceptance_declaration'] );
 		}
+		if ( array_key_exists( 'offer_decline_disclaimer', $input ) ) {
+			$this->save_offer_decline_disclaimer( (string) $input['offer_decline_disclaimer'] );
+		}
 		return $this->get_policies();
 	}
 
 	/**
-	 * Returns the configurable Place Offer acceptance declaration text.
+	 * Sanitizes rich-text policy copy while preserving safe formatting tags (lists, bold, links).
+	 */
+	private function sanitize_rich_text( string $raw ): string {
+		$unslashed = function_exists( 'wp_unslash' ) ? (string) wp_unslash( $raw ) : $raw;
+		$allowed   = array(
+			'p'      => array(),
+			'br'     => array(),
+			'strong' => array(),
+			'b'      => array(),
+			'em'     => array(),
+			'i'      => array(),
+			'u'      => array(),
+			'ul'     => array(),
+			'ol'     => array(),
+			'li'     => array(),
+			'a'      => array(
+				'href'   => true,
+				'title'  => true,
+				'target' => true,
+				'rel'    => true,
+			),
+		);
+
+		$clean = function_exists( 'wp_kses' )
+			? (string) wp_kses( $unslashed, $allowed )
+			: strip_tags( $unslashed, '<p><br><strong><b><em><i><u><ul><ol><li><a>' );
+
+		return trim( $clean );
+	}
+
+	/**
+	 * Returns the configurable Place Offer acceptance declaration text (may contain safe rich HTML).
 	 */
 	public function get_offer_acceptance_declaration(): string {
 		$raw = trim( (string) get_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION, '' ) );
@@ -96,17 +132,36 @@ class DeadlinePolicyService {
 	}
 
 	/**
-	 * Saves the Place Offer acceptance declaration text.
+	 * Saves the Place Offer acceptance declaration rich text.
 	 */
 	public function save_offer_acceptance_declaration( string $declaration ): string {
-		$clean = function_exists( 'sanitize_textarea_field' )
-			? trim( (string) sanitize_textarea_field( $declaration ) )
-			: trim( strip_tags( $declaration ) );
+		$clean = $this->sanitize_rich_text( $declaration );
 		if ( $clean === '' ) {
 			delete_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION );
 			return self::DEFAULT_OFFER_ACCEPTANCE_DECLARATION;
 		}
 		update_option( self::OPTION_OFFER_ACCEPTANCE_DECLARATION, $clean );
+		return $clean;
+	}
+
+	/**
+	 * Returns the configurable Place Offer decline notice text.
+	 */
+	public function get_offer_decline_disclaimer(): string {
+		$raw = trim( (string) get_option( self::OPTION_OFFER_DECLINE_DISCLAIMER, '' ) );
+		return $raw !== '' ? $raw : self::DEFAULT_OFFER_DECLINE_DISCLAIMER;
+	}
+
+	/**
+	 * Saves the Place Offer decline notice text.
+	 */
+	public function save_offer_decline_disclaimer( string $disclaimer ): string {
+		$clean = $this->sanitize_rich_text( $disclaimer );
+		if ( $clean === '' ) {
+			delete_option( self::OPTION_OFFER_DECLINE_DISCLAIMER );
+			return self::DEFAULT_OFFER_DECLINE_DISCLAIMER;
+		}
+		update_option( self::OPTION_OFFER_DECLINE_DISCLAIMER, $clean );
 		return $clean;
 	}
 

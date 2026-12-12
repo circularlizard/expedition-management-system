@@ -1111,17 +1111,22 @@
 .ems-portal-root .ems-portal-tabs {
     display: flex;
     flex-wrap: wrap;
+    align-items: stretch;
     gap: 4px;
     border-bottom: 2px solid #e2e8f0;
     margin-bottom: 22px;
 }
 
 .ems-portal-root .ems-portal-tab {
+    box-sizing: border-box;
+    position: relative;
     padding: 10px 18px;
     background: transparent;
-    border: none;
+    border: 0;
     border-bottom: 3px solid transparent;
     border-radius: 0;
+    box-shadow: none;
+    line-height: 1.4;
     color: #475569;
     font-weight: 600;
     font-size: 14.5px;
@@ -1133,7 +1138,7 @@
 .ems-portal-root .ems-portal-tab:hover {
     background: #f1f5f9;
     color: var(--ems-scout-navy);
-    border-color: transparent;
+    border-bottom-color: transparent;
 }
 
 .ems-portal-root .ems-portal-tab.is-active {
@@ -1165,8 +1170,12 @@
 }
 
 .ems-portal-root .ems-btn-scout-primary:disabled {
-    opacity: 0.55;
+    background: #e2e8f0;
+    color: #64748b;
+    border-color: #cbd5e1;
+    opacity: 1;
     cursor: not-allowed;
+    box-shadow: none;
 }
 
 .ems-portal-root .ems-btn-scout-secondary {
@@ -1194,20 +1203,27 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 9px 14px;
-    background: transparent;
-    color: #b91c1c;
-    border: 1px solid transparent;
+    gap: 6px;
+    padding: 9px 16px;
+    background: #b91c1c;
+    color: #ffffff;
+    border: 1px solid #991b1b;
     border-radius: 5px;
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ems-portal-root .ems-btn-scout-decline:hover:not(:disabled) {
-    background: #fef2f2;
-    border-color: #fecaca;
-    color: #991b1b;
+    background: #991b1b;
+    border-color: #7f1d1d;
+    color: #ffffff;
+}
+
+.ems-portal-root .ems-btn-scout-decline:focus-visible {
+    outline: 3px solid rgba(185, 28, 28, 0.35);
+    outline-offset: 2px;
 }
 
 .ems-portal-root .ems-btn-scout-link {
@@ -1227,11 +1243,12 @@
 
 .ems-portal-root .ems-portal-offer-card {
     background: var(--ems-scout-surface);
-    border: 1px solid var(--ems-scout-border);
-    border-top: 4px solid var(--ems-scout-navy);
-    border-radius: 8px;
-    padding: 18px 20px;
-    margin-bottom: 18px;
+    border: 1px solid #cbd5e1;
+    border-top: 5px solid var(--ems-scout-navy);
+    border-radius: 10px;
+    padding: 22px 24px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 14px rgba(0, 57, 130, 0.06);
 }
 
 .ems-portal-root .ems-portal-offer-card__header {
@@ -1526,8 +1543,24 @@
 
 .ems-portal-root .ems-btn-scout-secondary:disabled,
 .ems-portal-root .ems-btn-scout-decline:disabled {
-    opacity: 0.55;
+    background: #e2e8f0;
+    color: #64748b;
+    border-color: #cbd5e1;
+    opacity: 1;
     cursor: not-allowed;
+    box-shadow: none;
+}
+
+.ems-portal-root .ems-code-token {
+    white-space: nowrap;
+    display: inline-block;
+}
+
+.ems-portal-root .ems-portal-offer-confirmation-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
 }
 
 /* ─── Public Offer Confirmation Screen ([ems-offer-confirm]) ────────────── */
@@ -1571,6 +1604,72 @@
     font-size: 24px;
     font-weight: 800;
     color: #003982;
+}
+
+.ems-portal-root .ems-offer-confirm-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ems-portal-root .ems-offer-dates-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+}
+
+.ems-portal-root .ems-offer-dates-row {
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.ems-portal-root .ems-offer-dates-row:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.ems-portal-root .ems-offer-dates-value {
+    white-space: pre-line;
+}
+
+.ems-portal-root .ems-offer-decline-notice {
+    padding: 10px 14px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #78350f;
+}
+
+.ems-portal-root .ems-offer-decline-notice p {
+    margin: 0 0 6px 0;
+}
+
+.ems-portal-root .ems-offer-decline-notice p:last-child {
+    margin-bottom: 0;
+}
+
+.ems-portal-root .ems-offer-decline-notice ul,
+.ems-portal-root .ems-offer-decline-notice ol {
+    margin: 6px 0;
+    padding-left: 20px;
+}
+
+.ems-portal-root .ems-offer-decline-notice li {
+    margin-bottom: 4px;
+}
+
+.ems-portal-root .ems-offer-decline-notice a {
+    color: #92400e;
+    text-decoration: underline;
 }
 
 .ems-portal-root .ems-offer-status-badge {
@@ -1721,6 +1820,33 @@
     font-size: 13.5px;
     line-height: 1.55;
     color: #1e293b;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text p {
+    margin: 0 0 8px 0;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text p:last-child {
+    margin-bottom: 0;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text ul,
+.ems-portal-root .ems-offer-declaration-box__text ol {
+    margin: 6px 0 8px 0;
+    padding-left: 20px;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text li {
+    margin-bottom: 4px;
+}
+
+.ems-portal-root .ems-offer-declaration-box__text a {
+    color: #006ddf;
+    text-decoration: underline;
+}
+
+.ems-portal-root .ems-offer-declaration-box--recorded .ems-offer-declaration-box__text {
+    margin-bottom: 0;
 }
 
 .ems-portal-root .ems-offer-declaration-checkbox {

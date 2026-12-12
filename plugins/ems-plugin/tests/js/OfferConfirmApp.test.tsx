@@ -58,7 +58,7 @@ describe('OfferConfirmApp', () => {
         expect(screen.getByText('H-SP1-1')).toBeDefined();
         expect(screen.getByText('12–14 June 2026')).toBeDefined();
         expect(screen.getByText('10–12 July 2026')).toBeDefined();
-        expect(screen.getByText('1 June 2026')).toBeDefined();
+        expect(screen.getByText('Respond by 1st June 2026')).toBeDefined();
         expect(screen.getByText(/Date Conflict Flagged/i)).toBeDefined();
     });
 
@@ -263,5 +263,43 @@ describe('OfferConfirmApp', () => {
         expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Confirm Acceptance' })).toBeNull();
         expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders training dates, non-wrapping code tokens, UK due date, Go to Expedition Portal link, rich-text bullets, and decline notice', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_rich&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+            ok: true,
+            json: async () =>
+                makeOfferDTO({
+                    team_code: 'H-SP2-4 / H-SQ1-4 / H-ST1-1',
+                    training_dates: '14 March 2027 (09:00 – 16:00)',
+                    communicated_deadline: '2027-01-15',
+                    offer_acceptance_declaration:
+                        '<p>Please confirm:</p><ul><li><strong>Practice</strong> attendance</li><li><a href="https://example.com/terms">Terms</a></li></ul>',
+                    offer_decline_disclaimer: 'You can change your mind before 15th January 2027.',
+                }),
+        });
+
+        const { container } = render(<OfferConfirmApp />);
+
+        expect(await screen.findByText('Respond by 15th January 2027')).toBeDefined();
+        expect(screen.getByText('14 March 2027 (09:00 – 16:00)')).toBeDefined();
+        expect(screen.getByRole('link', { name: 'Go to Expedition Portal' })).toBeDefined();
+
+        // Non-wrapping team code tokens
+        const codeTokens = Array.from(container.querySelectorAll('.ems-code-token')).map((el) => el.textContent);
+        expect(codeTokens).toEqual(['H-SP2-4', 'H-SQ1-4', 'H-ST1-1']);
+
+        // Rich-text bullet list & link
+        expect(container.querySelector('.ems-offer-declaration-box__text ul li')).not.toBeNull();
+        expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://example.com/terms');
+
+        // Switch to Decline: notice shown without a checkbox, prominent Confirm Decline button
+        fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+        expect(screen.getByText('You can change your mind before 15th January 2027.')).toBeDefined();
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        const declineBtn = screen.getByRole('button', { name: 'Confirm Decline' });
+        expect(declineBtn.className).toContain('ems-btn-scout-decline');
     });
 });

@@ -127,6 +127,7 @@ class OfferActionTokenAndControllerTest extends EMSTestCase {
 		$this->assertSame( 'S-FOOT-01', $data['team_code'] );
 		$this->assertSame( 'parent', $data['actor_role'] );
 		$this->assertArrayHasKey( 'offer_acceptance_declaration', $data );
+		$this->assertArrayHasKey( 'offer_decline_disclaimer', $data );
 		// Strict PII redaction: no emails, no teammates, no ASN/medical fields.
 		$this->assertArrayNotHasKey( 'resolved_explorer_email', $data );
 		$this->assertArrayNotHasKey( 'resolved_parent_email', $data );

@@ -426,6 +426,7 @@ export interface PublicOfferTokenDTO {
   dofe_level: string;
   transport_mode: string;
   team_code: string;
+  training_dates?: string | null;
   practice_dates: string | null;
   qualifier_dates: string | null;
   date_conflict_pending: boolean;
@@ -433,6 +434,7 @@ export interface PublicOfferTokenDTO {
   actor_role: 'parent' | 'networker' | 'explorer' | string;
   communicated_deadline: string | null;
   offer_acceptance_declaration: string;
+  offer_decline_disclaimer?: string | null;
   is_expired: boolean;
   is_superseded: boolean;
   can_respond: boolean;

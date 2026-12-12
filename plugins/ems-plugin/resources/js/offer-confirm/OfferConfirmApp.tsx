@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CodeTokens, formatOrdinalDate, RichTextContent } from '../shared/offerFormatUtils';
 import { OfferAction, OfferConfirmConfig, OfferRespondResponseDTO, PublicOfferTokenDTO } from './types';
 
 function getConfig(): OfferConfirmConfig {
@@ -175,9 +176,25 @@ export const OfferConfirmApp: React.FC = () => {
                         <h1 className="ems-offer-confirm-title">Expedition Place Offer</h1>
                     </div>
                     {offer && (
-                        <span className={`ems-offer-status-badge ems-offer-status-badge--${(offer.offer_status || 'pending').toLowerCase()}`}>
-                            {formatOfferStatus(offer.offer_status)}
-                        </span>
+                        <div className="ems-offer-confirm-badges">
+                            <span className={`ems-offer-status-badge ems-offer-status-badge--${(offer.offer_status || 'pending').toLowerCase()}`}>
+                                {formatOfferStatus(offer.offer_status)}
+                            </span>
+                            {offer.communicated_deadline && (
+                                <span
+                                    className="ems-portal-deadline-pill"
+                                    style={
+                                        offer.is_expired
+                                            ? { background: '#fee2e2', color: '#991b1b', borderColor: '#fecaca' }
+                                            : undefined
+                                    }
+                                >
+                                    {offer.is_expired
+                                        ? `Closed ${formatOrdinalDate(offer.communicated_deadline)}`
+                                        : `Respond by ${formatOrdinalDate(offer.communicated_deadline)}`}
+                                </span>
+                            )}
+                        </div>
                     )}
                 </div>
 
@@ -214,27 +231,36 @@ export const OfferConfirmApp: React.FC = () => {
                             </div>
                             <div>
                                 <span className="ems-portal-meta-grid__label">Team Code</span>
-                                <span className="ems-portal-meta-grid__value">{offer.team_code || 'Assigned Team'}</span>
+                                <span className="ems-portal-meta-grid__value">
+                                    <CodeTokens value={offer.team_code || 'Assigned Team'} />
+                                </span>
                             </div>
-                            {offer.practice_dates && (
-                                <div>
-                                    <span className="ems-portal-meta-grid__label">Practice Dates</span>
-                                    <span className="ems-portal-meta-grid__value">{offer.practice_dates}</span>
-                                </div>
-                            )}
-                            {offer.qualifier_dates && (
-                                <div>
-                                    <span className="ems-portal-meta-grid__label">Qualifier Dates</span>
-                                    <span className="ems-portal-meta-grid__value">{offer.qualifier_dates}</span>
-                                </div>
-                            )}
-                            {offer.communicated_deadline && (
-                                <div>
-                                    <span className="ems-portal-meta-grid__label">Response Deadline</span>
-                                    <span className="ems-portal-meta-grid__value">{offer.communicated_deadline}</span>
-                                </div>
-                            )}
                         </div>
+
+                        {((offer.training_dates && offer.training_dates !== 'TBC') ||
+                            offer.practice_dates ||
+                            offer.qualifier_dates) && (
+                            <div className="ems-offer-dates-list">
+                                {offer.training_dates && offer.training_dates !== 'TBC' && (
+                                    <div className="ems-offer-dates-row">
+                                        <span className="ems-portal-meta-grid__label">Training Dates</span>
+                                        <span className="ems-portal-meta-grid__value ems-offer-dates-value">{offer.training_dates}</span>
+                                    </div>
+                                )}
+                                {offer.practice_dates && (
+                                    <div className="ems-offer-dates-row">
+                                        <span className="ems-portal-meta-grid__label">Practice Dates</span>
+                                        <span className="ems-portal-meta-grid__value ems-offer-dates-value">{offer.practice_dates}</span>
+                                    </div>
+                                )}
+                                {offer.qualifier_dates && (
+                                    <div className="ems-offer-dates-row">
+                                        <span className="ems-portal-meta-grid__label">Qualifier Dates</span>
+                                        <span className="ems-portal-meta-grid__value ems-offer-dates-value">{offer.qualifier_dates}</span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         {offer.date_conflict_pending && (
                             <div className="ems-offer-confirm-alert ems-offer-confirm-alert--warning" role="note">
@@ -326,10 +352,13 @@ export const OfferConfirmApp: React.FC = () => {
                                 {selectedAction === 'accept' && (
                                     <div className="ems-offer-declaration-box">
                                         <div className="ems-offer-declaration-box__title">Acceptance Declaration</div>
-                                        <p className="ems-offer-declaration-box__text">
-                                            {offer.offer_acceptance_declaration ||
-                                                'I confirm attendance for both the Practice and Qualifying expeditions, give parent/carer consent where applicable, and agree to complete OSM payment and medical details.'}
-                                        </p>
+                                        <RichTextContent
+                                            html={
+                                                offer.offer_acceptance_declaration ||
+                                                'I confirm attendance for both the Practice and Qualifying expeditions, give parent/carer consent where applicable, and agree to complete OSM payment and medical details.'
+                                            }
+                                            className="ems-offer-declaration-box__text"
+                                        />
                                         <label className="ems-offer-declaration-checkbox">
                                             <input
                                                 type="checkbox"
@@ -361,6 +390,14 @@ export const OfferConfirmApp: React.FC = () => {
 
                                 {selectedAction === 'decline' && (
                                     <div className="ems-portal-query-box">
+                                        <div className="ems-offer-decline-notice" role="note">
+                                            <RichTextContent
+                                                html={
+                                                    offer.offer_decline_disclaimer ||
+                                                    'If your plans change, you can update your response any time before the communicated response deadline.'
+                                                }
+                                            />
+                                        </div>
                                         <label htmlFor="ems-offer-decline-note" className="ems-offer-note-label">
                                             Reason for declining (optional)
                                         </label>
@@ -410,7 +447,7 @@ export const OfferConfirmApp: React.FC = () => {
                                         </button>
                                     )}
                                     <a className="ems-btn-scout-link" href={config.portalUrl}>
-                                        Return to Expedition Portal
+                                        Go to Expedition Portal
                                     </a>
                                 </div>
                             </form>

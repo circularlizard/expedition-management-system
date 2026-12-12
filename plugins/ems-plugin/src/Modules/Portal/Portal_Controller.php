@@ -1152,10 +1152,12 @@ class Portal_Controller {
 					'notification_status'  => (string) ( $row['notification_status'] ?? 'draft' ),
 					'offer_status'         => (string) ( $row['offer_status'] ?: 'pending' ),
 					'offer_query_message'  => $row['offer_query_message'] ?? null,
-					'offer_responded_at'   => $row['offer_responded_at'] ?? null,
-					'notified_at'          => $notified_at,
-					'deadline'             => $eval,
-					'stages'               => array(),
+					'offer_responded_at'           => $row['offer_responded_at'] ?? null,
+					'notified_at'                  => $notified_at,
+					'deadline'                     => $eval,
+					'offer_acceptance_declaration' => $deadline_svc->get_offer_acceptance_declaration(),
+					'offer_decline_disclaimer'     => $deadline_svc->get_offer_decline_disclaimer(),
+					'stages'                       => array(),
 					'_team_codes'          => array(),
 				);
 			}

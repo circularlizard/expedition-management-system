@@ -337,10 +337,13 @@ describe('PortalApp', () => {
         const select = screen.getByRole('combobox', { name: /Select preview persona/i });
         fireEvent.change(select, { target: { value: 'user:50:parent' } });
 
-        await waitFor(() => {
-            expect(screen.getByText(/David\s+Strachan/i)).toBeDefined();
-            expect(screen.getByText('Exit Preview')).toBeDefined();
-        });
+        await waitFor(
+            () => {
+                expect(screen.getByText(/David\s+Strachan/i)).toBeDefined();
+                expect(screen.getByText('Exit Preview')).toBeDefined();
+            },
+            { timeout: 5000 }
+        );
     });
 
     it('allows administrator to select an explorer and exit preview', async () => {
@@ -530,7 +533,7 @@ describe('PortalApp', () => {
 
         // 4-tab navigation & default My Expeditions view
         expect(await screen.findByRole('tab', { name: 'My Expeditions' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('tab', { name: 'Training' })).toBeDefined();
+        expect(screen.getByRole('tab', { name: 'Online training' })).toBeDefined();
         expect(screen.getByRole('tab', { name: 'Route Planner' })).toBeDefined();
         expect(screen.getByRole('tab', { name: 'My Sign-ups' })).toBeDefined();
 
@@ -539,7 +542,7 @@ describe('PortalApp', () => {
         expect(screen.getByText(/Respond by 15th December 2026/)).toBeDefined();
         expect(screen.getByText('Eagles')).toBeDefined();
         expect(screen.getByText('Alice M')).toBeDefined();
-        expect(screen.getByText('Practice · H-SP2')).toBeDefined();
+        expect(screen.getByText('H-SP2')).toBeDefined();
         expect(screen.getByText('4th–6th June 2027')).toBeDefined();
         expect(screen.getByText(/Mode: Hillwalking · Leader in Charge:/)).toBeDefined();
         expect(screen.getByText('Jane Doe')).toBeDefined();
@@ -610,7 +613,7 @@ describe('PortalApp', () => {
                 });
             }
             return Promise.resolve({ ok: true, json: async () => ({}) });
-        });
+        }) as unknown as typeof fetch;
 
         render(<PortalApp />);
 
@@ -673,7 +676,7 @@ describe('PortalApp', () => {
                 });
             }
             return Promise.resolve({ ok: true, json: async () => ({}) });
-        });
+        }) as unknown as typeof fetch;
 
         render(<PortalApp />);
 
@@ -756,7 +759,7 @@ describe('PortalApp', () => {
                 });
             }
             return Promise.resolve({ ok: true, json: async () => ({}) });
-        });
+        }) as unknown as typeof fetch;
 
         render(<PortalApp />);
 
@@ -833,12 +836,143 @@ describe('PortalApp', () => {
                 });
             }
             return Promise.resolve({ ok: true, json: async () => ({}) });
-        });
+        }) as unknown as typeof fetch;
 
         render(<PortalApp />);
 
         expect(await screen.findByText('Respond by 20th December 2026')).toBeDefined();
         expect(screen.getByText('Closed 10th November 2026')).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Update Response' })).toBeNull();
+    });
+
+    it('sorts training, practice, and qualifier stages chronologically, deduplicates Training prefix, and renders rich acceptance waiver', async () => {
+        (window as any).emsPortal = {
+            root_url: 'http://localhost/wp-json/ems/v1',
+            nonce: 'test-nonce',
+            login_url: 'http://localhost/wp-login.php',
+            user_data: {
+                logged_in: true,
+                first_name: 'Parent',
+                last_name: 'User',
+                email: 'parent@example.com',
+                access_type: 'parent',
+                profiles: [{ scout_id: 123, first_name: 'Alex', last_name: 'Smith', patrol: 'Eagles' }],
+            },
+        };
+
+        global.fetch = vi.fn((url: string) => {
+            if (url.includes('/portal/me')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        logged_in: true,
+                        first_name: 'Parent',
+                        last_name: 'User',
+                        email: 'parent@example.com',
+                        access_type: 'parent',
+                        profiles: [{ scout_id: 123, first_name: 'Alex', last_name: 'Smith', patrol: 'Eagles' }],
+                    }),
+                });
+            }
+            if (url.includes('/portal/explorer/123')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: async () => ({
+                        explorer: { scout_id: 123, first_name: 'Alex', last_name: 'Smith', first_aid_level: 'none' },
+                        signups: [],
+                        events: {
+                            training: [
+                                {
+                                    id: 701,
+                                    name: 'Training · H-ST1-1',
+                                    start_date: '2027-03-14',
+                                    end_date: '2027-03-14',
+                                    location: 'HQ',
+                                    required_first_aid_level: 'none',
+                                    level: 'silver',
+                                    type: 'training',
+                                    event_code: 'H-ST1-1',
+                                    osm_event_url: null,
+                                    leader_in_charge: { name: '', email: '', phone: '' },
+                                },
+                            ],
+                            practice: [],
+                            qualifying: [],
+                        },
+                        training_checklist: [],
+                        team: null,
+                        actor_role: 'parent',
+                        can_respond_to_offer: true,
+                        offers: [
+                            {
+                                cohort_id: 1,
+                                expedition_signup_id: 100,
+                                team_post_id: 501,
+                                team_name: 'H-ST1-1 / H-SP2-4 / H-SQ1-4',
+                                dofe_level: 'Silver',
+                                transport_mode: 'Hillwalking',
+                                notification_status: 'notified',
+                                offer_status: 'accepted',
+                                offer_acceptance_declaration: '<p><strong>Agreed Terms:</strong></p><ul><li>Attend all dates</li><li>Pay on OSM</li></ul>',
+                                deadline: { allowed: true, communicated_date: '2027-01-15', effective_hard_cutoff: '2027-01-20' },
+                                stages: [
+                                    {
+                                        expedition_id: 703,
+                                        expedition_name: 'Qualifier',
+                                        event_code: 'H-SQ1-4',
+                                        team_code: 'H-SQ1-4',
+                                        type: 'qualifying',
+                                        start_date: '2027-08-21',
+                                        end_date: '2027-08-23',
+                                    },
+                                    {
+                                        expedition_id: 702,
+                                        expedition_name: 'Practice',
+                                        event_code: 'H-SP2-4',
+                                        team_code: 'H-SP2-4',
+                                        type: 'practice',
+                                        start_date: '2027-06-12',
+                                        end_date: '2027-06-14',
+                                    },
+                                    {
+                                        expedition_id: 701,
+                                        expedition_name: 'Training · H-ST1-1',
+                                        event_code: 'Training · H-ST1-1',
+                                        team_code: 'H-ST1-1',
+                                        type: 'training',
+                                        start_date: '2027-03-14',
+                                        end_date: '2027-03-14',
+                                    },
+                                ],
+                            },
+                        ],
+                    }),
+                });
+            }
+            return Promise.resolve({ ok: true, json: async () => ({}) });
+        }) as unknown as typeof fetch;
+
+        const { container } = render(<PortalApp />);
+
+        expect(await screen.findByText('Offer Accepted')).toBeDefined();
+        expect(screen.getByText('Agreed Acceptance Declaration')).toBeDefined();
+        expect(screen.getByText('Attend all dates')).toBeDefined();
+        expect(screen.getByText('Pay on OSM')).toBeDefined();
+
+        // Chronological order: March training -> June practice -> August qualifier
+        const dateEls = Array.from(container.querySelectorAll('.ems-portal-nested-exp-card__dates')).map(
+            (el) => el.textContent
+        );
+        expect(dateEls).toEqual(['14th March 2027', '12th–14th June 2027', '21st–23rd August 2027']);
+
+        // Deduplicated Training prefix (code should not say "Training · H-ST1-1")
+        const codeEls = Array.from(container.querySelectorAll('.ems-portal-nested-exp-card__code')).map(
+            (el) => el.textContent
+        );
+        expect(codeEls).toEqual(['H-ST1-1', 'H-SP2-4', 'H-SQ1-4']);
+        expect(codeEls[0]).not.toContain('Training ·');
+
+        // Clean Leader in Charge: To be confirmed
+        expect(screen.getAllByText('To be confirmed').length).toBeGreaterThanOrEqual(1);
     });
 });

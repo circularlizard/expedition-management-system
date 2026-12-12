@@ -1497,11 +1497,22 @@ class Settings_Page {
 		$service->save_policies( $raw );
 
 		if ( isset( $post_data['ems_offer_acceptance_declaration'] ) ) {
-			$declaration = sanitize_textarea_field( (string) $post_data['ems_offer_acceptance_declaration'] );
+			$raw_declaration = (string) $post_data['ems_offer_acceptance_declaration'];
+			$declaration     = function_exists( 'wp_unslash' ) ? (string) wp_unslash( $raw_declaration ) : $raw_declaration;
 			if ( method_exists( $service, 'save_offer_acceptance_declaration' ) ) {
 				$service->save_offer_acceptance_declaration( $declaration );
 			} else {
 				update_option( 'ems_offer_acceptance_declaration', $declaration );
+			}
+		}
+
+		if ( isset( $post_data['ems_offer_decline_disclaimer'] ) ) {
+			$raw_disclaimer = (string) $post_data['ems_offer_decline_disclaimer'];
+			$disclaimer     = function_exists( 'wp_unslash' ) ? (string) wp_unslash( $raw_disclaimer ) : $raw_disclaimer;
+			if ( method_exists( $service, 'save_offer_decline_disclaimer' ) ) {
+				$service->save_offer_decline_disclaimer( $disclaimer );
+			} else {
+				update_option( 'ems_offer_decline_disclaimer', $disclaimer );
 			}
 		}
 	}
@@ -1509,12 +1520,19 @@ class Settings_Page {
 	private function render_deadlines_tab(): void {
 		$service             = new \EMS\Services\DeadlinePolicyService();
 		$policies            = $service->get_policies();
-		$default_declaration = 'I confirm that the participant commits to attending both the Practice and Qualifier expedition dates shown above, that parent/carer consent is granted (where under 18), and that all required OSM payments and medical/emergency details will be completed by the communicated deadline.';
+		$default_declaration = \EMS\Services\DeadlinePolicyService::DEFAULT_OFFER_ACCEPTANCE_DECLARATION;
 		$declaration         = method_exists( $service, 'get_offer_acceptance_declaration' )
 			? (string) $service->get_offer_acceptance_declaration()
 			: (string) get_option( 'ems_offer_acceptance_declaration', $default_declaration );
 		if ( trim( $declaration ) === '' ) {
 			$declaration = $default_declaration;
+		}
+		$default_decline_notice = \EMS\Services\DeadlinePolicyService::DEFAULT_OFFER_DECLINE_DISCLAIMER;
+		$decline_notice         = method_exists( $service, 'get_offer_decline_disclaimer' )
+			? (string) $service->get_offer_decline_disclaimer()
+			: (string) get_option( 'ems_offer_decline_disclaimer', $default_decline_notice );
+		if ( trim( $decline_notice ) === '' ) {
+			$decline_notice = $default_decline_notice;
 		}
 		?>
 		<form method="post">
@@ -1557,14 +1575,76 @@ class Settings_Page {
 							</label>
 						</th>
 						<td>
-							<textarea
-								id="ems_offer_acceptance_declaration"
-								name="ems_offer_acceptance_declaration"
-								rows="4"
-								class="large-text"
-							><?php echo esc_textarea( $declaration ); ?></textarea>
+							<?php
+							if ( function_exists( 'wp_editor' ) ) {
+								wp_editor(
+									$declaration,
+									'ems_offer_acceptance_declaration',
+									array(
+										'textarea_name' => 'ems_offer_acceptance_declaration',
+										'textarea_rows' => 6,
+										'media_buttons' => false,
+										'teeny'         => false,
+										'tinymce'       => array(
+											'toolbar1' => 'bold,italic,underline,bullist,numlist,link,unlink,undo,redo',
+											'toolbar2' => '',
+										),
+										'quicktags'     => true,
+									)
+								);
+							} else {
+								?>
+								<textarea
+									id="ems_offer_acceptance_declaration"
+									name="ems_offer_acceptance_declaration"
+									rows="4"
+									class="large-text"
+								><?php echo esc_textarea( $declaration ); ?></textarea>
+								<?php
+							}
+							?>
 							<p class="description">
-								<?php esc_html_e( 'Mandatory declaration text displayed on the Place Offer confirmation screen and Explorer Portal before an acceptance can be submitted.', 'ems-plugin' ); ?>
+								<?php esc_html_e( 'Mandatory declaration text (supports bullet lists, bold text, and links) displayed on the Place Offer confirmation screen and Explorer Portal before and after an acceptance is recorded.', 'ems-plugin' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="ems_offer_decline_disclaimer">
+								<?php esc_html_e( 'Place Offer Decline Notice', 'ems-plugin' ); ?>
+							</label>
+						</th>
+						<td>
+							<?php
+							if ( function_exists( 'wp_editor' ) ) {
+								wp_editor(
+									$decline_notice,
+									'ems_offer_decline_disclaimer',
+									array(
+										'textarea_name' => 'ems_offer_decline_disclaimer',
+										'textarea_rows' => 4,
+										'media_buttons' => false,
+										'teeny'         => false,
+										'tinymce'       => array(
+											'toolbar1' => 'bold,italic,underline,bullist,numlist,link,unlink,undo,redo',
+											'toolbar2' => '',
+										),
+										'quicktags'     => true,
+									)
+								);
+							} else {
+								?>
+								<textarea
+									id="ems_offer_decline_disclaimer"
+									name="ems_offer_decline_disclaimer"
+									rows="3"
+									class="large-text"
+								><?php echo esc_textarea( $decline_notice ); ?></textarea>
+								<?php
+							}
+							?>
+							<p class="description">
+								<?php esc_html_e( 'Notice displayed inside the Decline panel (supports bullet lists, bold text, and links; no checkbox required) explaining that recipients can change their mind before the communicated response deadline.', 'ems-plugin' ); ?>
 							</p>
 						</td>
 					</tr>

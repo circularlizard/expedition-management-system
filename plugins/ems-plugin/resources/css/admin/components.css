@@ -2061,6 +2061,20 @@ tr.ems-table-group-header:hover td,
     padding: 20px;
 }
 
+#wp-link-backdrop {
+    z-index: 100190 !important;
+}
+
+#wp-link-wrap {
+    z-index: 100200 !important;
+}
+
+.mce-floatpanel,
+.mce-window,
+.mce-inline-toolbar-grp {
+    z-index: 100150 !important;
+}
+
 .ems-modal-card {
     width: 100%;
     max-width: 720px;

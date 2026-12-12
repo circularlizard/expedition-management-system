@@ -77,6 +77,12 @@ class Admin_Page {
 
 	private function enqueue_email_templates_assets(): void {
 		wp_enqueue_editor();
+		if ( function_exists( 'wp_enqueue_script' ) ) {
+			wp_enqueue_script( 'wplink' );
+		}
+		if ( function_exists( 'wp_enqueue_style' ) ) {
+			wp_enqueue_style( 'editor-buttons' );
+		}
 		$this->enqueue_admin_script( 'ems-email-templates', 'assets/js/email-templates.js' );
 		$this->enqueue_admin_styles();
 		$current_user = function_exists( 'wp_get_current_user' ) ? wp_get_current_user() : null;
