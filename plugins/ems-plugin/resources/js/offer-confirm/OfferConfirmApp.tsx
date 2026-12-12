@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
     CodeTokens,
-    formatChangeResponseNotice,
     formatOrdinalDate,
-    RichTextContent,
 } from '../shared/offerFormatUtils';
+import { OfferResponseControls } from '../shared/OfferResponseControls';
 import { OfferAction, OfferConfirmConfig, OfferRespondResponseDTO, PublicOfferTokenDTO } from './types';
 
 function getConfig(): OfferConfirmConfig {
@@ -55,9 +54,6 @@ export const OfferConfirmApp: React.FC = () => {
         token ? null : 'This offer link is missing a security token. Please use the link from your Place Offer email or sign in to the Expedition Portal.'
     );
     const [offer, setOffer] = useState<PublicOfferTokenDTO | null>(null);
-    const [selectedAction, setSelectedAction] = useState<OfferAction | null>(initialAction);
-    const [declarationAccepted, setDeclarationAccepted] = useState<boolean>(false);
-    const [note, setNote] = useState<string>('');
     const [submitting, setSubmitting] = useState<boolean>(false);
     const [submitError, setSubmitError] = useState<string | null>(null);
     const [submittedResult, setSubmittedResult] = useState<OfferRespondResponseDTO | null>(null);
@@ -100,15 +96,6 @@ export const OfferConfirmApp: React.FC = () => {
         };
     }, [token, config.restUrl]);
 
-    const handleActionChange = (next: OfferAction) => {
-        setSelectedAction(next);
-        setSubmitError(null);
-        setSubmittedResult(null);
-        if (next !== 'accept') {
-            setDeclarationAccepted(false);
-        }
-    };
-
     const canRespond = (offerData: PublicOfferTokenDTO): boolean => {
         if (offerData.actor_role === 'explorer') {
             return false;
@@ -116,22 +103,12 @@ export const OfferConfirmApp: React.FC = () => {
         return Boolean(offerData.can_respond) && !offerData.is_expired && !offerData.is_superseded;
     };
 
-    const canSubmit = (): boolean => {
-        if (!offer || !canRespond(offer) || !selectedAction || submitting) {
-            return false;
-        }
-        if (selectedAction === 'accept') {
-            return declarationAccepted;
-        }
-        if (selectedAction === 'query') {
-            return note.trim().length > 0;
-        }
-        return true;
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!canSubmit() || !selectedAction) return;
+    const handleSubmit = async (payload: {
+        action: OfferAction;
+        declarationAccepted: boolean;
+        note: string;
+    }): Promise<boolean> => {
+        if (!offer || !canRespond(offer) || submitting) return false;
 
         setSubmitting(true);
         setSubmitError(null);
@@ -144,9 +121,9 @@ export const OfferConfirmApp: React.FC = () => {
                 },
                 body: JSON.stringify({
                     t: token,
-                    action: selectedAction,
-                    declaration_accepted: selectedAction === 'accept' ? declarationAccepted : false,
-                    note: note.trim(),
+                    action: payload.action,
+                    declaration_accepted: payload.declarationAccepted,
+                    note: payload.note,
                 }),
             });
 
@@ -157,9 +134,6 @@ export const OfferConfirmApp: React.FC = () => {
 
             const result = data as OfferRespondResponseDTO;
             setSubmittedResult(result);
-            setSelectedAction(null);
-            setDeclarationAccepted(false);
-            setNote('');
             setOffer((prev) =>
                 prev
                     ? {
@@ -168,8 +142,10 @@ export const OfferConfirmApp: React.FC = () => {
                       }
                     : prev
             );
+            return true;
         } catch (err: unknown) {
             setSubmitError(err instanceof Error ? err.message : 'Failed to record your response.');
+            return false;
         } finally {
             setSubmitting(false);
         }
@@ -297,7 +273,7 @@ export const OfferConfirmApp: React.FC = () => {
                                 </a>
                             </div>
                         ) : (
-                            <form onSubmit={handleSubmit} className="ems-offer-confirm-form">
+                            <div className="ems-offer-confirm-form">
                                 {submittedResult && (
                                     <div className="ems-offer-confirm-alert ems-offer-confirm-alert--success" role="status">
                                         <strong>Response Recorded: {formatOfferStatus(submittedResult.offer_status)}</strong>
@@ -343,138 +319,24 @@ export const OfferConfirmApp: React.FC = () => {
                                     </div>
                                 )}
 
-                                <div className="ems-offer-confirm-mode-group" role="group" aria-label="Choose your response">
-                                    <button
-                                        type="button"
-                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'accept' ? 'is-selected is-accept' : ''}`}
-                                        aria-pressed={canRespond(offer) && selectedAction === 'accept'}
-                                        disabled={!canRespond(offer)}
-                                        onClick={() => handleActionChange('accept')}
-                                    >
-                                        Accept
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'query' ? 'is-selected is-query' : ''}`}
-                                        aria-pressed={canRespond(offer) && selectedAction === 'query'}
-                                        disabled={!canRespond(offer)}
-                                        onClick={() => handleActionChange('query')}
-                                    >
-                                        Query
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={`ems-offer-mode-btn ${canRespond(offer) && selectedAction === 'decline' ? 'is-selected is-decline' : ''}`}
-                                        aria-pressed={canRespond(offer) && selectedAction === 'decline'}
-                                        disabled={!canRespond(offer)}
-                                        onClick={() => handleActionChange('decline')}
-                                    >
-                                        Decline
-                                    </button>
-                                </div>
-
-                                {canRespond(offer) && selectedAction === 'accept' && (
-                                    <div className="ems-offer-declaration-box">
-                                        <div className="ems-offer-declaration-box__title">Acceptance Declaration</div>
-                                        <RichTextContent
-                                            html={
-                                                offer.offer_acceptance_declaration ||
-                                                'I confirm attendance for both the Practice and Qualifying expeditions, give parent/carer consent where applicable, and agree to complete OSM payment and medical details.'
-                                            }
-                                            className="ems-offer-declaration-box__text"
-                                        />
-                                        <label className="ems-offer-declaration-checkbox">
-                                            <input
-                                                type="checkbox"
-                                                checked={declarationAccepted}
-                                                onChange={(e) => setDeclarationAccepted(e.target.checked)}
-                                            />
-                                            <span>I have read and agree to this declaration</span>
-                                        </label>
-                                    </div>
-                                )}
-
-                                {canRespond(offer) && selectedAction === 'query' && (
-                                    <div className="ems-portal-query-box">
-                                        <label htmlFor="ems-offer-query-note" className="ems-offer-note-label">
-                                            Query / Availability Details <span aria-hidden="true">*</span>
-                                        </label>
-                                        <textarea
-                                            id="ems-offer-query-note"
-                                            rows={4}
-                                            maxLength={1000}
-                                            required
-                                            placeholder="Please describe your question or alternative date availability..."
-                                            value={note}
-                                            onChange={(e) => setNote(e.target.value.slice(0, 1000))}
-                                        />
-                                        <div className="ems-offer-char-count">{note.length} / 1000 characters</div>
-                                    </div>
-                                )}
-
-                                {canRespond(offer) && selectedAction === 'decline' && (
-                                    <div className="ems-offer-declaration-box ems-offer-decline-notice" role="note">
-                                        <div className="ems-offer-declaration-box__title">Decline Notice</div>
-                                        <RichTextContent
-                                            html={formatChangeResponseNotice(
-                                                offer.offer_decline_disclaimer || offer.offer_change_response_notice,
-                                                offer.communicated_deadline
-                                            )}
-                                            className="ems-offer-declaration-box__text ems-offer-declaration-box__text--compact"
-                                        />
-                                        <label htmlFor="ems-offer-decline-note" className="ems-offer-note-label">
-                                            Reason for declining (optional)
-                                        </label>
-                                        <textarea
-                                            id="ems-offer-decline-note"
-                                            rows={3}
-                                            maxLength={1000}
-                                            placeholder="Optional note for the Expedition Team..."
-                                            value={note}
-                                            onChange={(e) => setNote(e.target.value.slice(0, 1000))}
-                                        />
-                                    </div>
-                                )}
-
-                                {submitError && (
-                                    <div className="ems-offer-confirm-alert ems-offer-confirm-alert--error" role="alert">
-                                        {submitError}
-                                    </div>
-                                )}
-
-                                <div className="ems-offer-confirm-submit-row">
-                                    {canRespond(offer) && selectedAction === 'accept' && (
-                                        <button
-                                            type="submit"
-                                            className="ems-btn-scout-primary"
-                                            disabled={!canSubmit()}
-                                        >
-                                            {submitting ? 'Submitting…' : 'Confirm Acceptance'}
-                                        </button>
-                                    )}
-                                    {canRespond(offer) && selectedAction === 'query' && (
-                                        <button
-                                            type="submit"
-                                            className="ems-btn-scout-secondary"
-                                            disabled={!canSubmit()}
-                                        >
-                                            {submitting ? 'Submitting…' : 'Submit Query'}
-                                        </button>
-                                    )}
-                                    {canRespond(offer) && selectedAction === 'decline' && (
-                                        <button
-                                            type="submit"
-                                            className="ems-btn-scout-decline"
-                                            disabled={!canSubmit()}
-                                        >
-                                            {submitting ? 'Submitting…' : 'Confirm Decline'}
-                                        </button>
-                                    )}
-                                    <a className="ems-btn-scout-link" href={config.portalUrl}>
-                                        Go to Expedition Portal
-                                    </a>
-                                </div>
-                            </form>
+                                <OfferResponseControls
+                                    canRespond={canRespond(offer)}
+                                    communicatedDeadline={offer.communicated_deadline}
+                                    acceptanceDeclaration={offer.offer_acceptance_declaration}
+                                    declineDisclaimer={offer.offer_decline_disclaimer}
+                                    changeResponseNotice={offer.offer_change_response_notice}
+                                    initialAction={initialAction}
+                                    submitting={submitting}
+                                    submitError={submitError}
+                                    idPrefix="ems-offer-confirm"
+                                    onSubmit={handleSubmit}
+                                    extraFooterLink={
+                                        <a className="ems-btn-scout-link" href={config.portalUrl}>
+                                            Go to Expedition Portal
+                                        </a>
+                                    }
+                                />
+                            </div>
                         )}
                     </>
                 )}

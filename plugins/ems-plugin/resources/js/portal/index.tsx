@@ -11,10 +11,12 @@ import {
     formatOrdinalDate,
     RichTextContent,
 } from '../shared/offerFormatUtils';
+import {
+    DEFAULT_ACCEPTANCE_DECLARATION,
+    OfferAction,
+    OfferResponseControls,
+} from '../shared/OfferResponseControls';
 import { AdminPreviewBar, PreviewTarget } from './AdminPreviewBar';
-
-const DEFAULT_ACCEPTANCE_DECLARATION =
-    'I confirm that the participant will attend both the Practice and Qualifying expeditions, that parent/carer consent is given (where applicable), and that all required OSM payments and medical/consent details will be completed by the stated deadlines.';
 
 interface Teammate {
     first_name: string;
@@ -168,6 +170,33 @@ function capitalizeLabel(value?: string | null): string {
     return norm.charAt(0).toUpperCase() + norm.slice(1).toLowerCase();
 }
 
+function formatOfferStatus(status?: string | null): string {
+    switch ((status || '').toLowerCase()) {
+        case 'accepted':
+            return 'Accepted';
+        case 'queried':
+            return 'Query Sent';
+        case 'declined':
+            return 'Declined';
+        default:
+            return 'Pending Response';
+    }
+}
+
+function getAwardKey(level?: string | null): string {
+    const norm = (level || '').trim().toLowerCase();
+    if (norm === 'bronze' || norm === 'silver' || norm === 'gold') return norm;
+    return 'default';
+}
+
+function getStageKey(stage?: string | null): string {
+    const norm = (stage || '').trim().toLowerCase();
+    if (norm === 'training') return 'training';
+    if (norm === 'practice') return 'practice';
+    if (norm.includes('qualif')) return 'qualifier';
+    return 'default';
+}
+
 function stripRedundantStagePrefix(value: string, stageLabel?: string): string {
     let out = (value || '').trim();
     if (!out) return '';
@@ -302,9 +331,7 @@ export function PortalApp() {
     const [error, setError] = useState<string | null>(null);
     const [currentPage, setCurrentPage] = useState<PortalMainTab>('expeditions');
     const [selectedSignupId, setSelectedSignupId] = useState<number | null>(null);
-    const [queryingOfferKey, setQueryingOfferKey] = useState<string | null>(null);
     const [updatingOfferKey, setUpdatingOfferKey] = useState<string | null>(null);
-    const [queryMessage, setQueryMessage] = useState<string>('');
     const [offerSavingKey, setOfferSavingKey] = useState<string | null>(null);
     const [offerNotice, setOfferNotice] = useState<string | null>(null);
 
@@ -315,9 +342,10 @@ export function PortalApp() {
         cohortId: number,
         expeditionSignupId: number,
         teamPostId: number | undefined,
-        action: 'accept' | 'query' | 'decline',
-        message = ''
-    ) => {
+        action: OfferAction,
+        message = '',
+        declarationAccepted = false
+    ): Promise<boolean> => {
         const key = cohortId > 0 && expeditionSignupId > 0 ? `${cohortId}:${expeditionSignupId}` : `team:${teamPostId || 0}`;
         setOfferSavingKey(key);
         setError(null);
@@ -336,15 +364,14 @@ export function PortalApp() {
                     team_post_id: teamPostId || 0,
                     action,
                     message,
+                    declaration_accepted: declarationAccepted,
                 }),
             });
             const data = await res.json();
             if (!res.ok) {
                 throw new Error(data?.message || 'Failed to record your offer response.');
             }
-            setQueryingOfferKey(null);
             setUpdatingOfferKey(null);
-            setQueryMessage('');
             setOfferNotice(`Offer marked as ${data.offer_status}.`);
             setExplorerDetail((prev) =>
                 prev
@@ -367,8 +394,10 @@ export function PortalApp() {
                       }
                     : prev
             );
+            return true;
         } catch (err: any) {
             setError(err?.message || 'Failed to record your offer response.');
+            return false;
         } finally {
             setOfferSavingKey(null);
         }
@@ -440,8 +469,14 @@ export function PortalApp() {
         setError(null);
 
         let explorerUrl = `${config.root_url}/portal/explorer/${activeScout}`;
-        if (isAdmin && (previewTarget?.accessType === 'parent' || me?.access_type === 'parent')) {
-            explorerUrl += `?preview_access_type=parent`;
+        if (isAdmin && (previewTarget || me?.is_preview)) {
+            if (previewTarget?.accessType === 'parent' || me?.access_type === 'parent') {
+                explorerUrl += `?preview_access_type=parent`;
+            } else if (previewTarget?.type === 'explorer' || me?.access_type === 'member') {
+                explorerUrl += `?preview_access_type=member`;
+            } else if (me?.access_type === 'network_member') {
+                explorerUrl += `?preview_access_type=network_member`;
+            }
         }
 
         fetch(explorerUrl, {
@@ -793,8 +828,15 @@ export function PortalApp() {
                                     <div>
                                         {teamContainers.map((teamItem) => {
                                             const offer = teamItem.offer;
+                                            const isPreviewingExplorer = Boolean(
+                                                me?.is_preview &&
+                                                    (previewTarget?.type === 'explorer' ||
+                                                        (me?.access_type !== 'parent' &&
+                                                            me?.access_type !== 'network_member' &&
+                                                            explorerDetail.is_under_18 !== false))
+                                            );
                                             const canRoleRespond =
-                                                explorerDetail.actor_role === 'explorer'
+                                                explorerDetail.actor_role === 'explorer' || isPreviewingExplorer
                                                     ? false
                                                     : typeof explorerDetail.can_respond_to_offer === 'boolean'
                                                     ? explorerDetail.can_respond_to_offer
@@ -810,7 +852,11 @@ export function PortalApp() {
                                                     ? offer.deadline.effective_hard_cutoff
                                                     : offer.deadline.communicated_date || offer.deadline.effective_hard_cutoff || null
                                                 : null;
+                                            const communicatedDeadlineDate =
+                                                offer?.deadline?.communicated_date || offer?.deadline?.effective_hard_cutoff || null;
                                             const deadlineClosed = Boolean(offer && offer.deadline?.allowed === false);
+                                            const offerStatusKey = (offer?.offer_status || 'pending').toLowerCase();
+                                            const offerStatusLabel = formatOfferStatus(offer?.offer_status);
 
                                             return (
                                                 <div key={teamItem.key} className="ems-portal-offer-card">
@@ -860,6 +906,50 @@ export function PortalApp() {
                                                     {/* Place Offer Status / Actions */}
                                                     {offer && (
                                                         <>
+                                                            {deadlineClosed ? (
+                                                                <div className="ems-offer-status-callout ems-offer-status-callout--locked" role="alert">
+                                                                    <div className="ems-offer-status-callout__header">
+                                                                        Current status:{' '}
+                                                                        <span
+                                                                            className={`ems-offer-status-callout__pill ems-offer-status-callout__pill--${offerStatusKey}`}
+                                                                        >
+                                                                            {offerStatusLabel}
+                                                                        </span>
+                                                                    </div>
+                                                                    <p className="ems-offer-status-callout__notice">
+                                                                        The response deadline
+                                                                        {communicatedDeadlineDate
+                                                                            ? ` (${formatOrdinalDate(communicatedDeadlineDate)})`
+                                                                            : ''}{' '}
+                                                                        has passed and changes are now locked. Please email{' '}
+                                                                        <a href="mailto:expeditions@sesscouts.org.uk">
+                                                                            expeditions@sesscouts.org.uk
+                                                                        </a>{' '}
+                                                                        if you need to request any changes.
+                                                                    </p>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
+                                                                    <div className="ems-offer-status-callout__header">
+                                                                        Current status:{' '}
+                                                                        <span
+                                                                            className={`ems-offer-status-callout__pill ems-offer-status-callout__pill--${offerStatusKey}`}
+                                                                        >
+                                                                            {offerStatusLabel}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="ems-offer-status-callout__notice">
+                                                                        <RichTextContent
+                                                                            html={formatChangeResponseNotice(
+                                                                                offer.offer_change_response_notice ||
+                                                                                    offer.offer_decline_disclaimer,
+                                                                                displayDeadlineDate
+                                                                            )}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
                                                             {offer.offer_status !== 'pending' &&
                                                                 updatingOfferKey !== teamItem.key && (
                                                                     <div className="ems-portal-offer-confirmation-wrap">
@@ -887,7 +977,6 @@ export function PortalApp() {
                                                                                     className="ems-btn-scout-link"
                                                                                     onClick={() => {
                                                                                         setUpdatingOfferKey(teamItem.key);
-                                                                                        setQueryingOfferKey(null);
                                                                                     }}
                                                                                 >
                                                                                     Update Response
@@ -908,192 +997,49 @@ export function PortalApp() {
                                                                                 />
                                                                             </div>
                                                                         )}
-                                                                        {canRespond && (
-                                                                            <div className="ems-offer-change-notice" role="note">
-                                                                                <RichTextContent
-                                                                                    html={formatChangeResponseNotice(
-                                                                                        offer.offer_change_response_notice ||
-                                                                                            offer.offer_decline_disclaimer,
-                                                                                        displayDeadlineDate
-                                                                                    )}
-                                                                                />
-                                                                            </div>
-                                                                        )}
                                                                     </div>
                                                                 )}
 
                                                             {isEditingResponse && (
                                                                 <>
-                                                                    {!canRoleRespond ? (
+                                                                    {!canRoleRespond && (
                                                                         <div className="ems-portal-offer-readonly">
                                                                             <div className="ems-portal-offer-readonly__notice">
                                                                                 Awaiting parent/carer approval — only a parent, guardian, or networker can accept or decline this offer.
                                                                             </div>
-                                                                            <div className="ems-portal-offer-actions">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-primary"
-                                                                                    disabled
-                                                                                    title="Awaiting parent/carer approval"
-                                                                                >
-                                                                                    Accept Offer
-                                                                                </button>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-secondary"
-                                                                                    disabled
-                                                                                    title="Awaiting parent/carer approval"
-                                                                                >
-                                                                                    Request Team or Date Change
-                                                                                </button>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-decline"
-                                                                                    disabled
-                                                                                    title="Awaiting parent/carer approval"
-                                                                                >
-                                                                                    Decline
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    ) : !canRespond ? (
-                                                                        <div style={{ color: '#991b1b', fontSize: '13px', marginTop: '8px' }}>
-                                                                            {offer.deadline?.reason ||
-                                                                                'The response deadline has passed.'}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <div className="ems-portal-offer-actions">
-                                                                            <button
-                                                                                type="button"
-                                                                                className="ems-btn-scout-primary"
-                                                                                disabled={offerSavingKey === teamItem.key}
-                                                                                onClick={() =>
-                                                                                    handleRespondToOffer(
-                                                                                        offer.cohort_id,
-                                                                                        offer.expedition_signup_id,
-                                                                                        offer.team_post_id,
-                                                                                        'accept'
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                Accept Offer
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                className="ems-btn-scout-secondary"
-                                                                                disabled={offerSavingKey === teamItem.key}
-                                                                                onClick={() => {
-                                                                                    setQueryingOfferKey(
-                                                                                        queryingOfferKey === teamItem.key
-                                                                                            ? null
-                                                                                            : teamItem.key
-                                                                                    );
-                                                                                    setQueryMessage('');
-                                                                                }}
-                                                                            >
-                                                                                Request Team or Date Change
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                className="ems-btn-scout-decline"
-                                                                                disabled={offerSavingKey === teamItem.key}
-                                                                                onClick={() =>
-                                                                                    handleRespondToOffer(
-                                                                                        offer.cohort_id,
-                                                                                        offer.expedition_signup_id,
-                                                                                        offer.team_post_id,
-                                                                                        'decline'
-                                                                                    )
-                                                                                }
-                                                                            >
-                                                                                Decline
-                                                                            </button>
-                                                                            {updatingOfferKey === teamItem.key && (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-link"
-                                                                                    onClick={() => {
-                                                                                        setUpdatingOfferKey(null);
-                                                                                        setQueryingOfferKey(null);
-                                                                                    }}
-                                                                                >
-                                                                                    Cancel
-                                                                                </button>
-                                                                            )}
                                                                         </div>
                                                                     )}
-
-                                                                    {queryingOfferKey === teamItem.key && (
-                                                                        <div className="ems-portal-query-box">
-                                                                            <div style={{ fontSize: '13px', color: '#1e293b', lineHeight: 1.5 }}>
-                                                                                <p style={{ margin: '0 0 6px 0' }}>
-                                                                                    If you cannot make the proposed dates, please provide as much information as possible about your availability.
-                                                                                </p>
-                                                                                <p style={{ margin: 0, fontSize: '12.5px', color: '#475569' }}>
-                                                                                    For general enquiries, please email{' '}
-                                                                                    <a href="mailto:expeditions@sesscouts.org.uk" style={{ color: 'var(--ems-scout-blue)', fontWeight: 600 }}>
-                                                                                        expeditions@sesscouts.org.uk
-                                                                                    </a>.
-                                                                                </p>
-                                                                            </div>
-                                                                            <textarea
-                                                                                rows={3}
-                                                                                maxLength={1000}
-                                                                                placeholder="Describe the team or date changes needed and any alternative dates you are available..."
-                                                                                value={queryMessage}
-                                                                                onChange={(e) => setQueryMessage(e.target.value.slice(0, 1000))}
-                                                                            />
-                                                                            <div
-                                                                                style={{
-                                                                                    fontSize: '12px',
-                                                                                    color: queryMessage.length >= 900 ? '#b45309' : '#64748b',
-                                                                                    textAlign: 'right',
-                                                                                    marginTop: '-4px',
-                                                                                }}
-                                                                            >
-                                                                                {queryMessage.length} / 1000 characters
-                                                                            </div>
-                                                                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-primary"
-                                                                                    disabled={
-                                                                                        offerSavingKey === teamItem.key ||
-                                                                                        !queryMessage.trim() ||
-                                                                                        queryMessage.length > 1000
-                                                                                    }
-                                                                                    onClick={() =>
-                                                                                        handleRespondToOffer(
-                                                                                            offer.cohort_id,
-                                                                                            offer.expedition_signup_id,
-                                                                                            offer.team_post_id,
-                                                                                            'query',
-                                                                                            queryMessage
-                                                                                        )
-                                                                                    }
-                                                                                >
-                                                                                    Submit Request
-                                                                                </button>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    className="ems-btn-scout-secondary"
-                                                                                    disabled={offerSavingKey === teamItem.key}
-                                                                                    onClick={() => {
-                                                                                        setQueryingOfferKey(null);
-                                                                                        setQueryMessage('');
-                                                                                    }}
-                                                                                >
-                                                                                    Cancel
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
+                                                                    <OfferResponseControls
+                                                                        canRespond={canRespond}
+                                                                        communicatedDeadline={displayDeadlineDate}
+                                                                        acceptanceDeclaration={offer.offer_acceptance_declaration}
+                                                                        declineDisclaimer={offer.offer_decline_disclaimer}
+                                                                        changeResponseNotice={offer.offer_change_response_notice}
+                                                                        submitting={offerSavingKey === teamItem.key}
+                                                                        idPrefix={`ems-portal-offer-${teamItem.key}`}
+                                                                        resetKey={`${teamItem.key}-${offer.offer_status}-${updatingOfferKey === teamItem.key}`}
+                                                                        onSubmit={({ action, declarationAccepted, note }) =>
+                                                                            handleRespondToOffer(
+                                                                                offer.cohort_id,
+                                                                                offer.expedition_signup_id,
+                                                                                offer.team_post_id,
+                                                                                action,
+                                                                                note,
+                                                                                declarationAccepted
+                                                                            )
+                                                                        }
+                                                                        onCancel={
+                                                                            updatingOfferKey === teamItem.key
+                                                                                ? () => setUpdatingOfferKey(null)
+                                                                                : undefined
+                                                                        }
+                                                                    />
                                                                 </>
                                                             )}
                                                         </>
                                                     )}
 
-                                                    {/* Nested Practice & Qualifier Expedition Sub-Cards */}
+                                                    {/* Chronological Single-Column Event Stack (Volunteer-style rows) */}
                                                     {teamItem.stages.length > 0 && (
                                                         <div className="ems-portal-nested-expeditions">
                                                             {teamItem.stages.map((st, sIdx) => {
@@ -1101,6 +1047,9 @@ export function PortalApp() {
                                                                 const modeLabel =
                                                                     capitalizeLabel(ev?.transport_mode) ||
                                                                     teamItem.transportLabel;
+                                                                const awardKey = getAwardKey(ev?.level || offer?.dofe_level);
+                                                                const awardLabel = capitalizeLabel(ev?.level || offer?.dofe_level);
+                                                                const stageKey = getStageKey(st.stageLabel);
                                                                 const rawLicName = (ev?.leader_in_charge?.name || '').trim();
                                                                 const licName =
                                                                     !rawLicName ||
@@ -1112,86 +1061,95 @@ export function PortalApp() {
                                                                     ev?.whatsapp_explorers || ev?.whatsapp_parents
                                                                 );
 
+                                                                const displayCode = stripRedundantStagePrefix(
+                                                                    st.teamCode || st.eventCode,
+                                                                    st.stageLabel
+                                                                );
+
                                                                 return (
-                                                                    <div
-                                                                        key={`${st.eventCode}-${sIdx}`}
-                                                                        className="ems-portal-nested-exp-card"
+                                                                    <article
+                                                                        key={`${displayCode}-${sIdx}`}
+                                                                        className={`ems-portal-nested-exp-card ems-portal-event-row ems-portal-stage--${stageKey}`}
                                                                     >
-                                                                        <div className="ems-portal-nested-exp-card__header">
-                                                                            <span className="ems-portal-stage-badge">
-                                                                                {st.stageLabel}
-                                                                            </span>
-                                                                            {st.teamCode && (
-                                                                                <span
-                                                                                    className="ems-portal-stage-badge ems-code-token"
-                                                                                    style={{ background: '#e0e7ff', color: '#3730a3' }}
-                                                                                >
-                                                                                    {st.teamCode}
-                                                                                </span>
-                                                                            )}
-                                                                            {st.eventCode && (
-                                                                                <span className="ems-portal-nested-exp-card__code ems-code-token">
-                                                                                    {st.eventCode}
-                                                                                </span>
-                                                                            )}
+                                                                        <div className={`ems-portal-event-date-panel ems-portal-award--${awardKey}`}>
+                                                                            <div className="ems-portal-event-date-panel__top">
+                                                                                <h4 className={`ems-portal-event-stage-heading ems-portal-event-stage-heading--${stageKey}`}>
+                                                                                    {st.stageLabel}
+                                                                                </h4>
+                                                                                {awardLabel && (
+                                                                                    <span className={`ems-portal-award-pill ems-portal-award-pill--${awardKey}`}>
+                                                                                        {awardLabel}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="ems-portal-nested-exp-card__dates">
+                                                                                {formatDateRange(st.startDate, st.endDate)}
+                                                                            </div>
                                                                         </div>
-                                                                        <div className="ems-portal-nested-exp-card__dates">
-                                                                            {formatDateRange(st.startDate, st.endDate)}
-                                                                        </div>
-                                                                        <div className="ems-portal-nested-exp-card__meta">
-                                                                            Mode: {modeLabel} · Leader in Charge:{' '}
-                                                                            <strong>{licName}</strong>
-                                                                            {licName !== 'To be confirmed' && ev?.leader_in_charge?.email && (
-                                                                                <div>
-                                                                                    <a href={`mailto:${ev.leader_in_charge.email}`}>
-                                                                                        {ev.leader_in_charge.email}
-                                                                                    </a>
+
+                                                                        <div className="ems-portal-event-main">
+                                                                            {displayCode && (
+                                                                                <div className="ems-portal-nested-exp-card__header">
+                                                                                    <span className="ems-portal-nested-exp-card__code ems-code-token">
+                                                                                        {displayCode}
+                                                                                    </span>
+                                                                                </div>
+                                                                            )}
+                                                                            <div className="ems-portal-nested-exp-card__meta">
+                                                                                Mode: {modeLabel} · Leader in Charge:{' '}
+                                                                                <strong>{licName}</strong>
+                                                                                {licName !== 'To be confirmed' && ev?.leader_in_charge?.email && (
+                                                                                    <div>
+                                                                                        <a href={`mailto:${ev.leader_in_charge.email}`}>
+                                                                                            {ev.leader_in_charge.email}
+                                                                                        </a>
+                                                                                    </div>
+                                                                                )}
+                                                                            </div>
+
+                                                                            {Array.isArray(st.teammates) && (
+                                                                                <div className="ems-portal-event-teammates">
+                                                                                    <div className="ems-portal-offer-section-label" style={{ marginBottom: '4px' }}>
+                                                                                        Teammates{st.teamCode ? ` (${st.teamCode})` : ''}
+                                                                                    </div>
+                                                                                    {st.teammates.length > 0 ? (
+                                                                                        renderTeammateGroups(st.teammates)
+                                                                                    ) : (
+                                                                                        <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
+                                                                                            Teammates will appear here once allocated.
+                                                                                        </p>
+                                                                                    )}
+                                                                                </div>
+                                                                            )}
+
+                                                                            {hasWhatsApp && ev && (
+                                                                                <div className="ems-portal-event-whatsapp">
+                                                                                    {ev.whatsapp_explorers && (
+                                                                                        <a
+                                                                                            href={ev.whatsapp_explorers}
+                                                                                            target="_blank"
+                                                                                            rel="noopener noreferrer"
+                                                                                            className="ems-btn-scout-secondary"
+                                                                                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                                                                                        >
+                                                                                            Explorers WhatsApp
+                                                                                        </a>
+                                                                                    )}
+                                                                                    {ev.whatsapp_parents && (
+                                                                                        <a
+                                                                                            href={ev.whatsapp_parents}
+                                                                                            target="_blank"
+                                                                                            rel="noopener noreferrer"
+                                                                                            className="ems-btn-scout-secondary"
+                                                                                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                                                                                        >
+                                                                                            Parents WhatsApp
+                                                                                        </a>
+                                                                                    )}
                                                                                 </div>
                                                                             )}
                                                                         </div>
-
-                                                                        {Array.isArray(st.teammates) && (
-                                                                            <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
-                                                                                <div className="ems-portal-offer-section-label" style={{ marginBottom: '4px' }}>
-                                                                                    Teammates{st.teamCode ? ` (${st.teamCode})` : ''}
-                                                                                </div>
-                                                                                {st.teammates.length > 0 ? (
-                                                                                    renderTeammateGroups(st.teammates)
-                                                                                ) : (
-                                                                                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
-                                                                                        Teammates will appear here once allocated.
-                                                                                    </p>
-                                                                                )}
-                                                                            </div>
-                                                                        )}
-
-                                                                        {hasWhatsApp && ev && (
-                                                                            <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                                                                                {ev.whatsapp_explorers && (
-                                                                                    <a
-                                                                                        href={ev.whatsapp_explorers}
-                                                                                        target="_blank"
-                                                                                        rel="noopener noreferrer"
-                                                                                        className="ems-btn-scout-secondary"
-                                                                                        style={{ padding: '5px 10px', fontSize: '12px' }}
-                                                                                    >
-                                                                                        Explorers WhatsApp
-                                                                                    </a>
-                                                                                )}
-                                                                                {ev.whatsapp_parents && (
-                                                                                    <a
-                                                                                        href={ev.whatsapp_parents}
-                                                                                        target="_blank"
-                                                                                        rel="noopener noreferrer"
-                                                                                        className="ems-btn-scout-secondary"
-                                                                                        style={{ padding: '5px 10px', fontSize: '12px' }}
-                                                                                    >
-                                                                                        Parents WhatsApp
-                                                                                    </a>
-                                                                                )}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
+                                                                    </article>
                                                                 );
                                                             })}
                                                         </div>

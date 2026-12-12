@@ -769,10 +769,11 @@ class Portal_Controller {
 			$is_viewing_child = ! $own_explorer || (int) $own_explorer['scout_id'] !== $scout_id;
 		}
 
-		$offers    = $this->build_offers_for_scout( $wpdb, $scout_id );
-		$actor_ctx = $this->resolve_offer_actor_context(
+		$offers          = $this->build_offers_for_scout( $wpdb, $scout_id );
+		$is_preview_mode = $is_admin && (bool) $request->get_param( 'preview_access_type' );
+		$actor_ctx       = $this->resolve_offer_actor_context(
 			$access_type,
-			$is_admin,
+			$is_admin && ! $is_preview_mode,
 			$explorer,
 			$expedition_signups,
 			$participant_signups

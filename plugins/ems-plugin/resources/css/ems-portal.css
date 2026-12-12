@@ -1122,10 +1122,15 @@
     position: relative;
     padding: 10px 18px;
     background: transparent;
+    background-image: none;
     border: 0;
     border-bottom: 3px solid transparent;
     border-radius: 0;
     box-shadow: none;
+    font-family: inherit;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
     line-height: 1.4;
     color: #475569;
     font-weight: 600;
@@ -1135,17 +1140,23 @@
     transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.ems-portal-root .ems-portal-tab:hover {
+.ems-portal-root .ems-portal-tab:hover,
+.ems-portal-root .ems-portal-tab:focus-visible {
     background: #f1f5f9;
+    background-image: none;
     color: var(--ems-scout-navy);
     border-bottom-color: transparent;
+    box-shadow: none;
+    text-decoration: none;
 }
 
 .ems-portal-root .ems-portal-tab.is-active {
     background: transparent;
+    background-image: none;
     color: var(--ems-scout-navy);
     border-bottom-color: var(--ems-scout-navy);
     font-weight: 700;
+    box-shadow: none;
 }
 
 .ems-portal-root .ems-btn-scout-primary {
@@ -1155,18 +1166,27 @@
     gap: 6px;
     padding: 9px 16px;
     background: var(--ems-scout-blue);
+    background-image: none;
     color: #ffffff;
     border: 1px solid var(--ems-scout-blue);
     border-radius: 5px;
+    box-shadow: none;
+    font-family: inherit;
     font-size: 13.5px;
     font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
     cursor: pointer;
 }
 
 .ems-portal-root .ems-btn-scout-primary:hover:not(:disabled) {
     background: var(--ems-scout-navy);
+    background-image: none;
     border-color: var(--ems-scout-navy);
     color: #ffffff;
+    box-shadow: none;
+    text-decoration: none;
 }
 
 .ems-portal-root .ems-btn-scout-primary:disabled {
@@ -1185,18 +1205,27 @@
     gap: 6px;
     padding: 9px 16px;
     background: #ffffff;
+    background-image: none;
     color: var(--ems-scout-navy);
     border: 1px solid var(--ems-scout-navy);
     border-radius: 5px;
+    box-shadow: none;
+    font-family: inherit;
     font-size: 13.5px;
     font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
     cursor: pointer;
 }
 
 .ems-portal-root .ems-btn-scout-secondary:hover:not(:disabled) {
     background: #f0f6fc;
+    background-image: none;
     color: var(--ems-scout-navy);
     border-color: var(--ems-scout-navy);
+    box-shadow: none;
+    text-decoration: none;
 }
 
 .ems-portal-root .ems-btn-scout-decline {
@@ -1206,19 +1235,28 @@
     gap: 6px;
     padding: 9px 16px;
     background: #b91c1c;
+    background-image: none;
     color: #ffffff;
     border: 1px solid #991b1b;
     border-radius: 5px;
+    box-shadow: none;
+    font-family: inherit;
     font-size: 13.5px;
     font-weight: 700;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .ems-portal-root .ems-btn-scout-decline:hover:not(:disabled) {
     background: #991b1b;
+    background-image: none;
     border-color: #7f1d1d;
     color: #ffffff;
+    box-shadow: none;
+    text-decoration: none;
 }
 
 .ems-portal-root .ems-btn-scout-decline:focus-visible {
@@ -1463,25 +1501,136 @@
 }
 
 .ems-portal-root .ems-portal-nested-expeditions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: 12px;
     margin-top: 14px;
     padding-top: 14px;
     border-top: 1px solid #e2e8f0;
 }
 
-@media (max-width: 720px) {
-    .ems-portal-root .ems-portal-nested-expeditions {
-        grid-template-columns: 1fr;
-    }
+.ems-portal-root .ems-portal-nested-exp-card.ems-portal-event-row {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0;
+    overflow: hidden;
 }
 
-.ems-portal-root .ems-portal-nested-exp-card {
+.ems-portal-root .ems-portal-nested-exp-card.ems-portal-event-row.ems-portal-stage--training {
     background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    padding: 12px 14px;
+}
+
+.ems-portal-root .ems-portal-event-date-panel {
+    flex: 0 0 210px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px 16px;
+    border-right: 1px solid #e2e8f0;
+    background: #f0f6fc;
+    border-left: 5px solid var(--ems-scout-navy);
+}
+
+.ems-portal-root .ems-portal-event-date-panel__top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ems-portal-root .ems-portal-event-stage-heading {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--ems-scout-navy);
+}
+
+.ems-portal-root .ems-portal-event-stage-heading--training {
+    color: #075985;
+}
+
+.ems-portal-root .ems-portal-event-stage-heading--practice {
+    color: #5b21b6;
+}
+
+.ems-portal-root .ems-portal-event-stage-heading--qualifier {
+    color: #166534;
+}
+
+.ems-portal-root .ems-portal-award--bronze {
+    background: #f8f3ec;
+    border-left-color: #ba8748;
+}
+
+.ems-portal-root .ems-portal-award--silver {
+    background: #f0f1f2;
+    border-left-color: #94a3b8;
+}
+
+.ems-portal-root .ems-portal-award--gold {
+    background: #f6f3ec;
+    border-left-color: #b4975a;
+}
+
+.ems-portal-root .ems-portal-award-pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    border: 1px solid transparent;
+}
+
+.ems-portal-root .ems-portal-award-pill--bronze {
+    background: #fdf4eb;
+    color: #8a4b16;
+    border-color: #e2b887;
+}
+
+.ems-portal-root .ems-portal-award-pill--silver {
+    background: #f1f5f9;
+    color: #334155;
+    border-color: #94a3b8;
+}
+
+.ems-portal-root .ems-portal-award-pill--gold {
+    background: #fef9e7;
+    color: #856404;
+    border-color: #e6c656;
+}
+
+.ems-portal-root .ems-portal-award-pill--default {
+    background: #e0f2fe;
+    color: var(--ems-scout-navy);
+    border-color: #bfdbfe;
+}
+
+.ems-portal-root .ems-portal-event-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+}
+
+@media (max-width: 720px) {
+    .ems-portal-root .ems-portal-nested-exp-card.ems-portal-event-row {
+        flex-direction: column;
+    }
+
+    .ems-portal-root .ems-portal-event-date-panel {
+        flex: none;
+        border-right: none;
+        border-bottom: 1px solid #e2e8f0;
+    }
 }
 
 .ems-portal-root .ems-portal-nested-exp-card__header {
@@ -1489,20 +1638,45 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin-bottom: 6px;
+    margin-bottom: 0;
 }
 
 .ems-portal-root .ems-portal-stage-badge {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
-    border-radius: 4px;
+    padding: 2px 9px;
+    border-radius: 9999px;
     background: var(--ems-scout-navy);
     color: #ffffff;
-    font-size: 11px;
+    border: 1px solid transparent;
+    font-size: 11.5px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.03em;
+}
+
+.ems-portal-root .ems-portal-stage-badge--training {
+    background: #e0f2fe;
+    color: #075985;
+    border-color: #7dd3fc;
+}
+
+.ems-portal-root .ems-portal-stage-badge--practice {
+    background: #ede9fe;
+    color: #5b21b6;
+    border-color: #c4b5fd;
+}
+
+.ems-portal-root .ems-portal-stage-badge--qualifier {
+    background: #dcfce7;
+    color: #166534;
+    border-color: #86efac;
+}
+
+.ems-portal-root .ems-portal-team-badge {
+    background: #e0e7ff;
+    color: #3730a3;
+    border-color: #c7d2fe;
 }
 
 .ems-portal-root .ems-portal-nested-exp-card__code {
@@ -1512,16 +1686,30 @@
 }
 
 .ems-portal-root .ems-portal-nested-exp-card__dates {
-    font-size: 13.5px;
-    font-weight: 600;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.35;
     color: #0f172a;
-    margin-bottom: 4px;
+    margin-bottom: 0;
 }
 
 .ems-portal-root .ems-portal-nested-exp-card__meta {
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--ems-scout-muted);
-    line-height: 1.45;
+    line-height: 1.5;
+}
+
+.ems-portal-root .ems-portal-event-teammates {
+    margin-top: 2px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.ems-portal-root .ems-portal-event-whatsapp {
+    margin-top: 2px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 /* ─── Portal Offer Read-Only Notice (Under-18 Explorer) ───────────────────── */
@@ -1646,6 +1834,7 @@
     border-radius: 8px;
     font-size: 14px;
     line-height: 1.5;
+    margin-bottom: 12px;
 }
 
 .ems-portal-root .ems-offer-status-callout__header {
@@ -1881,9 +2070,15 @@
     border: 2px solid #cbd5e1;
     border-radius: 8px;
     background: #f8fafc;
+    background-image: none;
+    box-shadow: none;
     color: #003982;
+    font-family: inherit;
     font-size: 14px;
     font-weight: 700;
+    text-transform: none;
+    letter-spacing: normal;
+    text-decoration: none;
     cursor: pointer;
     transition: all 0.15s ease;
 }

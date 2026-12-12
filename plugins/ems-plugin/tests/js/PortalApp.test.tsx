@@ -549,17 +549,17 @@ describe('PortalApp', () => {
         expect(screen.queryByText(/WhatsApp Groups & QR Codes/i)).toBeNull();
 
         // Query textarea collapsed by default, expands on click
-        expect(screen.queryByPlaceholderText(/Describe the team or date changes/i)).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: /Request Team or Date Change/i }));
+        expect(screen.queryByPlaceholderText(/Please describe your question/i)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Query' }));
         expect(screen.getByText(/If you cannot make the proposed dates/i)).toBeDefined();
         expect(screen.getByText('expeditions@sesscouts.org.uk')).toBeDefined();
-        const textarea = screen.getByPlaceholderText(/Describe the team or date changes/i) as HTMLTextAreaElement;
+        const textarea = screen.getByPlaceholderText(/Please describe your question/i) as HTMLTextAreaElement;
         expect(textarea).toBeDefined();
         expect(textarea.maxLength).toBe(1000);
         expect(screen.getByText('0 / 1000 characters')).toBeDefined();
         fireEvent.change(textarea, { target: { value: 'Hello' } });
         expect(screen.getByText('5 / 1000 characters')).toBeDefined();
-        expect(screen.getByRole('button', { name: 'Submit Request' })).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Submit Query' })).toBeDefined();
     });
 
     it('hides offer accept/decline buttons for explorers and shows read-only pending notice', async () => {
@@ -620,7 +620,8 @@ describe('PortalApp', () => {
         await waitFor(() => {
             expect(screen.getByText(/Awaiting parent\/carer approval/i)).toBeDefined();
         });
-        expect((screen.getByRole('button', { name: 'Accept Offer' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Accept' }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole('button', { name: 'Query' }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -765,6 +766,7 @@ describe('PortalApp', () => {
 
         const declineBtn = await screen.findByRole('button', { name: 'Decline' });
         fireEvent.click(declineBtn);
+        fireEvent.click(await screen.findByRole('button', { name: 'Confirm Decline' }));
 
         const notice = await screen.findByText('Offer marked as declined.');
         expect(notice).toBeDefined();

@@ -290,6 +290,7 @@ describe('OfferConfirmApp', () => {
                     offer_acceptance_declaration:
                         '<p>Please confirm:</p><ul><li><strong>Practice</strong> attendance</li><li><a href="https://example.com/terms">Terms</a></li></ul>',
                     offer_change_response_notice: 'You can update your response any time before {{deadline}}.',
+                    offer_decline_disclaimer: 'Legacy decline disclaimer should not override change-of-mind notice.',
                 }),
         });
 
