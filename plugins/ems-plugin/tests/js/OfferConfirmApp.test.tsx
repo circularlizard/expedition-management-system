@@ -339,4 +339,34 @@ describe('OfferConfirmApp', () => {
             await screen.findByText('If your plans change, you can update your response any time up to 6th January 2027.')
         ).toBeDefined();
     });
+
+    it('keeps response controls editable after submitting before the deadline without requiring a page refresh', async () => {
+        window.history.pushState({}, '', '/expedition-offer/?t=tok_resubmit&action=accept');
+
+        (global.fetch as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => makeOfferDTO(),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({ offer_status: 'accepted', offer_responded_at: '2026-05-20 10:00:00' }),
+            });
+
+        render(<OfferConfirmApp />);
+
+        const checkbox = await screen.findByRole('checkbox');
+        fireEvent.click(checkbox);
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm Acceptance' }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Response Recorded: Accepted/i)).toBeDefined();
+        });
+
+        const declineToggle = screen.getByRole('button', { name: 'Decline' }) as HTMLButtonElement;
+        expect(declineToggle.disabled).toBe(false);
+        fireEvent.click(declineToggle);
+        expect(screen.getByText('Decline Notice')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Confirm Decline' })).toBeDefined();
+    });
 });

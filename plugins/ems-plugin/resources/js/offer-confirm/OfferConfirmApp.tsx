@@ -103,6 +103,7 @@ export const OfferConfirmApp: React.FC = () => {
     const handleActionChange = (next: OfferAction) => {
         setSelectedAction(next);
         setSubmitError(null);
+        setSubmittedResult(null);
         if (next !== 'accept') {
             setDeclarationAccepted(false);
         }
@@ -156,12 +157,14 @@ export const OfferConfirmApp: React.FC = () => {
 
             const result = data as OfferRespondResponseDTO;
             setSubmittedResult(result);
+            setSelectedAction(null);
+            setDeclarationAccepted(false);
+            setNote('');
             setOffer((prev) =>
                 prev
                     ? {
                           ...prev,
                           offer_status: result.offer_status || prev.offer_status,
-                          can_respond: false,
                       }
                     : prev
             );
@@ -271,27 +274,7 @@ export const OfferConfirmApp: React.FC = () => {
                             </div>
                         )}
 
-                        {submittedResult ? (
-                            <div className="ems-offer-confirm-alert ems-offer-confirm-alert--success" role="status">
-                                <strong>Response Recorded: {formatOfferStatus(submittedResult.offer_status)}</strong>
-                                <p>
-                                    Thank you. Your response has been saved and a confirmation receipt has been sent to your registered email address.
-                                </p>
-                                {!offer.is_expired && (
-                                    <div className="ems-offer-change-notice" role="note">
-                                        <RichTextContent
-                                            html={formatChangeResponseNotice(
-                                                offer.offer_change_response_notice || offer.offer_decline_disclaimer,
-                                                offer.communicated_deadline
-                                            )}
-                                        />
-                                    </div>
-                                )}
-                                <a className="ems-btn-scout-primary ems-offer-portal-link" href={config.portalUrl}>
-                                    Go to Expedition Portal
-                                </a>
-                            </div>
-                        ) : offer.is_superseded ? (
+                        {offer.is_superseded ? (
                             <div className="ems-offer-confirm-alert ems-offer-confirm-alert--error" role="alert">
                                 <strong>Offer Link Superseded</strong>
                                 <p>
@@ -315,6 +298,14 @@ export const OfferConfirmApp: React.FC = () => {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit} className="ems-offer-confirm-form">
+                                {submittedResult && (
+                                    <div className="ems-offer-confirm-alert ems-offer-confirm-alert--success" role="status">
+                                        <strong>Response Recorded: {formatOfferStatus(submittedResult.offer_status)}</strong>
+                                        <p>
+                                            Thank you. Your response has been saved and a confirmation receipt has been sent to your registered email address.
+                                        </p>
+                                    </div>
+                                )}
                                 {canRespond(offer) ? (
                                     <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
                                         <div className="ems-offer-status-callout__header">
@@ -426,15 +417,15 @@ export const OfferConfirmApp: React.FC = () => {
                                 )}
 
                                 {canRespond(offer) && selectedAction === 'decline' && (
-                                    <div className="ems-portal-query-box">
-                                        <div className="ems-offer-decline-notice" role="note">
-                                            <RichTextContent
-                                                html={formatChangeResponseNotice(
-                                                    offer.offer_change_response_notice || offer.offer_decline_disclaimer,
-                                                    offer.communicated_deadline
-                                                )}
-                                            />
-                                        </div>
+                                    <div className="ems-offer-declaration-box ems-offer-decline-notice" role="note">
+                                        <div className="ems-offer-declaration-box__title">Decline Notice</div>
+                                        <RichTextContent
+                                            html={formatChangeResponseNotice(
+                                                offer.offer_change_response_notice || offer.offer_decline_disclaimer,
+                                                offer.communicated_deadline
+                                            )}
+                                            className="ems-offer-declaration-box__text ems-offer-declaration-box__text--compact"
+                                        />
                                         <label htmlFor="ems-offer-decline-note" className="ems-offer-note-label">
                                             Reason for declining (optional)
                                         </label>
