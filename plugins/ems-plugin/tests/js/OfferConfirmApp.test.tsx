@@ -309,12 +309,15 @@ describe('OfferConfirmApp', () => {
         // Rich-text bullet list & link
         expect(container.querySelector('.ems-offer-declaration-box__text ul li')).not.toBeNull();
         expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://example.com/terms');
-        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
+        expect(
+            screen.getByText('You can change your mind and update your response any time up to 15th January 2027.')
+        ).toBeDefined();
+        expect(screen.queryByText('You can update your response any time before 15th January 2027.')).toBeNull();
 
         // Switch to Decline: decline notice shown inside panel without checkbox, prominent Confirm Decline button
         fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
         expect(container.querySelector('.ems-offer-decline-notice')).not.toBeNull();
-        expect(screen.getAllByText('You can update your response any time before 15th January 2027.').length).toBeGreaterThanOrEqual(1);
+        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
         expect(screen.queryByRole('checkbox')).toBeNull();
         const declineBtn = screen.getByRole('button', { name: 'Confirm Decline' });
         expect(declineBtn.className).toContain('ems-btn-scout-decline');
@@ -328,7 +331,7 @@ describe('OfferConfirmApp', () => {
             json: async () =>
                 makeOfferDTO({
                     communicated_deadline: '2027-01-06',
-                    offer_change_response_notice:
+                    offer_decline_disclaimer:
                         'If your plans change, you can update your response any time before the communicated response deadline.',
                 }),
         });
@@ -336,7 +339,15 @@ describe('OfferConfirmApp', () => {
         render(<OfferConfirmApp />);
 
         expect(
-            await screen.findByText('If your plans change, you can update your response any time up to 6th January 2027.')
+            await screen.findByText('You can change your mind and update your response any time up to 6th January 2027.')
+        ).toBeDefined();
+        expect(
+            screen.queryByText('If your plans change, you can update your response any time up to 6th January 2027.')
+        ).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+        expect(
+            screen.getByText('If your plans change, you can update your response any time up to 6th January 2027.')
         ).toBeDefined();
     });
 

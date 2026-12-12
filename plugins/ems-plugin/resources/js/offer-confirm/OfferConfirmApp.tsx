@@ -316,15 +316,11 @@ export const OfferConfirmApp: React.FC = () => {
                                                 {formatOfferStatus(offer.offer_status)}
                                             </span>
                                         </div>
-                                        <RichTextContent
-                                            html={formatChangeResponseNotice(
-                                                offer.offer_change_response_notice ||
-                                                    offer.offer_decline_disclaimer ||
-                                                    'You can update your response any time up to {{deadline}}.',
-                                                offer.communicated_deadline
-                                            )}
-                                            className="ems-offer-status-callout__notice"
-                                        />
+                                        <p className="ems-offer-status-callout__notice">
+                                            {offer.communicated_deadline
+                                                ? `You can change your mind and update your response any time up to ${formatOrdinalDate(offer.communicated_deadline)}.`
+                                                : 'You can change your mind and update your response any time before the communicated response deadline.'}
+                                        </p>
                                     </div>
                                 ) : (
                                     <div className="ems-offer-status-callout ems-offer-status-callout--locked" role="alert">
@@ -421,7 +417,7 @@ export const OfferConfirmApp: React.FC = () => {
                                         <div className="ems-offer-declaration-box__title">Decline Notice</div>
                                         <RichTextContent
                                             html={formatChangeResponseNotice(
-                                                offer.offer_change_response_notice || offer.offer_decline_disclaimer,
+                                                offer.offer_decline_disclaimer || offer.offer_change_response_notice,
                                                 offer.communicated_deadline
                                             )}
                                             className="ems-offer-declaration-box__text ems-offer-declaration-box__text--compact"
