@@ -2723,7 +2723,8 @@
     border-color: var(--ems-primary, #15803d);
 }
 
-.ems-volunteer-root .ems-vp-form {
+.ems-volunteer-root .ems-vp-form,
+.ems-volunteer-root .ems-vp-availability-groups {
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
@@ -2836,8 +2837,21 @@
     vertical-align: middle;
 }
 
-.ems-volunteer-root .ems-vp-roles-body {
+.ems-volunteer-root .ems-vp-roles-body,
+.ems-volunteer-root .ems-vp-section-body {
     margin-top: 1rem;
+}
+
+.ems-volunteer-root .ems-vp-collapsed-summary {
+    margin: 0.45rem 0 0;
+    padding: 0.35rem 0.65rem;
+    display: inline-block;
+    border-radius: var(--ems-radius, 8px);
+    background: var(--ems-bg-main, #fafaf9);
+    border: 1px solid var(--ems-border, #e7e5e4);
+    color: #44403c;
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
 .ems-volunteer-root .ems-vp-roles-list {
@@ -2995,6 +3009,12 @@
 
 .ems-volunteer-root .ems-vp-other-notes {
     margin-top: 1rem;
+}
+
+.ems-volunteer-root .ems-vp-filters-panel .ems-vp-filters {
+    margin-bottom: 0;
+    background: var(--ems-card-bg, #ffffff);
+    box-shadow: var(--ems-shadow-sm);
 }
 
 .ems-volunteer-root .ems-vp-filters {

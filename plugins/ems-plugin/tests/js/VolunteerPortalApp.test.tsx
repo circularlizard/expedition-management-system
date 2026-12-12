@@ -122,11 +122,12 @@ describe('VolunteerPortalApp', () => {
         // Old 3-card pathway selector is removed
         expect(screen.queryByText(/How would you like to volunteer/i)).not.toBeInTheDocument();
 
-        // Sequential section numbering in reading order
+        // Sequential section numbering in reading order (Expeditions first, Training second, Non-Expedition Roles third, Details fourth)
         const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
-        expect(headings[0]).toMatch(/^1\. Expedition Availability/);
-        expect(headings[1]).toMatch(/^2\. Non-Expedition & Support Roles/);
-        expect(headings[2]).toMatch(/^3\. Your Details, Scouts Role & Permits/);
+        expect(headings[0]).toMatch(/^1\. Expeditions/);
+        expect(headings[1]).toMatch(/^2\. Training/);
+        expect(headings[2]).toMatch(/^3\. Non-Expedition & Support Roles/);
+        expect(headings[3]).toMatch(/^4\. Your Details, Scouts Role & Permits/);
 
         // Award-coloured left date panel with compact bold dates, award logo, title-cased award levels, and explicit date+times in details
         const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
@@ -152,7 +153,7 @@ describe('VolunteerPortalApp', () => {
         expect(screen.queryByText(/Biking \(Summer\) — Environment 1/)).not.toBeInTheDocument();
 
         // Non-event roles section is collapsed by default
-        const toggleBtn = screen.getByRole('button', { name: /Browse support roles/i });
+        const toggleBtn = screen.getByRole('button', { name: /Show support roles/i });
         expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByText('Kit & Logistics Support')).not.toBeInTheDocument();
 
@@ -1018,12 +1019,12 @@ describe('VolunteerPortalApp', () => {
             expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
         });
 
-        // 1. Browse support roles has primary button prominence when collapsed, and shows Read role description links when expanded
-        const browseBtn = screen.getByRole('button', { name: /Browse support roles/i });
-        expect(browseBtn).toHaveClass('ems-vp-btn-primary', 'ems-vp-collapse-btn');
-        fireEvent.click(browseBtn);
+        // 1. Show/Hide support roles uses the unified secondary collapse button style across all 3 sections, and shows Read role description links when expanded
+        const showRolesBtn = screen.getByRole('button', { name: /Show support roles/i });
+        expect(showRolesBtn).toHaveClass('ems-vp-btn-secondary', 'ems-vp-collapse-btn');
+        fireEvent.click(showRolesBtn);
         const hideBtn = screen.getByRole('button', { name: /Hide support roles/i });
-        expect(hideBtn).toHaveClass('ems-vp-btn-secondary');
+        expect(hideBtn).toHaveClass('ems-vp-btn-secondary', 'ems-vp-collapse-btn');
         const roleLinks = screen.getAllByRole('link', { name: /Read role description ↗/i });
         expect(roleLinks.length).toBeGreaterThanOrEqual(2);
         roleLinks.forEach((link) => {
@@ -1511,5 +1512,193 @@ describe('VolunteerPortalApp', () => {
             'ems-vp-badge-stage--practice'
         );
         window.history.replaceState({}, '', '/');
+    });
+
+    it('orders Expeditions before Training in chronological order and renumbers sequentially when filtered', async () => {
+        const unsortedEvents: VolunteerPortalEventDTO[] = [
+            {
+                id: 201,
+                title: 'Late Training Day',
+                code: 'TRN-LATE',
+                stage: 'training',
+                awardLevel: 'silver',
+                transportMode: 'Foot',
+                startDate: '2026-08-15',
+                endDate: '2026-08-15',
+                location: 'Pentlands',
+                details: 'Late training session.',
+            },
+            {
+                id: 202,
+                title: 'Early Training Weekend',
+                code: 'TRN-EARLY',
+                stage: 'training',
+                awardLevel: 'bronze',
+                transportMode: 'Foot',
+                startDate: '2026-04-10',
+                endDate: '2026-04-11',
+                location: 'Bavelaw',
+                details: 'Early training weekend.',
+            },
+            {
+                id: 203,
+                title: 'July Qualifier',
+                code: 'QLF-JUL',
+                stage: 'qualifier',
+                awardLevel: 'gold',
+                transportMode: 'Foot',
+                startDate: '2026-07-10',
+                endDate: '2026-07-13',
+                location: 'Cairngorms',
+                details: 'July qualifying expedition.',
+            },
+            {
+                id: 204,
+                title: 'May Practice',
+                code: 'PRC-MAY',
+                stage: 'practice',
+                awardLevel: 'bronze',
+                transportMode: 'Cycle',
+                startDate: '2026-05-15',
+                endDate: '2026-05-17',
+                location: 'Lammermuirs',
+                details: 'May practice expedition.',
+            },
+        ];
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(unsortedEvents),
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('May Practice')).toBeInTheDocument();
+        });
+
+        // Expeditions section appears before Training section, and events inside each are chronological
+        const expSection = document.getElementById('ems-vp-expeditions-section')!;
+        const trnSection = document.getElementById('ems-vp-training-section')!;
+        expect(
+            expSection.compareDocumentPosition(trnSection) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+
+        const expTitles = Array.from(expSection.querySelectorAll('.ems-vp-event-title')).map(
+            (el) => el.textContent
+        );
+        expect(expTitles).toEqual(['May Practice', 'July Qualifier']);
+
+        const trnTitles = Array.from(trnSection.querySelectorAll('.ems-vp-event-title')).map(
+            (el) => el.textContent
+        );
+        expect(trnTitles).toEqual(['Early Training Weekend', 'Late Training Day']);
+
+        // Filter to Training -> Expeditions section disappears (no empty clutter) and Training becomes step 1
+        fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'training' } });
+        expect(document.getElementById('ems-vp-expeditions-section')).not.toBeInTheDocument();
+        expect(document.getElementById('ems-vp-training-section')).toBeInTheDocument();
+        let headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
+        expect(headings[0]).toMatch(/^1\. Training/);
+        expect(headings[1]).toMatch(/^2\. Non-Expedition & Support Roles/);
+        expect(headings[2]).toMatch(/^3\. Your Details, Scouts Role & Permits/);
+
+        // Filter to Qualifier -> Training section disappears and Expeditions becomes step 1
+        fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'qualifier' } });
+        expect(document.getElementById('ems-vp-expeditions-section')).toBeInTheDocument();
+        expect(document.getElementById('ems-vp-training-section')).not.toBeInTheDocument();
+        headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim());
+        expect(headings[0]).toMatch(/^1\. Expeditions/);
+        expect(headings[1]).toMatch(/^2\. Non-Expedition & Support Roles/);
+        expect(headings[2]).toMatch(/^3\. Your Details, Scouts Role & Permits/);
+
+        // Filter combination matching nothing -> single empty message, no empty Expeditions/Training sections
+        fireEvent.change(screen.getByLabelText('Transport Mode'), { target: { value: 'Cycle' } });
+        expect(document.getElementById('ems-vp-expeditions-section')).not.toBeInTheDocument();
+        expect(document.getElementById('ems-vp-training-section')).not.toBeInTheDocument();
+        expect(
+            screen.getByText(/No upcoming expeditions match your selected filters/i)
+        ).toBeInTheDocument();
+    });
+
+    it('supports manual collapse/expand with summary lines across Expeditions, Training, and Non-Expedition Roles', async () => {
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(),
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        });
+
+        // Both Expeditions and Training are expanded by default (no silent auto-collapse)
+        const hideExpBtn = screen.getByRole('button', { name: /Hide expeditions/i });
+        const hideTrnBtn = screen.getByRole('button', { name: /Hide training/i });
+        expect(hideExpBtn).toHaveAttribute('aria-expanded', 'true');
+        expect(hideTrnBtn).toHaveAttribute('aria-expanded', 'true');
+
+        // Select availability in Expeditions (Silver = Yes + Some of it, Gold = If Needed)
+        const silverRow = screen.getByText('Silver Practice Expedition').closest('article')!;
+        fireEvent.click(within(silverRow).getByRole('button', { name: 'Yes' }));
+        fireEvent.click(within(silverRow).getByRole('button', { name: 'Some of it' }));
+
+        const goldRow = screen.getByText('Gold Qualifier Expedition').closest('article')!;
+        fireEvent.click(within(goldRow).getByRole('button', { name: 'If Needed' }));
+
+        // Select availability in Training (Bronze = Yes)
+        const bronzeRow = screen.getByText('Bronze Training Weekend').closest('article')!;
+        fireEvent.click(within(bronzeRow).getByRole('button', { name: 'Yes' }));
+
+        // Collapse Expeditions -> hides rows and displays concise summary on header
+        fireEvent.click(hideExpBtn);
+        const showExpBtn = screen.getByRole('button', { name: /Show expeditions/i });
+        expect(showExpBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Silver Practice Expedition')).not.toBeInTheDocument();
+        const expSection = document.getElementById('ems-vp-expeditions-section')!;
+        expect(
+            within(expSection).getByText(/1 Yes · 1 If Needed · 1 Some of it · 2 total/i)
+        ).toBeInTheDocument();
+
+        // Collapse Training -> hides rows and displays concise summary on header
+        fireEvent.click(hideTrnBtn);
+        const showTrnBtn = screen.getByRole('button', { name: /Show training/i });
+        expect(showTrnBtn).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Bronze Training Weekend')).not.toBeInTheDocument();
+        const trnSection = document.getElementById('ems-vp-training-section')!;
+        expect(within(trnSection).getByText(/1 Yes · 1 total/i)).toBeInTheDocument();
+
+        // All 3 sections use the unified secondary Show/Hide button style, and Expeditions has no "hardest to staff" copy
+        expect(screen.queryByText(/hardest to staff/i)).not.toBeInTheDocument();
+        expect(hideExpBtn).toHaveClass('ems-vp-btn-secondary', 'ems-vp-collapse-btn');
+        expect(hideTrnBtn).toHaveClass('ems-vp-btn-secondary', 'ems-vp-collapse-btn');
+
+        // Non-Expedition Roles collapsed summary updates when roles are selected and collapsed again
+        const rolesSection = document.getElementById('ems-vp-non-event-roles')!;
+        expect(within(rolesSection).getByText(/No support roles selected · 2 available/i)).toBeInTheDocument();
+        const showRolesBtn = within(rolesSection).getByRole('button', { name: /Show support roles/i });
+        expect(showRolesBtn).toHaveClass('ems-vp-btn-secondary', 'ems-vp-collapse-btn');
+        fireEvent.click(showRolesBtn);
+        fireEvent.click(screen.getByLabelText('Kit & Logistics Support'));
+        fireEvent.click(within(rolesSection).getByRole('button', { name: /Hide support roles/i }));
+        expect(
+            within(rolesSection).getByText(/1 role selected: Kit & Logistics Support/i)
+        ).toBeInTheDocument();
+
+        // Re-expanding Expeditions preserves selections and shows max event limits inside the Expeditions body
+        fireEvent.click(showExpBtn);
+        expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        const expBody = document.getElementById('ems-vp-expeditions-body')!;
+        expect(within(expBody).getByLabelText(/Max Practice events/i)).toBeInTheDocument();
+        expect(within(expBody).getByLabelText(/Max Qualifier events/i)).toBeInTheDocument();
+        expect(within(expBody).getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
+        const silverRowReopened = screen.getByText('Silver Practice Expedition').closest('article')!;
+        expect(within(silverRowReopened).getByRole('button', { name: 'Yes' })).toHaveAttribute(
+            'aria-pressed',
+            'true'
+        );
     });
 });

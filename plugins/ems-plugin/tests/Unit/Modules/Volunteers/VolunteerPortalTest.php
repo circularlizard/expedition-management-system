@@ -896,5 +896,19 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--training', $cssSrc );
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--practice', $cssSrc );
 		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-badge-stage--qualifier', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-collapsed-summary', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-availability-groups', $cssSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-section-body', $cssSrc );
+
+		$matrixFile = $pluginRoot . '/resources/js/volunteer-portal/AvailabilityMatrix.tsx';
+		$this->assertFileExists( $matrixFile );
+		$matrixSrc = (string) file_get_contents( $matrixFile );
+		$expPos    = strpos( $matrixSrc, 'id="ems-vp-expeditions-section"' );
+		$trnPos    = strpos( $matrixSrc, 'id="ems-vp-training-section"' );
+		$this->assertNotFalse( $expPos );
+		$this->assertNotFalse( $trnPos );
+		$this->assertLessThan( $trnPos, $expPos, 'Expeditions section must appear before Training section.' );
+		$this->assertStringContainsString( 'Hide expeditions', $matrixSrc );
+		$this->assertStringContainsString( 'Hide training', $matrixSrc );
 	}
 }

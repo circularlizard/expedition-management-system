@@ -30,6 +30,7 @@ export interface ComplianceFormProps {
     onChangePvg: (pvg: VolunteerPvgStatus) => void;
     onTogglePermit: (slug: string) => void;
     emailReadOnly?: boolean;
+    stepNumber?: number;
 }
 
 export const ComplianceForm: React.FC<ComplianceFormProps> = ({
@@ -47,13 +48,14 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
     onChangePvg,
     onTogglePermit,
     emailReadOnly = false,
+    stepNumber = 4,
 }) => {
     const hasOtherPermit = hasOtherPermitSelected(permitsQualifications);
 
     return (
         <section className="ems-vp-section" aria-labelledby="ems-vp-compliance-heading">
             <h2 id="ems-vp-compliance-heading" className="ems-vp-section-title">
-                3. Your Details, Scouts Role &amp; Permits
+                {stepNumber}. Your Details, Scouts Role &amp; Permits
             </h2>
 
             <div className="ems-vp-form-grid">

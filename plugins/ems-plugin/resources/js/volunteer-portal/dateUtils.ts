@@ -239,3 +239,19 @@ export function formatTimeRange(startTime?: string, endTime?: string): string {
     if (start && end) return `${start} – ${end}`;
     return start || end;
 }
+
+export function isTrainingEvent(stage?: string): boolean {
+    return normalizeStage(stage) === 'training';
+}
+
+export function sortEventsChronologically<
+    T extends { id: number; startDate?: string; startTime?: string }
+>(events: T[]): T[] {
+    return [...events].sort((a, b) => {
+        const dateCmp = (a.startDate || '').localeCompare(b.startDate || '');
+        if (dateCmp !== 0) return dateCmp;
+        const timeCmp = (a.startTime || '').localeCompare(b.startTime || '');
+        if (timeCmp !== 0) return timeCmp;
+        return a.id - b.id;
+    });
+}

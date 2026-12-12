@@ -13,6 +13,7 @@ import type {
 import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
 import { DEFAULT_NON_EVENT_ROLES, hasOtherPermitSelected } from './constants';
+import { formatAwardLevel, isTrainingEvent, normalizeStage } from './dateUtils';
 import { LoggedOutLoginGate } from './LoggedOutLoginGate';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
 import { ReturningPortalView } from './ReturningPortalView';
@@ -85,6 +86,9 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const [availabilityByEventId, setAvailabilityByEventId] = useState<
         Record<number, VolunteerAvailabilityEntryDTO>
     >({});
+    const [stageFilter, setStageFilter] = useState<string>('all');
+    const [transportFilter, setTransportFilter] = useState<string>('all');
+    const [awardFilter, setAwardFilter] = useState<string>('all');
 
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
     const [validationAttempted, setValidationAttempted] = useState<boolean>(false);
@@ -506,6 +510,23 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         }
     };
 
+    const { hasVisibleExpeditions, hasVisibleTraining } = useMemo(() => {
+        let hasExp = false;
+        let hasTrn = false;
+        events.forEach((ev) => {
+            const st = normalizeStage(ev.stage);
+            if (stageFilter !== 'all' && st !== stageFilter) return;
+            if (transportFilter !== 'all' && ev.transportMode !== transportFilter) return;
+            if (awardFilter !== 'all' && formatAwardLevel(ev.awardLevel) !== awardFilter) return;
+            if (isTrainingEvent(ev.stage)) {
+                hasTrn = true;
+            } else {
+                hasExp = true;
+            }
+        });
+        return { hasVisibleExpeditions: hasExp, hasVisibleTraining: hasTrn };
+    }, [events, stageFilter, transportFilter, awardFilter]);
+
     if (loading) {
         return (
             <div className="ems-vp-container">
@@ -672,6 +693,11 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         );
     }
 
+    const expeditionsStep = hasVisibleExpeditions ? 1 : 0;
+    const trainingStep = hasVisibleTraining ? (hasVisibleExpeditions ? 2 : 1) : 0;
+    const nonEventRolesStep = (hasVisibleExpeditions ? 1 : 0) + (hasVisibleTraining ? 1 : 0) + 1;
+    const complianceStep = nonEventRolesStep + 1;
+
     return (
         <div className="ems-vp-container">
             {!config.currentUser && !isEditingReturning && (
@@ -712,6 +738,14 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     maxTotalEvents={maxTotalEvents}
                     eventLimitErrors={eventLimitErrors}
                     onChangeEventLimit={handleChangeEventLimit}
+                    stageFilter={stageFilter}
+                    transportFilter={transportFilter}
+                    awardFilter={awardFilter}
+                    onChangeStageFilter={setStageFilter}
+                    onChangeTransportFilter={setTransportFilter}
+                    onChangeAwardFilter={setAwardFilter}
+                    expeditionsStep={expeditionsStep || 1}
+                    trainingStep={trainingStep || 2}
                 />
 
                 <NonEventRolesPicker
@@ -721,6 +755,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     isExpanded={nonEventRolesExpanded}
                     onToggleExpand={() => setNonEventRolesExpanded((prev) => !prev)}
                     sectionRef={nonEventRolesRef}
+                    stepNumber={nonEventRolesStep}
                 />
 
                 <ComplianceForm
@@ -738,6 +773,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     onChangePvg={setHoldsScoutsPvg}
                     onTogglePermit={handleTogglePermit}
                     emailReadOnly={isEditingReturning}
+                    stepNumber={complianceStep}
                 />
 
                 {validationErrors.length > 0 && (
