@@ -94,7 +94,9 @@ class DeadlineReminderCronTest extends EMSTestCase {
 			static fn( string $key, mixed $default = false ) => $default
 		);
 		Functions\when( 'get_bloginfo' )->justReturn( 'EMS Scouts' );
-		Functions\when( 'home_url' )->justReturn( 'https://example.org/explorer-portal/' );
+		Functions\when( 'home_url' )->alias(
+			static fn( string $path = '' ) => 'https://example.org' . $path
+		);
 		Functions\when( 'is_email' )->alias( static fn( $e ) => is_string( $e ) && str_contains( $e, '@' ) );
 		Functions\when( 'current_time' )->justReturn( '2026-06-08 09:00:00' );
 

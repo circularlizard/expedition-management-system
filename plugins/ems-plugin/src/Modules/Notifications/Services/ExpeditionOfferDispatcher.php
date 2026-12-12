@@ -1101,7 +1101,7 @@ class ExpeditionOfferDispatcher {
 			$date_conflict_notice = '<p><strong>Date Conflict Notice:</strong> You currently have a pending date conflict recorded for one of the expedition stages. Please review the dates above and confirm your availability via the Explorer Portal.</p>';
 		}
 
-		$base_url         = function_exists( 'home_url' ) ? home_url( '/explorer-portal/' ) : '/explorer-portal/';
+		$base_url         = Email_Template_Registry::resolve_portal_url();
 		$portal_offer_url = (string) apply_filters( 'ems_portal_offer_url', $base_url, $explorer );
 
 		return array(

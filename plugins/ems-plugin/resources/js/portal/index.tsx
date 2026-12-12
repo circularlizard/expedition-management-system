@@ -332,6 +332,7 @@ export function PortalApp() {
     const [currentPage, setCurrentPage] = useState<PortalMainTab>('expeditions');
     const [selectedSignupId, setSelectedSignupId] = useState<number | null>(null);
     const [updatingOfferKey, setUpdatingOfferKey] = useState<string | null>(null);
+    const [expandedDeclarations, setExpandedDeclarations] = useState<Record<string, boolean>>({});
     const [offerSavingKey, setOfferSavingKey] = useState<string | null>(null);
     const [offerNotice, setOfferNotice] = useState<string | null>(null);
 
@@ -721,14 +722,12 @@ export function PortalApp() {
                                         offer.cohort_id > 0 && offer.expedition_signup_id > 0
                                             ? `${offer.cohort_id}:${offer.expedition_signup_id}`
                                             : `team:${offer.team_post_id || 0}`;
-                                    const title = [
-                                        offer.team_name,
-                                        capitalizeLabel(offer.dofe_level),
-                                        capitalizeLabel(offer.transport_mode),
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ');
+                                    const awardLabel = capitalizeLabel(offer.dofe_level);
                                     const transportLabel = capitalizeLabel(offer.transport_mode) || defaultTransport;
+                                    const title =
+                                        [awardLabel, transportLabel].filter(Boolean).join(' ') ||
+                                        offer.team_name ||
+                                        'Expedition Offer';
 
                                     const sortedStages = [...(offer.stages || [])].sort((a, b) => {
                                         const evA = eventsById.get(a.expedition_id);
@@ -771,12 +770,16 @@ export function PortalApp() {
 
                                 const unmatchedEvents = expeditionEvents.filter((ev) => !matchedEventIds.has(ev.id));
                                 if (unmatchedEvents.length > 0 || (teamContainers.length === 0 && explorerDetail.team)) {
+                                    const fallbackAward = capitalizeLabel(
+                                        unmatchedEvents[0]?.level || explorerDetail.signups?.[0]?.dofe_level
+                                    );
+                                    const fallbackTitle =
+                                        [fallbackAward, defaultTransport].filter(Boolean).join(' ') ||
+                                        'Assigned Expeditions';
                                     teamContainers.push({
                                         key: `team:${explorerDetail.team?.team_code || 'assigned'}`,
                                         offer: null,
-                                        title: explorerDetail.team?.team_code
-                                            ? `${explorerDetail.team.team_code} · ${defaultTransport}`
-                                            : 'Assigned Expeditions',
+                                        title: fallbackTitle,
                                         transportLabel: defaultTransport,
                                         stages: unmatchedEvents.map((ev) => {
                                             const stageLabel =
@@ -862,15 +865,10 @@ export function PortalApp() {
                                                 <div key={teamItem.key} className="ems-portal-offer-card">
                                                     <div className="ems-portal-offer-card__header">
                                                         <h3 className="ems-portal-offer-card__title">
-                                                            <CodeTokens value={teamItem.title} />
+                                                            {teamItem.title}
                                                         </h3>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                                            {offer && offer.offer_status === 'pending' && offer.notification_status === 'notified' && (
-                                                                <span className="ems-portal-status-pill ems-portal-status-pill--info">
-                                                                    Offer Sent
-                                                                </span>
-                                                            )}
-                                                            {offer && displayDeadlineDate && (
+                                                        {offer && displayDeadlineDate && (deadlineClosed || offer.offer_status !== 'pending') && (
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                                                                 <span
                                                                     className="ems-portal-deadline-pill"
                                                                     style={
@@ -881,12 +879,10 @@ export function PortalApp() {
                                                                 >
                                                                     {deadlineClosed
                                                                         ? `Closed ${formatOrdinalDate(offer.deadline?.effective_hard_cutoff || displayDeadlineDate)}`
-                                                                        : offer.offer_status === 'pending'
-                                                                        ? `Respond by ${formatOrdinalDate(displayDeadlineDate)}`
                                                                         : `Changes close ${formatOrdinalDate(displayDeadlineDate)}`}
                                                                 </span>
-                                                            )}
-                                                        </div>
+                                                            </div>
+                                                        )}
                                                     </div>
 
                                                     {/* Your Teammates (fallback when stages do not carry per-stage teammates) */}
@@ -928,7 +924,7 @@ export function PortalApp() {
                                                                         if you need to request any changes.
                                                                     </p>
                                                                 </div>
-                                                            ) : (
+                                                            ) : isEditingResponse ? (
                                                                 <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
                                                                     <div className="ems-offer-status-callout__header">
                                                                         Current status:{' '}
@@ -948,7 +944,7 @@ export function PortalApp() {
                                                                         />
                                                                     </div>
                                                                 </div>
-                                                            )}
+                                                            ) : null}
 
                                                             {offer.offer_status !== 'pending' &&
                                                                 updatingOfferKey !== teamItem.key && (
@@ -983,20 +979,50 @@ export function PortalApp() {
                                                                                 </button>
                                                                             )}
                                                                         </div>
-                                                                        {offer.offer_status === 'accepted' && (
-                                                                            <div className="ems-offer-declaration-box ems-offer-declaration-box--recorded">
-                                                                                <div className="ems-offer-declaration-box__title">
-                                                                                    Agreed Acceptance Declaration
+                                                                        {offer.offer_status === 'accepted' && (() => {
+                                                                            const declKey = `${explorerDetail.explorer.scout_id}:${teamItem.key}`;
+                                                                            const isDeclExpanded = Boolean(expandedDeclarations[declKey]);
+                                                                            const declBodyId = `ems-offer-decl-${teamItem.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+                                                                            return (
+                                                                                <div
+                                                                                    className={`ems-offer-declaration-box ems-offer-declaration-box--recorded${isDeclExpanded ? ' is-expanded' : ''}`}
+                                                                                >
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="ems-offer-declaration-box__toggle"
+                                                                                        aria-expanded={isDeclExpanded}
+                                                                                        aria-controls={declBodyId}
+                                                                                        onClick={() =>
+                                                                                            setExpandedDeclarations((prev) => ({
+                                                                                                ...prev,
+                                                                                                [declKey]: !prev[declKey],
+                                                                                            }))
+                                                                                        }
+                                                                                    >
+                                                                                        <span className="ems-offer-declaration-box__title">
+                                                                                            Agreed Acceptance Declaration
+                                                                                        </span>
+                                                                                        <span className="ems-offer-declaration-box__toggle-label" aria-hidden="true">
+                                                                                            {isDeclExpanded ? 'Hide' : 'View'}
+                                                                                            <span className="ems-offer-declaration-box__chevron">
+                                                                                                {isDeclExpanded ? '▲' : '▼'}
+                                                                                            </span>
+                                                                                        </span>
+                                                                                    </button>
+                                                                                    {isDeclExpanded && (
+                                                                                        <div id={declBodyId} className="ems-offer-declaration-box__body">
+                                                                                            <RichTextContent
+                                                                                                html={
+                                                                                                    offer.offer_acceptance_declaration ||
+                                                                                                    DEFAULT_ACCEPTANCE_DECLARATION
+                                                                                                }
+                                                                                                className="ems-offer-declaration-box__text"
+                                                                                            />
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                                <RichTextContent
-                                                                                    html={
-                                                                                        offer.offer_acceptance_declaration ||
-                                                                                        DEFAULT_ACCEPTANCE_DECLARATION
-                                                                                    }
-                                                                                    className="ems-offer-declaration-box__text"
-                                                                                />
-                                                                            </div>
-                                                                        )}
+                                                                            );
+                                                                        })()}
                                                                     </div>
                                                                 )}
 

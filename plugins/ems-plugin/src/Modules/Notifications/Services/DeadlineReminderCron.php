@@ -163,7 +163,7 @@ class DeadlineReminderCron {
 		);
 		$reply_to    = trim( (string) get_option( Email_Template_Registry::OPTION_OFFER_REMINDER_REPLY_TO, '' ) );
 		$site_name   = function_exists( 'get_bloginfo' ) ? (string) get_bloginfo( 'name' ) : 'EMS';
-		$portal_url  = function_exists( 'home_url' ) ? (string) home_url( '/explorer-portal/' ) : '/explorer-portal/';
+		$portal_url  = Email_Template_Registry::resolve_portal_url();
 
 		foreach ( $rows as $row ) {
 			$esid     = (int) ( $row['expedition_signup_id'] ?? 0 );
@@ -318,7 +318,7 @@ class DeadlineReminderCron {
 		$skipped    = 0;
 		$seen       = array();
 		$site_name  = function_exists( 'get_bloginfo' ) ? (string) get_bloginfo( 'name' ) : 'EMS';
-		$portal_url = function_exists( 'home_url' ) ? (string) home_url( '/explorer-portal/' ) : '/explorer-portal/';
+		$portal_url = Email_Template_Registry::resolve_portal_url();
 
 		foreach ( $rows as $row ) {
 			$esid     = (int) ( $row['expedition_signup_id'] ?? 0 );

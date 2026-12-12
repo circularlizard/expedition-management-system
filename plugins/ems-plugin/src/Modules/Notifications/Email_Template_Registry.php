@@ -46,6 +46,30 @@ class Email_Template_Registry {
 	}
 
 	/**
+	 * Resolve the canonical Participant Portal URL.
+	 *
+	 * Checks the `ems_portal_page_id` option first when WordPress permalink
+	 * functions are available, falling back to `home_url( '/expedition-portal/' )`.
+	 */
+	public static function resolve_portal_url(): string {
+		$portal_url = function_exists( 'home_url' )
+			? (string) home_url( '/expedition-portal/' )
+			: '/expedition-portal/';
+
+		if ( function_exists( 'get_option' ) && function_exists( 'get_permalink' ) ) {
+			$portal_page_id = (int) get_option( 'ems_portal_page_id', 0 );
+			if ( $portal_page_id > 0 ) {
+				$permalink = get_permalink( $portal_page_id );
+				if ( $permalink ) {
+					$portal_url = (string) $permalink;
+				}
+			}
+		}
+
+		return $portal_url;
+	}
+
+	/**
 	 * Registers a template definition (or overrides an existing slug).
 	 *
 	 * @param array<string, mixed> $definition Template definition.
@@ -446,8 +470,8 @@ class Email_Template_Registry {
 					array(
 						'token'       => '{{portal_offer_url}}',
 						'label'       => 'Portal Offer URL',
-						'description' => 'Link to the Explorer Portal to accept or query the offer',
-						'example'     => 'https://example.com/explorer-portal/',
+						'description' => 'Link to the Participant Portal to accept or query the offer',
+						'example'     => 'https://example.com/expedition-portal/',
 					),
 					array(
 						'token'       => '{{acceptance_deadline}}',
@@ -499,7 +523,7 @@ class Email_Template_Registry {
 						'token'       => '{{portal_offer_url}}',
 						'label'       => 'Portal Offer URL',
 						'description' => 'Link to the Participant Portal',
-						'example'     => 'https://example.com/explorer-portal/',
+						'example'     => 'https://example.com/expedition-portal/',
 					),
 					array(
 						'token'       => '{{site_name}}',
@@ -528,7 +552,7 @@ class Email_Template_Registry {
 			array( 'token' => '{{qualifier_dates}}', 'label' => 'Qualifier Dates', 'description' => 'Qualifying expedition dates and times', 'example' => '20–21 Jun 2026 (09:00 – 17:00)' ),
 			array( 'token' => '{{teammates_list}}', 'label' => 'Teammates List', 'description' => 'HTML list of teammates', 'example' => '<ul><li>Chris Davis</li></ul>' ),
 			array( 'token' => '{{date_conflict_notice}}', 'label' => 'Date Conflict Notice', 'description' => 'Optional date conflict notice', 'example' => '' ),
-			array( 'token' => '{{portal_offer_url}}', 'label' => 'Portal Offer URL', 'description' => 'Link to the Explorer Portal', 'example' => 'https://example.com/explorer-portal/' ),
+			array( 'token' => '{{portal_offer_url}}', 'label' => 'Portal Offer URL', 'description' => 'Link to the Participant Portal', 'example' => 'https://example.com/expedition-portal/' ),
 			array( 'token' => '{{acceptance_deadline}}', 'label' => 'Acceptance Deadline', 'description' => 'Deadline date', 'example' => self::DEFAULT_ACCEPTANCE_DEADLINE ),
 			array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'WordPress site title', 'example' => $live_site_name ),
 		);
@@ -659,7 +683,7 @@ class Email_Template_Registry {
 					array( 'token' => '{{transport_mode}}', 'label' => 'Transport Mode', 'description' => 'Transport mode', 'example' => 'Foot' ),
 					array( 'token' => '{{unit_name}}', 'label' => 'Unit Name', 'description' => 'Explorer Unit name', 'example' => 'Kelso ESU' ),
 					array( 'token' => '{{team_code}}', 'label' => 'Team Code', 'description' => 'Assigned team code', 'example' => 'S-FOOT-01' ),
-					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Explorer Portal URL', 'example' => 'https://example.com/explorer-portal/' ),
+					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Participant Portal URL', 'example' => 'https://example.com/expedition-portal/' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
 			)
@@ -686,7 +710,7 @@ class Email_Template_Registry {
 				'tokens'            => array(
 					array( 'token' => '{{explorer_name}}', 'label' => 'Explorer Name', 'description' => 'Full name', 'example' => 'Amy Brown' ),
 					array( 'token' => '{{team_code}}', 'label' => 'Team Code', 'description' => 'Team code', 'example' => 'S-FOOT-01' ),
-					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Explorer Portal URL', 'example' => 'https://example.com/explorer-portal/' ),
+					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Participant Portal URL', 'example' => 'https://example.com/expedition-portal/' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
 			)
@@ -787,7 +811,7 @@ class Email_Template_Registry {
 					array( 'token' => '{{explorer_name}}', 'label' => 'Explorer Name', 'description' => 'Full name', 'example' => 'Amy Brown' ),
 					array( 'token' => '{{team_code}}', 'label' => 'Team Code', 'description' => 'Team code', 'example' => 'S-FOOT-01' ),
 					array( 'token' => '{{route_deadline}}', 'label' => 'Route Deadline', 'description' => 'Route deadline date', 'example' => '2026-05-01' ),
-					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Portal URL', 'example' => 'https://example.com/explorer-portal/' ),
+					array( 'token' => '{{portal_url}}', 'label' => 'Portal URL', 'description' => 'Portal URL', 'example' => 'https://example.com/expedition-portal/' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
 			)

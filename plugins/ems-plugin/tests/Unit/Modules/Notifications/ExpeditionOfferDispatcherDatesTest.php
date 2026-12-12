@@ -11,7 +11,13 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 
 	public function test_offer_replacements_include_training_dates_and_start_end_times(): void {
 		Functions\when( 'get_bloginfo' )->justReturn( 'SE Explorer Expeditions' );
-		Functions\when( 'home_url' )->justReturn( 'https://example.com/explorer-portal/' );
+		Functions\when( 'home_url' )->alias(
+			static fn( string $path = '' ) => 'https://example.com' . $path
+		);
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, mixed $default = false ) => $default
+		);
+		Functions\when( 'get_permalink' )->justReturn( false );
 		Functions\when( 'apply_filters' )->alias(
 			static function ( string $hook, $value ) {
 				return $value;
@@ -140,5 +146,27 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 		$this->assertSame( "8 May 2027 (09:00 – 17:00)<br>15 May 2027 (09:00 – 17:00)", $replacements['{{training_dates}}'] );
 		$this->assertSame( '5 June 2027 (08:30) - 7 June 2027', $replacements['{{practice_dates}}'] );
 		$this->assertSame( '18 July 2027 - 20 July 2027 (16:30)', $replacements['{{qualifier_dates}}'] );
+		$this->assertSame( 'https://example.com/expedition-portal/', $replacements['{{portal_offer_url}}'] );
+	}
+
+	public function test_resolve_portal_url_uses_ems_portal_page_id_when_configured(): void {
+		Functions\when( 'home_url' )->alias(
+			static fn( string $path = '' ) => 'https://example.com' . $path
+		);
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, mixed $default = false ) => $default
+		);
+		Functions\when( 'get_permalink' )->justReturn( false );
+		Functions\when( 'get_option' )->alias(
+			static fn( string $key, mixed $default = false ) => $key === 'ems_portal_page_id' ? 42 : $default
+		);
+		Functions\when( 'get_permalink' )->alias(
+			static fn( int $post_id ) => $post_id === 42 ? 'https://example.com/custom-expedition-portal/' : false
+		);
+
+		$this->assertSame(
+			'https://example.com/custom-expedition-portal/',
+			Email_Template_Registry::resolve_portal_url()
+		);
 	}
 }
