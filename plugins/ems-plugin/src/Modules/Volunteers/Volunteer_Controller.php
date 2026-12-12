@@ -126,7 +126,21 @@ class Volunteer_Controller {
 			return $err;
 		}
 
-		return new \WP_REST_Response( array( 'events' => $this->get_public_events_list() ), 200 );
+		$scope  = trim( (string) $request->get_param( 'scope' ) );
+		$events = $this->get_public_events_list();
+		if ( $scope !== '' ) {
+			$normalized_scope = self::normalize_scope_slug( $scope );
+			if ( $normalized_scope !== '' ) {
+				$events = array_values(
+					array_filter(
+						$events,
+						static fn( array $ev ): bool => self::event_matches_scope( $ev, $normalized_scope )
+					)
+				);
+			}
+		}
+
+		return new \WP_REST_Response( array( 'events' => $events ), 200 );
 	}
 
 	/**
@@ -142,6 +156,12 @@ class Volunteer_Controller {
 		foreach ( $raw_events as $event ) {
 			$status = strtolower( trim( (string) ( $event['ems_status'] ?? '' ) ) );
 			if ( $status === 'archived' ) {
+				continue;
+			}
+
+			$raw_excluded = $event['_ems_exclude_from_volunteer_portal'] ?? '0';
+			$is_excluded  = $raw_excluded === true || $raw_excluded === 1 || $raw_excluded === '1' || $raw_excluded === 'true';
+			if ( $is_excluded ) {
 				continue;
 			}
 
@@ -175,6 +195,17 @@ class Volunteer_Controller {
 				$general_location = $raw_location;
 			}
 
+			$raw_scopes = (string) ( $event['ems_volunteer_scopes'] ?? '' );
+			$scopes     = array();
+			if ( $raw_scopes !== '' ) {
+				foreach ( preg_split( '/[\s,;]+/', $raw_scopes ) ?: array() as $token ) {
+					$slug = self::normalize_scope_slug( $token );
+					if ( $slug !== '' && ! in_array( $slug, $scopes, true ) ) {
+						$scopes[] = $slug;
+					}
+				}
+			}
+
 			$events[] = array(
 				'id'              => (int) $event['ID'],
 				'title'           => (string) ( $event['post_title'] ?? '' ),
@@ -189,10 +220,44 @@ class Volunteer_Controller {
 				'location'        => $raw_location,
 				'generalLocation' => $general_location,
 				'details'         => $details,
+				'scopes'          => $scopes,
 			);
 		}
 
 		return $events;
+	}
+
+	private static function normalize_scope_slug( string $raw ): string {
+		$slug = strtolower( trim( $raw ) );
+		$slug = preg_replace( '/[^a-z0-9]+/', '-', $slug ) ?? '';
+		return trim( $slug, '-' );
+	}
+
+	/**
+	 * @param array<string, mixed> $event
+	 */
+	private static function event_matches_scope( array $event, string $normalized_scope ): bool {
+		$scopes = is_array( $event['scopes'] ?? null ) ? $event['scopes'] : array();
+		if ( ! empty( $scopes ) ) {
+			foreach ( $scopes as $tag ) {
+				if ( self::normalize_scope_slug( (string) $tag ) === $normalized_scope ) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		$haystack_parts = array(
+			(string) ( $event['title'] ?? '' ),
+			(string) ( $event['code'] ?? '' ),
+			(string) ( $event['generalLocation'] ?? '' ),
+			(string) ( $event['location'] ?? '' ),
+		);
+		$haystack = self::normalize_scope_slug( implode( ' ', $haystack_parts ) );
+		if ( $haystack === '' ) {
+			return false;
+		}
+		return $haystack === $normalized_scope || str_contains( '-' . $haystack . '-', '-' . $normalized_scope . '-' );
 	}
 
 	public function get_portal_state( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {

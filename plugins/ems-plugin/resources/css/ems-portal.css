@@ -3442,6 +3442,28 @@
     margin-top: 1rem;
 }
 
+.ems-volunteer-root .ems-vp-scope-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.9rem;
+    background: var(--ems-primary-light, #dcfce7);
+    border: 1px solid #bbf7d0;
+    border-radius: var(--ems-radius, 8px);
+    color: var(--ems-text-main, #1c1917);
+}
+
+.ems-volunteer-root .ems-vp-scope-label {
+    font-size: 0.92rem;
+}
+
+.ems-volunteer-root .ems-vp-scope-reset-btn {
+    font-size: 0.85rem;
+    padding: 0.35rem 0.75rem;
+}
+
 .ems-volunteer-root .ems-vp-filters-panel .ems-vp-filters {
     margin-bottom: 0;
     background: var(--ems-card-bg, #ffffff);

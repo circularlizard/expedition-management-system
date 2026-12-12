@@ -52,6 +52,8 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
         ems_joining_instructions: '',
         ems_route_deadline: '',
         ems_route_not_required: '0',
+        _ems_exclude_from_volunteer_portal: '0',
+        ems_volunteer_scopes: '',
         ems_status: 'active',
         ems_route_status: 'draft',
         ems_osm_event_id: '',
@@ -92,6 +94,12 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                 ems_joining_instructions: initialEvent.ems_joining_instructions || '',
                 ems_route_deadline: routeNotRequired ? '' : initialEvent.ems_route_deadline || '',
                 ems_route_not_required: routeNotRequired ? '1' : '0',
+                _ems_exclude_from_volunteer_portal:
+                    initialEvent._ems_exclude_from_volunteer_portal === true ||
+                    initialEvent._ems_exclude_from_volunteer_portal === '1'
+                        ? '1'
+                        : '0',
+                ems_volunteer_scopes: initialEvent.ems_volunteer_scopes || '',
                 ems_status: initialEvent.ems_status || 'active',
                 ems_route_status: initialEvent.ems_route_status || 'draft',
                 ems_osm_event_id: String(initialEvent.ems_osm_event_id || ''),
@@ -380,6 +388,33 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                                     <option key={event.id} value={event.id}>{event.name}</option>
                                 ))}
                             </select>
+                        </label>
+                        <label className="ems-form-group ems-form-group--span2">
+                            <div className="ems-form-label">Volunteer Portal Scope Tags</div>
+                            <input
+                                name="ems_volunteer_scopes"
+                                value={formData.ems_volunteer_scopes}
+                                onChange={handleChange}
+                                className="ems-form-input"
+                                placeholder="e.g. pentland, lothian (comma-separated for ?scope= links)"
+                            />
+                        </label>
+                        <label className="ems-form-group ems-form-group--span2">
+                            <div className="ems-form-checkbox-row">
+                                <input
+                                    type="checkbox"
+                                    name="_ems_exclude_from_volunteer_portal"
+                                    checked={formData._ems_exclude_from_volunteer_portal === '1'}
+                                    onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setFormData((prev) => ({
+                                            ...prev,
+                                            _ems_exclude_from_volunteer_portal: checked ? '1' : '0',
+                                        }));
+                                    }}
+                                />
+                                <span>Exclude from Volunteer Portal (hide minor or internal events from [ems-volunteer-portal])</span>
+                            </div>
                         </label>
                     </div>
                 </div>

@@ -1701,4 +1701,64 @@ describe('VolunteerPortalApp', () => {
             'true'
         );
     });
+
+    it('filters events by ?scope=<tag>, shows active scope banner, resets via Show all events, and avoids empty section clutter', async () => {
+        window.history.replaceState({}, '', '?scope=Pentland');
+        const scopedState = createNewPortalState();
+        scopedState.events = [
+            {
+                ...scopedState.events[0], // Bronze Training Weekend (Pentland Hills)
+                scopes: ['pentland'],
+            },
+            {
+                ...scopedState.events[1], // Silver Practice Expedition
+                scopes: ['pentland', 'hillwalking'],
+            },
+            {
+                ...scopedState.events[2], // Gold Qualifier Expedition
+                scopes: ['lothian'],
+            },
+        ];
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => scopedState,
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        });
+
+        // Active scope banner is visible with reset button
+        const scopeBanner = screen.getByRole('status');
+        expect(scopeBanner).toHaveTextContent(/Filtered to:\s*Pentland/i);
+        const resetBtn = within(scopeBanner).getByRole('button', { name: /Show all events/i });
+
+        // Matching events are shown; non-matching ("lothian") is hidden
+        expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        expect(screen.getByText('Bronze Training Weekend')).toBeInTheDocument();
+        expect(screen.queryByText('Gold Qualifier Expedition')).not.toBeInTheDocument();
+
+        // Combining with Stage filter = Practice hides Training section completely (no empty section clutter)
+        // and renumbers Non-Expedition Roles to step 2.
+        fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'practice' } });
+        expect(document.getElementById('ems-vp-training-section')).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: '1. Expeditions' })).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: /2\. Non-Expedition & Support Roles/i })
+        ).toBeInTheDocument();
+
+        // Resetting Stage back to All Stages restores Training section within Pentland scope
+        fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'all' } });
+        expect(screen.getByRole('heading', { name: '2. Training' })).toBeInTheDocument();
+
+        // Clicking "Show all events" clears active scope, hides banner, updates URL, and reveals Gold Qualifier
+        fireEvent.click(resetBtn);
+        expect(screen.queryByText(/Filtered to:/i)).not.toBeInTheDocument();
+        expect(screen.getByText('Gold Qualifier Expedition')).toBeInTheDocument();
+        expect(window.location.search).not.toContain('scope=');
+    });
 });

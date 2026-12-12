@@ -910,5 +910,83 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertLessThan( $trnPos, $expPos, 'Expeditions section must appear before Training section.' );
 		$this->assertStringContainsString( 'Hide expeditions', $matrixSrc );
 		$this->assertStringContainsString( 'Hide training', $matrixSrc );
+		$this->assertStringContainsString( '.ems-volunteer-root .ems-vp-scope-banner', $cssSrc );
+	}
+
+	public function test_excluded_events_are_omitted_and_scope_query_filters_public_events(): void {
+		$expRepo = $this->createMock( Expedition_Repository::class );
+		$expRepo->method( 'list_all_chronological' )->willReturn(
+			array(
+				array(
+					'ID'                                 => 201,
+					'post_title'                         => 'Pentland Silver Practice',
+					'ems_event_code'                     => 'SP-PNT',
+					'ems_type'                           => 'practice',
+					'ems_level'                          => 'silver',
+					'ems_transport'                      => 'hillwalking',
+					'ems_start_date'                     => '2027-05-08',
+					'ems_end_date'                       => '2027-05-09',
+					'ems_status'                         => 'active',
+					'_ems_exclude_from_volunteer_portal' => '0',
+					'ems_volunteer_scopes'               => 'Pentland, Hillwalking',
+				),
+				array(
+					'ID'                                 => 202,
+					'post_title'                         => 'Lothian Gold Qualifier',
+					'ems_event_code'                     => 'GQ-LOT',
+					'ems_type'                           => 'qualifying',
+					'ems_level'                          => 'gold',
+					'ems_transport'                      => 'hillwalking',
+					'ems_start_date'                     => '2027-06-12',
+					'ems_end_date'                       => '2027-06-14',
+					'ems_status'                         => 'active',
+					'_ems_exclude_from_volunteer_portal' => '0',
+					'ems_volunteer_scopes'               => 'lothian',
+				),
+				array(
+					'ID'                                 => 203,
+					'post_title'                         => 'Internal Kit Check',
+					'ems_event_code'                     => 'INT-01',
+					'ems_type'                           => 'training',
+					'ems_level'                          => 'bronze',
+					'ems_transport'                      => 'hillwalking',
+					'ems_start_date'                     => '2027-04-10',
+					'ems_end_date'                       => '2027-04-10',
+					'ems_status'                         => 'active',
+					'_ems_exclude_from_volunteer_portal' => '1',
+					'ems_volunteer_scopes'               => 'pentland',
+				),
+			)
+		);
+
+		$repo       = $this->createMock( Volunteer_Repository::class );
+		$controller = new Volunteer_Controller( $repo, $expRepo, new Volunteer_Magic_Link() );
+
+		// Unscoped request returns non-excluded events with normalized scopes.
+		$allReq = \Mockery::mock( \WP_REST_Request::class );
+		$allReq->shouldReceive( 'get_param' )->with( 'scope' )->andReturn( '' );
+		$allRes = $controller->get_public_events( $allReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $allRes );
+		$allData = $allRes->get_data();
+		$this->assertCount( 2, $allData['events'] );
+		$this->assertSame( array( 201, 202 ), array_column( $allData['events'], 'id' ) );
+		$this->assertSame( array( 'pentland', 'hillwalking' ), $allData['events'][0]['scopes'] );
+
+		// Scoped request (?scope=pentland) returns only matching non-excluded events.
+		$scopedReq = \Mockery::mock( \WP_REST_Request::class );
+		$scopedReq->shouldReceive( 'get_param' )->with( 'scope' )->andReturn( '  Pentland ' );
+		$scopedRes = $controller->get_public_events( $scopedReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $scopedRes );
+		$scopedData = $scopedRes->get_data();
+		$this->assertCount( 1, $scopedData['events'] );
+		$this->assertSame( 201, $scopedData['events'][0]['id'] );
+
+		// Portal state also omits excluded events while returning all non-excluded events.
+		$stateReq = \Mockery::mock( \WP_REST_Request::class );
+		$stateReq->shouldReceive( 'get_param' )->with( 'token' )->andReturn( '' );
+		$stateRes = $controller->get_portal_state( $stateReq );
+		$this->assertInstanceOf( \WP_REST_Response::class, $stateRes );
+		$stateData = $stateRes->get_data();
+		$this->assertSame( array( 201, 202 ), array_column( $stateData['events'], 'id' ) );
 	}
 }

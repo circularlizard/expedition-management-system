@@ -148,4 +148,36 @@ describe('EventForm', () => {
             expect(body.ems_route_deadline).toBe('');
         });
     });
+
+    it('persists Exclude from Volunteer Portal flag and Volunteer Portal Scope Tags', async () => {
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                ID: 88,
+                ems_event_code: 'INT-99',
+                _ems_exclude_from_volunteer_portal: '1',
+                ems_volunteer_scopes: 'pentland, lothian',
+            }),
+        });
+        const onSaved = vi.fn();
+
+        render(<EventForm seasonId={1} onSaved={onSaved} />);
+
+        fireEvent.change(screen.getByLabelText('Event Code *'), { target: { value: 'INT-99' } });
+        fireEvent.change(screen.getByLabelText('Start Date *'), { target: { value: '2027-05-01' } });
+        fireEvent.change(screen.getByLabelText('End Date *'), { target: { value: '2027-05-02' } });
+        fireEvent.change(screen.getByLabelText(/Volunteer Portal Scope Tags/i), {
+            target: { value: 'pentland, lothian' },
+        });
+        fireEvent.click(screen.getByLabelText(/Exclude from Volunteer Portal/i));
+        fireEvent.click(screen.getByRole('button', { name: 'Create Event' }));
+
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalled();
+            const call = (global.fetch as any).mock.calls[0];
+            const body = JSON.parse(call[1].body);
+            expect(body._ems_exclude_from_volunteer_portal).toBe('1');
+            expect(body.ems_volunteer_scopes).toBe('pentland, lothian');
+        });
+    });
 });

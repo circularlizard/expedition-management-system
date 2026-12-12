@@ -481,6 +481,7 @@ export interface VolunteerPortalEventDTO {
   location: string;
   generalLocation?: string;
   details: string;
+  scopes?: string[];
 }
 
 export interface VolunteerPartialDetailsDTO {
@@ -577,5 +578,6 @@ export interface VolunteerPortalConfigDTO {
     displayName: string;
   } | null;
   magicToken: string;
+  scopeFilter?: string;
   nonEventRoles: VolunteerNonEventRoleDTO[];
 }

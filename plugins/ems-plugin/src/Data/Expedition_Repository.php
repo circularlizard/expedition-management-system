@@ -64,6 +64,8 @@ class Expedition_Repository {
 			'ems_expedition_whatsapp_parents',
 			'ems_first_aid_requirements',
 			'ems_route_status',
+			'_ems_exclude_from_volunteer_portal',
+			'ems_volunteer_scopes',
 		);
 
 		if ( isset( $data['ems_route_days'] ) && is_array( $data['ems_route_days'] ) ) {
@@ -83,6 +85,12 @@ class Expedition_Repository {
 			}
 		} elseif ( isset( $data['ems_type'] ) && $data['ems_type'] === 'training' && empty( $data['ems_route_deadline'] ) ) {
 			$data['ems_route_not_required'] = '1';
+		}
+
+		if ( array_key_exists( '_ems_exclude_from_volunteer_portal', $data ) ) {
+			$raw_exclude = $data['_ems_exclude_from_volunteer_portal'];
+			$is_excluded = $raw_exclude === true || $raw_exclude === 1 || $raw_exclude === '1' || $raw_exclude === 'true';
+			$data['_ems_exclude_from_volunteer_portal'] = $is_excluded ? '1' : '0';
 		}
 
 		foreach ( $meta_fields as $key ) {
@@ -146,6 +154,8 @@ class Expedition_Repository {
 			'ems_expedition_whatsapp_parents',
 			'ems_first_aid_requirements',
 			'ems_route_status',
+			'_ems_exclude_from_volunteer_portal',
+			'ems_volunteer_scopes',
 		);
 
 		if ( array_key_exists( 'ems_route_days', $data ) ) {
@@ -165,6 +175,12 @@ class Expedition_Repository {
 			if ( $is_nr ) {
 				$data['ems_route_deadline'] = '';
 			}
+		}
+
+		if ( array_key_exists( '_ems_exclude_from_volunteer_portal', $data ) ) {
+			$raw_exclude = $data['_ems_exclude_from_volunteer_portal'];
+			$is_excluded = $raw_exclude === true || $raw_exclude === 1 || $raw_exclude === '1' || $raw_exclude === 'true';
+			$data['_ems_exclude_from_volunteer_portal'] = $is_excluded ? '1' : '0';
 		}
 
 		foreach ( $meta_fields as $key ) {
@@ -372,6 +388,8 @@ class Expedition_Repository {
 			'ems_expedition_whatsapp_parents',
 			'ems_first_aid_requirements',
 			'ems_route_status',
+			'_ems_exclude_from_volunteer_portal',
+			'ems_volunteer_scopes',
 		);
 
 		foreach ( $meta_fields as $key ) {
@@ -397,6 +415,10 @@ class Expedition_Repository {
 				}
 			}
 		}
+
+		$raw_exclude = $result['_ems_exclude_from_volunteer_portal'] ?? '';
+		$result['_ems_exclude_from_volunteer_portal'] = ( $raw_exclude === '1' || $raw_exclude === 1 || $raw_exclude === true || $raw_exclude === 'true' ) ? '1' : '0';
+		$result['ems_volunteer_scopes']               = trim( (string) ( $result['ems_volunteer_scopes'] ?? '' ) );
 
 		return $result;
 	}

@@ -7,6 +7,7 @@ import type {
 } from '@seee/contracts';
 
 import {
+    filterVolunteerEvents,
     formatAwardLevel,
     formatExpeditionDateRange,
     formatExpeditionDateTimeRange,
@@ -15,7 +16,8 @@ import {
     getExpeditionPartialSlots,
     getStageKey,
     isTrainingEvent,
-    normalizeStage,
+    matchesEventScope,
+    normalizeScopeSlug,
     sortEventsChronologically,
 } from './dateUtils';
 
@@ -39,6 +41,8 @@ export interface AvailabilityMatrixProps {
     onChangeStageFilter?: (value: string) => void;
     onChangeTransportFilter?: (value: string) => void;
     onChangeAwardFilter?: (value: string) => void;
+    activeScope?: string;
+    onResetScope?: () => void;
     expeditionsStep?: number;
     trainingStep?: number;
 }
@@ -103,6 +107,8 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     onChangeStageFilter,
     onChangeTransportFilter,
     onChangeAwardFilter,
+    activeScope = '',
+    onResetScope,
     expeditionsStep = 1,
     trainingStep = 2,
 }) => {
@@ -120,38 +126,39 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
     const setTransportFilter = onChangeTransportFilter ?? setLocalTransportFilter;
     const setAwardFilter = onChangeAwardFilter ?? setLocalAwardFilter;
 
+    const normalizedActiveScope = normalizeScopeSlug(activeScope);
+    const displayScopeLabel = activeScope.trim();
+
+    const scopedEvents = useMemo(() => {
+        if (!normalizedActiveScope) return events;
+        return events.filter((ev) => matchesEventScope(ev, normalizedActiveScope));
+    }, [events, normalizedActiveScope]);
+
     const transportOptions = useMemo(() => {
         const set = new Set<string>();
-        events.forEach((ev) => {
+        scopedEvents.forEach((ev) => {
             if (ev.transportMode) set.add(ev.transportMode);
         });
         return Array.from(set).sort();
-    }, [events]);
+    }, [scopedEvents]);
 
     const awardOptions = useMemo(() => {
         const set = new Set<string>();
-        events.forEach((ev) => {
+        scopedEvents.forEach((ev) => {
             const formatted = formatAwardLevel(ev.awardLevel);
             if (formatted) set.add(formatted);
         });
         return Array.from(set).sort();
-    }, [events]);
+    }, [scopedEvents]);
 
     const visibleEvents = useMemo(() => {
-        return events.filter((ev) => {
-            const st = normalizeStage(ev.stage);
-            if (stageFilter !== 'all' && st !== stageFilter) {
-                return false;
-            }
-            if (transportFilter !== 'all' && ev.transportMode !== transportFilter) {
-                return false;
-            }
-            if (awardFilter !== 'all' && formatAwardLevel(ev.awardLevel) !== awardFilter) {
-                return false;
-            }
-            return true;
+        return filterVolunteerEvents(events, {
+            stageFilter,
+            transportFilter,
+            awardFilter,
+            scopeFilter: normalizedActiveScope,
         });
-    }, [events, stageFilter, transportFilter, awardFilter]);
+    }, [events, stageFilter, transportFilter, awardFilter, normalizedActiveScope]);
 
     const handleStatusChange = (eventId: number, status: VolunteerAvailabilityStatus) => {
         const existing = availabilityByEventId[eventId];
@@ -504,6 +511,23 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
 
     return (
         <div className="ems-vp-availability-groups">
+            {normalizedActiveScope && (
+                <div className="ems-vp-scope-banner" role="status">
+                    <span className="ems-vp-scope-label">
+                        Filtered to: <strong>{displayScopeLabel}</strong>
+                    </span>
+                    {onResetScope && (
+                        <button
+                            type="button"
+                            className="ems-vp-btn ems-vp-btn-secondary ems-vp-scope-reset-btn"
+                            onClick={onResetScope}
+                        >
+                            Show all events
+                        </button>
+                    )}
+                </div>
+            )}
+
             <div className="ems-vp-filters-panel" role="region" aria-label="Filter events">
                 <div className="ems-vp-filters">
                     <div className="ems-vp-filter-group">

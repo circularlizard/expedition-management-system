@@ -119,6 +119,8 @@ class CPT_Registry {
 				'type' => 'string',
 				'enum' => array( 'draft', 'confirmed' ),
 			),
+			'_ems_exclude_from_volunteer_portal' => array( 'type' => 'boolean' ),
+			'ems_volunteer_scopes'              => array( 'type' => 'string' ),
 		);
 	}
 

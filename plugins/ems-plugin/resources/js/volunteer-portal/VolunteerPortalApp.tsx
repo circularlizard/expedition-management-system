@@ -13,7 +13,7 @@ import type {
 import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
 import { DEFAULT_NON_EVENT_ROLES, hasOtherPermitSelected } from './constants';
-import { formatAwardLevel, isTrainingEvent, normalizeStage } from './dateUtils';
+import { filterVolunteerEvents, isTrainingEvent } from './dateUtils';
 import { LoggedOutLoginGate } from './LoggedOutLoginGate';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
 import { ReturningPortalView } from './ReturningPortalView';
@@ -35,6 +35,10 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
               new URLSearchParams(window.location.search).get('ems_volunteer_token') ||
               ''
             : '';
+    const urlScopeFilter =
+        typeof window !== 'undefined' && override?.scopeFilter === undefined
+            ? new URLSearchParams(window.location.search).get('scope') || ''
+            : '';
     return {
         restUrl: merged.restUrl || '/wp-json/ems/v1',
         nonce: merged.nonce || '',
@@ -45,6 +49,7 @@ function getResolvedConfig(override?: Partial<VolunteerPortalConfigDTO>): Volunt
         osmLogoUrl: merged.osmLogoUrl || '/wp-content/uploads/2026/02/osm-logo-wo.webp',
         currentUser: merged.currentUser ?? null,
         magicToken: merged.magicToken || urlMagicToken,
+        scopeFilter: merged.scopeFilter ?? urlScopeFilter,
         nonEventRoles:
             Array.isArray(merged.nonEventRoles) && merged.nonEventRoles.length > 0
                 ? merged.nonEventRoles
@@ -89,6 +94,22 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const [stageFilter, setStageFilter] = useState<string>('all');
     const [transportFilter, setTransportFilter] = useState<string>('all');
     const [awardFilter, setAwardFilter] = useState<string>('all');
+    const [activeScope, setActiveScope] = useState<string>(config.scopeFilter || '');
+
+    useEffect(() => {
+        setActiveScope(config.scopeFilter || '');
+    }, [config.scopeFilter]);
+
+    const handleResetScope = () => {
+        setActiveScope('');
+        if (typeof window !== 'undefined' && window.location && window.history?.replaceState) {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('scope')) {
+                url.searchParams.delete('scope');
+                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+            }
+        }
+    };
 
     const [validationErrors, setValidationErrors] = useState<string[]>([]);
     const [validationAttempted, setValidationAttempted] = useState<boolean>(false);
@@ -513,11 +534,13 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const { hasVisibleExpeditions, hasVisibleTraining } = useMemo(() => {
         let hasExp = false;
         let hasTrn = false;
-        events.forEach((ev) => {
-            const st = normalizeStage(ev.stage);
-            if (stageFilter !== 'all' && st !== stageFilter) return;
-            if (transportFilter !== 'all' && ev.transportMode !== transportFilter) return;
-            if (awardFilter !== 'all' && formatAwardLevel(ev.awardLevel) !== awardFilter) return;
+        const filtered = filterVolunteerEvents(events, {
+            stageFilter,
+            transportFilter,
+            awardFilter,
+            scopeFilter: activeScope,
+        });
+        filtered.forEach((ev) => {
             if (isTrainingEvent(ev.stage)) {
                 hasTrn = true;
             } else {
@@ -525,7 +548,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
             }
         });
         return { hasVisibleExpeditions: hasExp, hasVisibleTraining: hasTrn };
-    }, [events, stageFilter, transportFilter, awardFilter]);
+    }, [events, stageFilter, transportFilter, awardFilter, activeScope]);
 
     if (loading) {
         return (
@@ -744,6 +767,8 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
                     onChangeStageFilter={setStageFilter}
                     onChangeTransportFilter={setTransportFilter}
                     onChangeAwardFilter={setAwardFilter}
+                    activeScope={activeScope}
+                    onResetScope={handleResetScope}
                     expeditionsStep={expeditionsStep || 1}
                     trainingStep={trainingStep || 2}
                 />

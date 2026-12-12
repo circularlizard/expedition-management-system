@@ -1,3 +1,5 @@
+import type { VolunteerPortalEventDTO } from '@seee/contracts';
+
 export interface ExpeditionDayOption {
     date: string;
     label: string;
@@ -37,7 +39,9 @@ function formatDayShort(dt: Date): string {
         day: 'numeric',
         month: 'short',
         timeZone: 'UTC',
-    }).format(dt);
+    })
+        .format(dt)
+        .replace(/,/g, '');
 }
 
 function formatCompactDate(dt: Date): string {
@@ -253,5 +257,60 @@ export function sortEventsChronologically<
         const timeCmp = (a.startTime || '').localeCompare(b.startTime || '');
         if (timeCmp !== 0) return timeCmp;
         return a.id - b.id;
+    });
+}
+
+export function normalizeScopeSlug(raw?: string): string {
+    return (raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+export function matchesEventScope(ev: VolunteerPortalEventDTO, scope?: string): boolean {
+    const normalizedScope = normalizeScopeSlug(scope);
+    if (!normalizedScope) return true;
+
+    if (Array.isArray(ev.scopes) && ev.scopes.length > 0) {
+        return ev.scopes.some((tag) => normalizeScopeSlug(tag) === normalizedScope);
+    }
+
+    const haystack = normalizeScopeSlug(
+        [ev.title, ev.code, ev.generalLocation, ev.location].filter(Boolean).join(' ')
+    );
+    if (!haystack) return false;
+    return haystack === normalizedScope || `-${haystack}-`.includes(`-${normalizedScope}-`);
+}
+
+export function filterVolunteerEvents(
+    events: VolunteerPortalEventDTO[],
+    filters: {
+        stageFilter?: string;
+        transportFilter?: string;
+        awardFilter?: string;
+        scopeFilter?: string;
+    }
+): VolunteerPortalEventDTO[] {
+    const stageFilter = filters.stageFilter || 'all';
+    const transportFilter = filters.transportFilter || 'all';
+    const awardFilter = filters.awardFilter || 'all';
+    const scopeFilter = filters.scopeFilter || '';
+
+    return events.filter((ev) => {
+        if (!matchesEventScope(ev, scopeFilter)) {
+            return false;
+        }
+        const st = normalizeStage(ev.stage);
+        if (stageFilter !== 'all' && st !== stageFilter) {
+            return false;
+        }
+        if (transportFilter !== 'all' && ev.transportMode !== transportFilter) {
+            return false;
+        }
+        if (awardFilter !== 'all' && formatAwardLevel(ev.awardLevel) !== awardFilter) {
+            return false;
+        }
+        return true;
     });
 }

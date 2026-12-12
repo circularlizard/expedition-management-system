@@ -876,6 +876,10 @@ class Plugin {
 			$magic_token     = $raw_magic_token !== ''
 				? sanitize_text_field( wp_unslash( (string) $raw_magic_token ) )
 				: '';
+			$raw_scope       = $_GET['scope'] ?? '';
+			$scope_filter    = $raw_scope !== ''
+				? sanitize_text_field( wp_unslash( (string) $raw_scope ) )
+				: '';
 
 			$raw_roles = get_option( 'ems_volunteer_non_event_roles', array() );
 			if ( ! is_array( $raw_roles ) || empty( $raw_roles ) ) {
@@ -945,6 +949,7 @@ class Plugin {
 					'osmLogoUrl'    => site_url( '/wp-content/uploads/2026/02/osm-logo-wo.webp' ),
 					'currentUser'   => $user_payload,
 					'magicToken'    => $magic_token,
+					'scopeFilter'   => $scope_filter,
 					'nonEventRoles' => $non_event_roles,
 				)
 			);

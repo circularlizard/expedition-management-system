@@ -220,4 +220,58 @@ class Expedition_RepositoryTest extends EMSTestCase {
         $this->assertCount( 1, $saved['ems_route_days'][0]['checkpoints'] );
         $this->assertSame( 'Finish Gate', $saved['ems_route_days'][1]['end']['label'] );
     }
+
+    public function test_exclude_from_volunteer_portal_defaults_to_zero_and_persists_with_scopes(): void {
+        $meta_store = array();
+        Functions\when( 'wp_insert_post' )->justReturn( 88 );
+        Functions\when( 'wp_update_post' )->justReturn( 88 );
+        Functions\when( 'get_post' )->alias(
+            static function ( $id ) {
+                return (object) [
+                    'ID'          => (int) $id,
+                    'post_type'   => 'expedition',
+                    'post_title'  => 'Pentland Practice',
+                    'post_status' => 'publish',
+                    'post_parent' => 0,
+                ];
+            }
+        );
+        Functions\when( 'update_post_meta' )->alias(
+            static function ( $post_id, $key, $value ) use ( &$meta_store ) {
+                $meta_store[ $key ] = $value;
+                return true;
+            }
+        );
+        Functions\when( 'get_post_meta' )->alias(
+            static function ( $post_id, $key, $single = true ) use ( &$meta_store ) {
+                return $meta_store[ $key ] ?? '';
+            }
+        );
+
+        $repo = new Expedition_Repository();
+        $id   = $repo->create(
+            array(
+                'post_title'     => 'Pentland Practice',
+                'ems_event_code' => 'H-PNT1',
+                'ems_start_date' => '2027-05-10',
+                'ems_end_date'   => '2027-05-11',
+            )
+        );
+
+        $initial = $repo->get_by_id( $id );
+        $this->assertSame( '0', $initial['_ems_exclude_from_volunteer_portal'] );
+        $this->assertSame( '', $initial['ems_volunteer_scopes'] );
+
+        $repo->update(
+            $id,
+            array(
+                '_ems_exclude_from_volunteer_portal' => true,
+                'ems_volunteer_scopes'               => 'pentland, silver',
+            )
+        );
+
+        $updated = $repo->get_by_id( $id );
+        $this->assertSame( '1', $updated['_ems_exclude_from_volunteer_portal'] );
+        $this->assertSame( 'pentland, silver', $updated['ems_volunteer_scopes'] );
+    }
 }

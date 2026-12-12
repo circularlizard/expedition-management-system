@@ -171,4 +171,14 @@ class CPT_RegistryTest extends EMSTestCase {
         $this->assertArrayHasKey( 'ems_team_number', $fields );
         $this->assertSame( 'integer', $fields['ems_team_number']['type'] );
     }
+
+    public function test_expedition_meta_includes_volunteer_portal_exclusion_and_scopes(): void {
+        $registry = new CPT_Registry();
+        $fields   = $registry->get_expedition_meta_fields();
+
+        $this->assertArrayHasKey( '_ems_exclude_from_volunteer_portal', $fields );
+        $this->assertSame( 'boolean', $fields['_ems_exclude_from_volunteer_portal']['type'] );
+        $this->assertArrayHasKey( 'ems_volunteer_scopes', $fields );
+        $this->assertSame( 'string', $fields['ems_volunteer_scopes']['type'] );
+    }
 }
