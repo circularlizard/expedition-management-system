@@ -2,7 +2,6 @@ import React from 'react';
 import type { VolunteerPvgStatus } from '@seee/contracts';
 import {
     CANONICAL_PERMIT_OPTIONS,
-    hasOtherPermitSelected,
     PERMIT_CATEGORIES,
 } from './constants';
 
@@ -50,8 +49,6 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
     emailReadOnly = false,
     stepNumber = 4,
 }) => {
-    const hasOtherPermit = hasOtherPermitSelected(permitsQualifications);
-
     return (
         <section className="ems-vp-section" aria-labelledby="ems-vp-compliance-heading">
             <h2 id="ems-vp-compliance-heading" className="ems-vp-section-title">
@@ -242,21 +239,19 @@ export const ComplianceForm: React.FC<ComplianceFormProps> = ({
                     })}
                 </div>
 
-                {hasOtherPermit && (
-                    <div className="ems-vp-field ems-vp-other-notes">
-                        <label htmlFor="ems-vp-other-permit-details" className="ems-vp-label">
-                            Other Permit / Qualification Details
-                        </label>
-                        <input
-                            id="ems-vp-other-permit-details"
-                            type="text"
-                            value={permitsOtherDetails}
-                            onChange={(e) => onChangeField('permitsOtherDetails', e.target.value)}
-                            className="ems-vp-input"
-                            placeholder="Please specify any other relevant permits or qualifications"
-                        />
-                    </div>
-                )}
+                <div className="ems-vp-field ems-vp-other-notes">
+                    <label htmlFor="ems-vp-other-permit-details" className="ems-vp-label">
+                        Additional Permit / Qualification Notes (Optional)
+                    </label>
+                    <input
+                        id="ems-vp-other-permit-details"
+                        type="text"
+                        value={permitsOtherDetails}
+                        onChange={(e) => onChangeField('permitsOtherDetails', e.target.value)}
+                        className="ems-vp-input"
+                        placeholder="e.g. First Aid type/expiry, restricted permit scope, or other qualifications"
+                    />
+                </div>
             </div>
         </section>
     );

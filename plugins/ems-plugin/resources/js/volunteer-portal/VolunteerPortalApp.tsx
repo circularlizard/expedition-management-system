@@ -12,7 +12,7 @@ import type {
 } from '@seee/contracts';
 import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
-import { DEFAULT_NON_EVENT_ROLES, hasOtherPermitSelected } from './constants';
+import { DEFAULT_NON_EVENT_ROLES } from './constants';
 import { filterVolunteerEvents, isTrainingEvent } from './dateUtils';
 import { LoggedOutLoginGate } from './LoggedOutLoginGate';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
@@ -483,9 +483,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
             scoutsMembershipNumber: scoutsMembershipNumber.trim(),
             holdsScoutsPvg: holdsAdultRole === false ? (holdsScoutsPvg as VolunteerPvgStatus) : null,
             permitsQualifications,
-            permitsOtherDetails: hasOtherPermitSelected(permitsQualifications)
-                ? permitsOtherDetails.trim()
-                : '',
+            permitsOtherDetails: permitsOtherDetails.trim(),
             nonEventRoles: selectedNonEventRoles,
             maxPracticeEvents: parsedMaxPractice === 'invalid' ? null : parsedMaxPractice,
             maxQualifierEvents: parsedMaxQualifier === 'invalid' ? null : parsedMaxQualifier,

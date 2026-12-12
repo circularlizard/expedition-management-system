@@ -200,16 +200,18 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 
 		$permits = is_array( $payload['permits_qualifications'] ?? null ) ? $payload['permits_qualifications'] : array();
 		$slugs   = is_array( $permits['slugs'] ?? null ) ? $permits['slugs'] : array();
+		$other   = trim( (string) ( $permits['other_details'] ?? '' ) );
 		$catalog = \EMS\Modules\Volunteers\Volunteer_Constants::canonical_permits();
-		if ( ! empty( $slugs ) ) {
+		if ( ! empty( $slugs ) || $other !== '' ) {
 			$labels = array();
 			foreach ( $slugs as $slug ) {
 				$labels[] = esc_html( $catalog[ $slug ] ?? (string) $slug );
 			}
 			$permText = implode( ', ', $labels );
-			$other    = trim( (string) ( $permits['other_details'] ?? '' ) );
 			if ( $other !== '' ) {
-				$permText .= ' (' . esc_html( $other ) . ')';
+				$permText = $permText !== ''
+					? $permText . ' (' . esc_html( $other ) . ')'
+					: esc_html( $other );
 			}
 			$items[] = '<li><strong>Permits &amp; Qualifications:</strong> ' . $permText . '</li>';
 		}

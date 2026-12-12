@@ -31,9 +31,8 @@ export const CANONICAL_PERMIT_OPTIONS: VolunteerPermitOptionDTO[] = [
     },
     {
         slug: 'hillwalking_summer_restricted',
-        label: 'Restricted / Other',
+        label: 'Restricted Permit',
         category: 'Scouts Hillwalking Permits (Summer)',
-        requiresNotes: true,
     },
 
     // Scouts Biking Permits (Summer / Off-Road Cycling)
@@ -59,9 +58,8 @@ export const CANONICAL_PERMIT_OPTIONS: VolunteerPermitOptionDTO[] = [
     },
     {
         slug: 'biking_summer_restricted',
-        label: 'Restricted / Other',
+        label: 'Restricted Permit',
         category: 'Scouts Biking Permits (Summer / Off-Road Cycling)',
-        requiresNotes: true,
     },
 
     // Mountain Training / MTA Qualifications
@@ -85,12 +83,6 @@ export const CANONICAL_PERMIT_OPTIONS: VolunteerPermitOptionDTO[] = [
         label: 'Mountain Leader (ML) Winter',
         category: 'Mountain Training / MTA Qualifications',
     },
-    {
-        slug: 'mta_other',
-        label: 'Other Qualification',
-        category: 'Mountain Training / MTA Qualifications',
-        requiresNotes: true,
-    },
 
     // Minibus Licence, First Aid & Other
     {
@@ -99,23 +91,26 @@ export const CANONICAL_PERMIT_OPTIONS: VolunteerPermitOptionDTO[] = [
         category: 'Minibus Licence, First Aid & Other',
     },
     {
-        slug: 'first_aid',
-        label: 'First Aid Qualification',
+        slug: 'scouts_first_response',
+        label: 'Scouts First Response',
         category: 'Minibus Licence, First Aid & Other',
     },
     {
-        slug: 'other',
-        label: 'Other',
+        slug: 'scouts_full_first_aid',
+        label: 'Scouts Full First Aid',
         category: 'Minibus Licence, First Aid & Other',
-        requiresNotes: true,
+    },
+    {
+        slug: 'first_aid',
+        label: 'Other First Aid Qualification',
+        category: 'Minibus Licence, First Aid & Other',
+    },
+    {
+        slug: 'dofe_assessor',
+        label: 'DofE Assessor',
+        category: 'Minibus Licence, First Aid & Other',
     },
 ];
-
-export function hasOtherPermitSelected(selectedSlugs: string[]): boolean {
-    return CANONICAL_PERMIT_OPTIONS.some(
-        (opt) => Boolean(opt.requiresNotes) && selectedSlugs.includes(opt.slug)
-    );
-}
 
 export const DEFAULT_NON_EVENT_ROLES: VolunteerNonEventRoleDTO[] = [
     {

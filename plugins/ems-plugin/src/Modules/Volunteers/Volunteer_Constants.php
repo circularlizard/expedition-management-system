@@ -32,26 +32,27 @@ class Volunteer_Constants {
 			'hillwalking_t1_summer_supervisory' => 'Terrain 1 — Supervisory',
 			'hillwalking_t2_summer_leadership'  => 'Terrain 2 — Leadership',
 			'hillwalking_t2_summer_supervisory' => 'Terrain 2 — Supervisory',
-			'hillwalking_summer_restricted'     => 'Restricted / Other',
+			'hillwalking_summer_restricted'     => 'Restricted Permit',
 
 			// Scouts Biking Permits (Summer / Off-Road Cycling)
 			'biking_e1_summer_leadership'       => 'Environment 1 — Leadership',
 			'biking_e1_summer_supervisory'      => 'Environment 1 — Supervisory',
 			'biking_e2_summer_leadership'       => 'Environment 2 — Leadership',
 			'biking_e2_summer_supervisory'      => 'Environment 2 — Supervisory',
-			'biking_summer_restricted'          => 'Restricted / Other',
+			'biking_summer_restricted'          => 'Restricted Permit',
 
 			// Mountain Training / MTA Qualifications
 			'mta_lowland_leader'                => 'Lowland Leader (LL)',
 			'mta_hill_moorland_leader'          => 'Hill and Moorland Leader (HML)',
 			'mta_mountain_leader_summer'        => 'Mountain Leader (ML) Summer',
 			'mta_mountain_leader_winter'        => 'Mountain Leader (ML) Winter',
-			'mta_other'                         => 'Other Qualification',
 
 			// Minibus Licence, First Aid & Other
 			'minibus_licence'                   => 'Minibus Licence / Driver Status',
-			'first_aid'                         => 'First Aid Qualification',
-			'other'                             => 'Other',
+			'scouts_first_response'             => 'Scouts First Response',
+			'scouts_full_first_aid'             => 'Scouts Full First Aid',
+			'first_aid'                         => 'Other First Aid Qualification',
+			'dofe_assessor'                     => 'DofE Assessor',
 		);
 	}
 
@@ -82,12 +83,13 @@ class Volunteer_Constants {
 				'mta_hill_moorland_leader',
 				'mta_mountain_leader_summer',
 				'mta_mountain_leader_winter',
-				'mta_other',
 			),
 			'Minibus Licence, First Aid & Other' => array(
 				'minibus_licence',
+				'scouts_first_response',
+				'scouts_full_first_aid',
 				'first_aid',
-				'other',
+				'dofe_assessor',
 			),
 		);
 

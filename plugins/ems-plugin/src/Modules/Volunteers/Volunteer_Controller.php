@@ -355,7 +355,7 @@ class Volunteer_Controller {
 				'holdsAdultRole'         => $volunteer['holds_adult_role'] ?? null,
 				'scoutsMembershipNumber' => $volunteer['scouts_membership_number'] ?? null,
 				'holdsScoutsPvg'         => $volunteer['holds_scouts_pvg'] ?? null,
-				'permitsQualifications'  => (array) ( $permits_raw['slugs'] ?? array() ),
+				'permitsQualifications'  => array_values( array_intersect( (array) ( $permits_raw['slugs'] ?? array() ), array_keys( Volunteer_Constants::canonical_permits() ) ) ),
 				'permitsOtherDetails'    => (string) ( $permits_raw['other_details'] ?? '' ),
 				'nonEventRoles'          => $non_event,
 				'maxPracticeEvents'      => $volunteer['max_practice_events'] ?? null,
@@ -520,7 +520,7 @@ class Volunteer_Controller {
 				$validated_permits['slugs'][] = $clean_slug;
 			}
 			$validated_permits['slugs']         = array_values( array_unique( $validated_permits['slugs'] ) );
-			$validated_permits['other_details'] = in_array( 'other', $validated_permits['slugs'], true ) ? $other_details : '';
+			$validated_permits['other_details'] = $other_details;
 
 			// Non-event roles validation.
 			$raw_roles      = (array) ( $params['nonEventRoles'] ?? $params['non_event_roles'] ?? array() );

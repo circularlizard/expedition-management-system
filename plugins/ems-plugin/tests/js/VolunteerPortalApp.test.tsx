@@ -260,18 +260,14 @@ describe('VolunteerPortalApp', () => {
         expect(screen.queryByText(/adult roles require/i)).not.toBeInTheDocument();
         expect(screen.getByLabelText(/Scouts Membership Number/i)).toBeRequired();
 
-        // Selecting any Other / Restricted permit reveals free-text notes input
-        expect(screen.queryByLabelText(/Other Permit \/ Qualification Details/i)).not.toBeInTheDocument();
-        fireEvent.click(screen.getByLabelText('Other Qualification'));
-        expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
-        fireEvent.click(screen.getByLabelText('Other Qualification'));
-        expect(screen.queryByLabelText(/Other Permit \/ Qualification Details/i)).not.toBeInTheDocument();
-        const restrictedBoxes = screen.getAllByLabelText('Restricted / Other');
-        fireEvent.click(restrictedBoxes[0]);
-        expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
-        fireEvent.click(restrictedBoxes[0]);
-        fireEvent.click(screen.getByLabelText('Other'));
-        expect(screen.getByLabelText(/Other Permit \/ Qualification Details/i)).toBeInTheDocument();
+        // Free-text notes input is always visible and generic Other checkboxes are removed
+        expect(
+            screen.getByLabelText(/Additional Permit \/ Qualification Notes \(Optional\)/i)
+        ).toBeInTheDocument();
+        expect(screen.queryByLabelText(/^Other Qualification$/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/^Other$/i)).not.toBeInTheDocument();
+        const restrictedBoxes = screen.getAllByLabelText('Restricted Permit');
+        expect(restrictedBoxes).toHaveLength(2);
 
         // Attempt submit without membership number -> validation error
         fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Sam' } });
@@ -1760,5 +1756,66 @@ describe('VolunteerPortalApp', () => {
         expect(screen.queryByText(/Filtered to:/i)).not.toBeInTheDocument();
         expect(screen.getByText('Gold Qualifier Expedition')).toBeInTheDocument();
         expect(window.location.search).not.toContain('scope=');
+    });
+
+    it('shows updated permits without generic Other checkboxes and always displays optional notes field', async () => {
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(),
+        });
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+                success: true,
+                volunteerId: 99,
+                isUpdate: false,
+                accountExists: false,
+                message: 'Saved.',
+            }),
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        // Updated permits are present; generic "Other" and "Other Qualification" are removed
+        expect(screen.getByLabelText('Scouts First Response')).toBeInTheDocument();
+        expect(screen.getByLabelText('Scouts Full First Aid')).toBeInTheDocument();
+        expect(screen.getByLabelText('Other First Aid Qualification')).toBeInTheDocument();
+        expect(screen.getByLabelText('DofE Assessor')).toBeInTheDocument();
+        expect(screen.getAllByLabelText('Restricted Permit')).toHaveLength(2);
+        expect(screen.queryByLabelText(/^Other$/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/^Other Qualification$/i)).not.toBeInTheDocument();
+
+        // Notes field is always visible even with no checkboxes checked
+        const notesInput = screen.getByLabelText(/Additional Permit \/ Qualification Notes \(Optional\)/i);
+        expect(notesInput).toBeInTheDocument();
+
+        // Fill minimal required fields + select new permit + enter notes without any "Other" checkbox
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Jamie' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Reid' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), { target: { value: 'jamie@example.org' } });
+        const adultRoleGroup = screen.getByRole('group', {
+            name: /Do you currently hold an adult role in Scouts/i,
+        });
+        fireEvent.click(within(adultRoleGroup).getByLabelText(/^No$/i));
+        const pvgGroup = screen.getByRole('group', {
+            name: /Do you hold a Scouts PVG/i,
+        });
+        fireEvent.click(within(pvgGroup).getByLabelText(/^Yes$/i));
+
+        fireEvent.click(screen.getByLabelText('Scouts First Response'));
+        fireEvent.click(screen.getByLabelText('DofE Assessor'));
+        fireEvent.change(notesInput, { target: { value: 'Valid until 2028' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering!/i)).toBeInTheDocument();
+        });
+
+        const postCall = fetchMock.mock.calls[1];
+        const payload = JSON.parse(postCall[1].body as string) as VolunteerSignupPayloadDTO;
+        expect(payload.permitsQualifications).toEqual(['scouts_first_response', 'dofe_assessor']);
+        expect(payload.permitsOtherDetails).toBe('Valid until 2028');
     });
 });

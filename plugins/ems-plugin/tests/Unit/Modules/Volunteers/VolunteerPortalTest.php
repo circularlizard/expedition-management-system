@@ -157,9 +157,19 @@ class VolunteerPortalTest extends EMSTestCase {
 		}
 		$this->assertArrayHasKey( 'hillwalking_t1_summer_leadership', $permits );
 		$this->assertArrayHasKey( 'biking_e2_summer_supervisory', $permits );
-		$this->assertArrayHasKey( 'other', $permits );
+		$this->assertArrayHasKey( 'scouts_first_response', $permits );
+		$this->assertArrayHasKey( 'scouts_full_first_aid', $permits );
+		$this->assertArrayHasKey( 'dofe_assessor', $permits );
+		$this->assertArrayNotHasKey( 'other', $permits );
+		$this->assertArrayNotHasKey( 'mta_other', $permits );
 		$this->assertSame( 'Terrain 1 — Leadership', $permits['hillwalking_t1_summer_leadership'] );
 		$this->assertSame( 'Environment 2 — Supervisory', $permits['biking_e2_summer_supervisory'] );
+		$this->assertSame( 'Restricted Permit', $permits['hillwalking_summer_restricted'] );
+		$this->assertSame( 'Restricted Permit', $permits['biking_summer_restricted'] );
+		$this->assertSame( 'Other First Aid Qualification', $permits['first_aid'] );
+		$this->assertSame( 'Scouts First Response', $permits['scouts_first_response'] );
+		$this->assertSame( 'Scouts Full First Aid', $permits['scouts_full_first_aid'] );
+		$this->assertSame( 'DofE Assessor', $permits['dofe_assessor'] );
 	}
 
 	public function test_signup_validation_enforces_adult_role_membership_and_rejects_invalid_permits(): void {
@@ -233,7 +243,7 @@ class VolunteerPortalTest extends EMSTestCase {
 			'scoutsMembershipNumber' => '12345678',
 			'holdsScoutsPvg'         => 'yes', // Must be forced null when holdsAdultRole = true.
 			'permitsQualifications'  => array(
-				'slugs'         => array( 'hillwalking_t1_summer_leadership', 'other' ),
+				'slugs'         => array( 'hillwalking_t1_summer_leadership', 'scouts_first_response' ),
 				'other_details' => 'Water safety',
 			),
 			'nonEventRoles'          => array( 'equipment_kit_support' ),
@@ -988,5 +998,57 @@ class VolunteerPortalTest extends EMSTestCase {
 		$this->assertInstanceOf( \WP_REST_Response::class, $stateRes );
 		$stateData = $stateRes->get_data();
 		$this->assertSame( array( 201, 202 ), array_column( $stateData['events'], 'id' ) );
+	}
+
+	public function test_signup_saves_other_details_without_other_checkbox_and_formats_notification(): void {
+		$capturedSave = null;
+
+		$repo = \Mockery::mock( Volunteer_Repository::class );
+		$repo->shouldReceive( 'save_volunteer' )->once()->andReturnUsing( function ( $data ) use ( &$capturedSave ) {
+			$capturedSave = $data;
+			return array(
+				'id'         => 77,
+				'email'      => $data['email'],
+				'first_name' => 'Sam',
+				'last_name'  => 'Taylor',
+				'is_new'     => true,
+			);
+		} );
+		$repo->shouldReceive( 'save_portal_availability' )->zeroOrMoreTimes();
+
+		Actions\expectDone( 'ems.volunteer.signup_submitted' )->once();
+
+		$controller = new Volunteer_Controller( $repo, \Mockery::mock( Expedition_Repository::class ) );
+		$req        = \Mockery::mock( \WP_REST_Request::class );
+		$req->shouldReceive( 'get_json_params' )->andReturn( array(
+			'pathway'                => 'non_event',
+			'firstName'              => 'Sam',
+			'lastName'               => 'Taylor',
+			'email'                  => 'sam.taylor@example.org',
+			'holdsAdultRole'         => false,
+			'holdsScoutsPvg'         => 'yes',
+			'permitsQualifications'  => array(),
+			'permitsOtherDetails'    => 'REC Outdoor First Aid 16hr, expires Oct 2027',
+			'nonEventRoles'          => array( 'equipment_kit_support' ),
+			'availability'           => array(),
+		) );
+
+		$res = $controller->signup( $req );
+		$this->assertInstanceOf( \WP_REST_Response::class, $res );
+		$this->assertSame( array(), $capturedSave['permits_qualifications']['slugs'] );
+		$this->assertSame( 'REC Outdoor First Aid 16hr, expires Oct 2027', $capturedSave['permits_qualifications']['other_details'] );
+
+		$notifications = new \EMS\Modules\Notifications\NotificationsModule();
+		$method        = new \ReflectionMethod( $notifications, 'format_volunteer_compliance_html' );
+		$method->setAccessible( true );
+		$html = $method->invoke(
+			$notifications,
+			array(
+				'holds_adult_role'       => false,
+				'holds_scouts_pvg'       => 'yes',
+				'permits_qualifications' => $capturedSave['permits_qualifications'],
+			)
+		);
+		$this->assertStringContainsString( 'REC Outdoor First Aid 16hr, expires Oct 2027', $html );
 	}
 }
