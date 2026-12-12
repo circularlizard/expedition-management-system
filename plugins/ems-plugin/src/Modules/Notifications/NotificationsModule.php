@@ -550,14 +550,7 @@ class NotificationsModule implements ModuleInterface, BackupContributorInterface
 				wp_enqueue_style( 'ems-portal' );
 				wp_enqueue_script( 'ems-offer-confirm' );
 
-				$portal_url     = home_url( '/expedition-portal/' );
-				$portal_page_id = (int) get_option( 'ems_portal_page_id', 0 );
-				if ( $portal_page_id > 0 ) {
-					$permalink = get_permalink( $portal_page_id );
-					if ( $permalink ) {
-						$portal_url = $permalink;
-					}
-				}
+				$portal_url = Email_Template_Registry::resolve_portal_url();
 
 				wp_localize_script(
 					'ems-offer-confirm',

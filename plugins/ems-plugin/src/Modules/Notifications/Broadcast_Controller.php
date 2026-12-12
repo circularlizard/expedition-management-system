@@ -379,7 +379,7 @@ class Broadcast_Controller {
 				: ( $def['default_body'] ?? '' ) );
 
 		$siteName  = function_exists( 'get_bloginfo' ) ? (string) get_bloginfo( 'name' ) : 'SE Explorer Expeditions';
-		$portalUrl = function_exists( 'home_url' ) ? (string) home_url( '/explorer-portal/' ) : '/explorer-portal/';
+		$portalUrl = Email_Template_Registry::resolve_portal_url();
 
 		$recipients    = array();
 		$queueItems    = array();
