@@ -271,9 +271,9 @@ class Public_Offer_Token_Controller {
 			$row['explorer_name'] = 'Explorer';
 		}
 
-		$trainingExpId  = 0;
-		$practiceExpId  = 0;
-		$qualifierExpId = 0;
+		$trainingExpIds  = array();
+		$practiceExpIds  = array();
+		$qualifierExpIds = array();
 		$teamCodes      = array();
 
 		$cmTable      = $wpdb->prefix . 'ems_cohort_members';
@@ -303,19 +303,19 @@ class Public_Offer_Token_Controller {
 				$eid  = (int) ( $tr['expedition_id'] ?? 0 );
 				$type = strtolower( trim( (string) ( $tr['exp_type'] ?? '' ) ) );
 				if ( $eid > 0 ) {
-					if ( $type === 'training' && $trainingExpId === 0 ) {
-						$trainingExpId = $eid;
-					} elseif ( $type === 'practice' && $practiceExpId === 0 ) {
-						$practiceExpId = $eid;
-					} elseif ( ( $type === 'qualifying' || $type === 'qualifier' ) && $qualifierExpId === 0 ) {
-						$qualifierExpId = $eid;
+					if ( $type === 'training' && ! in_array( $eid, $trainingExpIds, true ) ) {
+						$trainingExpIds[] = $eid;
+					} elseif ( $type === 'practice' && ! in_array( $eid, $practiceExpIds, true ) ) {
+						$practiceExpIds[] = $eid;
+					} elseif ( ( $type === 'qualifying' || $type === 'qualifier' ) && ! in_array( $eid, $qualifierExpIds, true ) ) {
+						$qualifierExpIds[] = $eid;
 					}
 				}
 			}
 		}
 
 		// 2. Fallback to cohort allocation if either stage expedition ID is still missing.
-		if ( $practiceExpId === 0 || $qualifierExpId === 0 ) {
+		if ( empty( $practiceExpIds ) || empty( $qualifierExpIds ) ) {
 			$cohRow = $wpdb->get_row(
 				$wpdb->prepare(
 					"SELECT c.practice_expedition_id, c.qualifier_expedition_id
@@ -328,11 +328,11 @@ class Public_Offer_Token_Controller {
 				ARRAY_A
 			);
 			if ( is_array( $cohRow ) ) {
-				if ( $practiceExpId === 0 ) {
-					$practiceExpId = (int) ( $cohRow['practice_expedition_id'] ?? 0 );
+				if ( empty( $practiceExpIds ) && ! empty( $cohRow['practice_expedition_id'] ) ) {
+					$practiceExpIds[] = (int) $cohRow['practice_expedition_id'];
 				}
-				if ( $qualifierExpId === 0 ) {
-					$qualifierExpId = (int) ( $cohRow['qualifier_expedition_id'] ?? 0 );
+				if ( empty( $qualifierExpIds ) && ! empty( $cohRow['qualifier_expedition_id'] ) ) {
+					$qualifierExpIds[] = (int) $cohRow['qualifier_expedition_id'];
 				}
 			}
 		}
@@ -340,9 +340,15 @@ class Public_Offer_Token_Controller {
 		if ( ! empty( $teamCodes ) ) {
 			$row['team_code'] = implode( ' / ', $teamCodes );
 		}
-		$row['training_dates']  = $trainingExpId > 0 ? $this->format_expedition_dates( $trainingExpId ) : 'TBC';
-		$row['practice_dates']  = $practiceExpId > 0 ? $this->format_expedition_dates( $practiceExpId ) : 'TBC';
-		$row['qualifier_dates'] = $qualifierExpId > 0 ? $this->format_expedition_dates( $qualifierExpId ) : 'TBC';
+		$row['training_dates'] = ! empty( $trainingExpIds )
+			? implode( "\n", array_map( fn( int $eid ): string => $this->format_expedition_dates( $eid ), $trainingExpIds ) )
+			: 'TBC';
+		$row['practice_dates'] = ! empty( $practiceExpIds )
+			? implode( "\n", array_map( fn( int $eid ): string => $this->format_expedition_dates( $eid ), $practiceExpIds ) )
+			: 'TBC';
+		$row['qualifier_dates'] = ! empty( $qualifierExpIds )
+			? implode( "\n", array_map( fn( int $eid ): string => $this->format_expedition_dates( $eid ), $qualifierExpIds ) )
+			: 'TBC';
 
 		return $row;
 	}

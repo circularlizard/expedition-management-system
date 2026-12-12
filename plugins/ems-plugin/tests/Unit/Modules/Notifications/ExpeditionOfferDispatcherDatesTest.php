@@ -26,6 +26,12 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 						'ems_start_time' => '09:00',
 						'ems_end_time'   => '17:00',
 					),
+					306 => array(
+						'ems_start_date' => '2027-05-15',
+						'ems_end_date'   => '2027-05-15',
+						'ems_start_time' => '09:00',
+						'ems_end_time'   => '17:00',
+					),
 					101 => array(
 						'ems_start_date' => '2027-06-05',
 						'ems_end_date'   => '2027-06-07',
@@ -43,6 +49,9 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 					),
 					92  => array(
 						'ems_team_code' => 'H-SP1-1',
+					),
+					94  => array(
+						'ems_team_code' => 'H-T2-1',
 					),
 				);
 				return $meta[ $post_id ][ $key ] ?? '';
@@ -67,6 +76,12 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 						'expedition_signup_id' => 601,
 						'team_post_id'         => 91,
 						'expedition_id'        => 305,
+						'exp_type'             => 'training',
+					),
+					array(
+						'expedition_signup_id' => 601,
+						'team_post_id'         => 94,
+						'expedition_id'        => 306,
 						'exp_type'             => 'training',
 					),
 					array(
@@ -96,19 +111,21 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 
 		$explorers = array(
 			array(
-				'expedition_signup_id' => 601,
-				'first_name'           => 'Cara',
-				'last_name'            => 'Reid',
+				'expedition_signup_id'  => 601,
+				'first_name'            => 'Cara',
+				'last_name'             => 'Reid',
 				'availability_override' => '',
+				'training_expedition_id' => 305,
+				'training_team_post_id'  => 91,
 			),
 		);
 
 		$resolved = $resolveMethod->invoke( $dispatcher, $explorers );
 		$this->assertArrayHasKey( 601, $resolved );
-		$this->assertSame( '8 May 2027 (09:00 – 17:00)', $resolved[601]['training_dates'] );
+		$this->assertSame( "8 May 2027 (09:00 – 17:00)<br>15 May 2027 (09:00 – 17:00)", $resolved[601]['training_dates'] );
 		$this->assertSame( '5 June 2027 (08:30) - 7 June 2027', $resolved[601]['practice_dates'] );
 		$this->assertSame( '18 July 2027 - 20 July 2027 (16:30)', $resolved[601]['qualifier_dates'] );
-		$this->assertSame( 'H-T1-1 / H-SP1-1', $resolved[601]['team_code'] );
+		$this->assertSame( 'H-T1-1 / H-T2-1 / H-SP1-1', $resolved[601]['team_code'] );
 
 		$buildMethod = new \ReflectionMethod( ExpeditionOfferDispatcher::class, 'build_replacements' );
 		$buildMethod->setAccessible( true );
@@ -120,7 +137,7 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 			'31 Dec'
 		);
 
-		$this->assertSame( '8 May 2027 (09:00 – 17:00)', $replacements['{{training_dates}}'] );
+		$this->assertSame( "8 May 2027 (09:00 – 17:00)<br>15 May 2027 (09:00 – 17:00)", $replacements['{{training_dates}}'] );
 		$this->assertSame( '5 June 2027 (08:30) - 7 June 2027', $replacements['{{practice_dates}}'] );
 		$this->assertSame( '18 July 2027 - 20 July 2027 (16:30)', $replacements['{{qualifier_dates}}'] );
 	}

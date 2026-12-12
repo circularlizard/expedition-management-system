@@ -882,44 +882,85 @@ class ExpeditionOfferDispatcher {
 						continue;
 					}
 					if ( $type === 'training' ) {
-						$extra_stages[ $sid ]['training_exp_id']  = $extra_stages[ $sid ]['training_exp_id'] ?? $eid;
-						$extra_stages[ $sid ]['training_team_id'] = $extra_stages[ $sid ]['training_team_id'] ?? $tpid;
+						$extra_stages[ $sid ]['training_exp_ids'][]  = $eid;
+						$extra_stages[ $sid ]['training_team_ids'][] = $tpid;
 					} elseif ( $type === 'practice' ) {
-						$extra_stages[ $sid ]['practice_exp_id']  = $extra_stages[ $sid ]['practice_exp_id'] ?? $eid;
-						$extra_stages[ $sid ]['practice_team_id'] = $extra_stages[ $sid ]['practice_team_id'] ?? $tpid;
+						$extra_stages[ $sid ]['practice_exp_ids'][]  = $eid;
+						$extra_stages[ $sid ]['practice_team_ids'][] = $tpid;
 					} elseif ( $type === 'qualifying' || $type === 'qualifier' ) {
-						$extra_stages[ $sid ]['qualifier_exp_id']  = $extra_stages[ $sid ]['qualifier_exp_id'] ?? $eid;
-						$extra_stages[ $sid ]['qualifier_team_id'] = $extra_stages[ $sid ]['qualifier_team_id'] ?? $tpid;
+						$extra_stages[ $sid ]['qualifier_exp_ids'][]  = $eid;
+						$extra_stages[ $sid ]['qualifier_team_ids'][] = $tpid;
 					}
 				}
 			}
 		}
 
+		$sort_by_start_date = static function ( array $exp_ids ): array {
+			$unique = array_values( array_unique( array_filter( array_map( 'intval', $exp_ids ), static fn( int $id ): bool => $id > 0 ) ) );
+			usort(
+				$unique,
+				static function ( int $a, int $b ): int {
+					$da = (string) get_post_meta( $a, 'ems_start_date', true );
+					$db = (string) get_post_meta( $b, 'ems_start_date', true );
+					if ( $da === $db ) {
+						return $a <=> $b;
+					}
+					if ( $da === '' ) {
+						return 1;
+					}
+					if ( $db === '' ) {
+						return -1;
+					}
+					return strcmp( $da, $db );
+				}
+			);
+			return $unique;
+		};
+
 		foreach ( $explorers as $exp ) {
-			$sid               = (int) $exp['expedition_signup_id'];
-			$training_exp_id   = (int) ( $exp['training_expedition_id'] ?? $extra_stages[ $sid ]['training_exp_id'] ?? 0 );
-			$practice_exp_id   = (int) ( $exp['practice_expedition_id'] ?? $extra_stages[ $sid ]['practice_exp_id'] ?? 0 );
-			$qualifier_exp_id  = (int) ( $exp['qualifier_expedition_id'] ?? $extra_stages[ $sid ]['qualifier_exp_id'] ?? 0 );
-			$training_team_id  = (int) ( $exp['training_team_post_id'] ?? $extra_stages[ $sid ]['training_team_id'] ?? 0 );
-			$practice_team_id  = (int) ( $exp['practice_team_post_id'] ?? $extra_stages[ $sid ]['practice_team_id'] ?? 0 );
-			$qualifier_team_id = (int) ( $exp['qualifier_team_post_id'] ?? $extra_stages[ $sid ]['qualifier_team_id'] ?? 0 );
+			$sid = (int) $exp['expedition_signup_id'];
+
+			$training_exp_ids = $sort_by_start_date(
+				array_merge(
+					! empty( $exp['training_expedition_id'] ) ? array( (int) $exp['training_expedition_id'] ) : array(),
+					$extra_stages[ $sid ]['training_exp_ids'] ?? array()
+				)
+			);
+			$practice_exp_ids = $sort_by_start_date(
+				array_merge(
+					! empty( $exp['practice_expedition_id'] ) ? array( (int) $exp['practice_expedition_id'] ) : array(),
+					$extra_stages[ $sid ]['practice_exp_ids'] ?? array()
+				)
+			);
+			$qualifier_exp_ids = $sort_by_start_date(
+				array_merge(
+					! empty( $exp['qualifier_expedition_id'] ) ? array( (int) $exp['qualifier_expedition_id'] ) : array(),
+					$extra_stages[ $sid ]['qualifier_exp_ids'] ?? array()
+				)
+			);
+
+			$all_team_ids = array_values(
+				array_unique(
+					array_filter(
+						array_merge(
+							! empty( $exp['training_team_post_id'] ) ? array( (int) $exp['training_team_post_id'] ) : array(),
+							! empty( $exp['practice_team_post_id'] ) ? array( (int) $exp['practice_team_post_id'] ) : array(),
+							! empty( $exp['qualifier_team_post_id'] ) ? array( (int) $exp['qualifier_team_post_id'] ) : array(),
+							$extra_stages[ $sid ]['training_team_ids'] ?? array(),
+							$extra_stages[ $sid ]['practice_team_ids'] ?? array(),
+							$extra_stages[ $sid ]['qualifier_team_ids'] ?? array(),
+							! empty( $exp['team_post_ids'] ) ? array_map( 'intval', (array) $exp['team_post_ids'] ) : array()
+						),
+						static fn( int $id ): bool => $id > 0
+					)
+				)
+			);
 
 			$team_codes = array();
-			foreach ( array( $training_team_id, $practice_team_id, $qualifier_team_id ) as $tpid ) {
-				if ( $tpid > 0 ) {
-					$code = (string) get_post_meta( $tpid, 'ems_team_code', true );
-					if ( $code !== '' && ! in_array( $code, $team_codes, true ) ) {
-						$team_codes[] = $code;
-					}
-				}
-			}
-
-			if ( empty( $team_codes ) && ! empty( $exp['team_post_ids'] ) ) {
-				foreach ( $exp['team_post_ids'] as $tpid ) {
-					$code = (string) get_post_meta( (int) $tpid, 'ems_team_code', true );
-					if ( $code !== '' && ! in_array( $code, $team_codes, true ) ) {
-						$team_codes[] = $code;
-					}
+			foreach ( $all_team_ids as $tpid ) {
+				$code = (string) get_post_meta( $tpid, 'ems_team_code', true );
+				if ( $code !== '' && ! in_array( $code, $team_codes, true ) ) {
+					$team_codes[] = $code;
 				}
 			}
 
@@ -927,17 +968,21 @@ class ExpeditionOfferDispatcher {
 				? implode( ' / ', $team_codes )
 				: (string) ( $exp['cohort_name'] ?? 'TBC' );
 
-			$training_dates  = $training_exp_id > 0 ? $this->format_expedition_date_range( $training_exp_id ) : 'Not assigned';
-			$practice_dates  = $practice_exp_id > 0 ? $this->format_expedition_date_range( $practice_exp_id ) : 'Not assigned';
-			$qualifier_dates = $qualifier_exp_id > 0 ? $this->format_expedition_date_range( $qualifier_exp_id ) : 'Not assigned';
+			$training_dates = ! empty( $training_exp_ids )
+				? implode( '<br>', array_map( fn( int $eid ): string => $this->format_expedition_date_range( $eid ), $training_exp_ids ) )
+				: 'Not assigned';
+			$practice_dates = ! empty( $practice_exp_ids )
+				? implode( '<br>', array_map( fn( int $eid ): string => $this->format_expedition_date_range( $eid ), $practice_exp_ids ) )
+				: 'Not assigned';
+			$qualifier_dates = ! empty( $qualifier_exp_ids )
+				? implode( '<br>', array_map( fn( int $eid ): string => $this->format_expedition_date_range( $eid ), $qualifier_exp_ids ) )
+				: 'Not assigned';
 
 			$earliest = null;
-			foreach ( array( $training_exp_id, $practice_exp_id, $qualifier_exp_id ) as $eid ) {
-				if ( $eid > 0 ) {
-					$start = (string) get_post_meta( $eid, 'ems_start_date', true );
-					if ( $start !== '' && ( $earliest === null || $start < $earliest ) ) {
-						$earliest = $start;
-					}
+			foreach ( array_merge( $training_exp_ids, $practice_exp_ids, $qualifier_exp_ids ) as $eid ) {
+				$start = (string) get_post_meta( $eid, 'ems_start_date', true );
+				if ( $start !== '' && ( $earliest === null || $start < $earliest ) ) {
+					$earliest = $start;
 				}
 			}
 
@@ -1099,10 +1144,12 @@ class ExpeditionOfferDispatcher {
 			! str_contains( $rendered['message'], $training_dates ) &&
 			str_contains( $rendered['message'], '<li><strong>Practice Expedition:</strong>' )
 		) {
-			$escaped_training  = function_exists( 'esc_html' ) ? esc_html( $training_dates ) : htmlspecialchars( $training_dates, ENT_QUOTES, 'UTF-8' );
+			$safe_training       = function_exists( 'wp_kses' )
+				? wp_kses( $training_dates, array( 'br' => array() ) )
+				: $training_dates;
 			$rendered['message'] = str_replace(
 				'<li><strong>Practice Expedition:</strong>',
-				'<li><strong>Training:</strong> ' . $escaped_training . "</li>\n<li><strong>Practice Expedition:</strong>",
+				'<li><strong>Training:</strong> ' . $safe_training . "</li>\n<li><strong>Practice Expedition:</strong>",
 				$rendered['message']
 			);
 		}
