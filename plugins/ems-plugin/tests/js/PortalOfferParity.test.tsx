@@ -403,12 +403,20 @@ describe('PortalOfferParity', () => {
             return Promise.resolve({ ok: true, json: async () => ({}) });
         });
 
-        render(<PortalApp />);
+        const { container } = render(<PortalApp />);
 
-        expect(await screen.findByText('Query Sent')).toBeDefined();
-        expect(screen.getByText('Declined')).toBeDefined();
-        expect(screen.getByText('Accepted')).toBeDefined();
+        expect(await screen.findByText('Query Sent to Expedition Team')).toBeDefined();
+        expect(screen.getByText('Offer Declined')).toBeDefined();
+        expect(screen.getByText('Offer Accepted')).toBeDefined();
+        expect(container.querySelectorAll('.ems-offer-status-callout--open')).toHaveLength(0);
+
+        const declToggle = screen.getByRole('button', { name: /Agreed Acceptance Declaration/i });
+        expect(declToggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Custom waiver: I agree to all expedition rules.')).toBeNull();
+        fireEvent.click(declToggle);
+        expect(declToggle).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByText('Custom waiver: I agree to all expedition rules.')).toBeDefined();
+
         expect(screen.getByText(/The response deadline \(6th January 2027\) has passed and changes are now locked/i)).toBeDefined();
         expect(screen.getByRole('link', { name: 'expeditions@sesscouts.org.uk' })).toHaveAttribute(
             'href',

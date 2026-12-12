@@ -332,6 +332,7 @@ export function PortalApp() {
     const [currentPage, setCurrentPage] = useState<PortalMainTab>('expeditions');
     const [selectedSignupId, setSelectedSignupId] = useState<number | null>(null);
     const [updatingOfferKey, setUpdatingOfferKey] = useState<string | null>(null);
+    const [expandedDeclarations, setExpandedDeclarations] = useState<Record<string, boolean>>({});
     const [offerSavingKey, setOfferSavingKey] = useState<string | null>(null);
     const [offerNotice, setOfferNotice] = useState<string | null>(null);
 
@@ -928,7 +929,7 @@ export function PortalApp() {
                                                                         if you need to request any changes.
                                                                     </p>
                                                                 </div>
-                                                            ) : (
+                                                            ) : isEditingResponse ? (
                                                                 <div className="ems-offer-status-callout ems-offer-status-callout--open" role="status">
                                                                     <div className="ems-offer-status-callout__header">
                                                                         Current status:{' '}
@@ -948,7 +949,7 @@ export function PortalApp() {
                                                                         />
                                                                     </div>
                                                                 </div>
-                                                            )}
+                                                            ) : null}
 
                                                             {offer.offer_status !== 'pending' &&
                                                                 updatingOfferKey !== teamItem.key && (
@@ -983,20 +984,50 @@ export function PortalApp() {
                                                                                 </button>
                                                                             )}
                                                                         </div>
-                                                                        {offer.offer_status === 'accepted' && (
-                                                                            <div className="ems-offer-declaration-box ems-offer-declaration-box--recorded">
-                                                                                <div className="ems-offer-declaration-box__title">
-                                                                                    Agreed Acceptance Declaration
+                                                                        {offer.offer_status === 'accepted' && (() => {
+                                                                            const declKey = `${explorerDetail.explorer.scout_id}:${teamItem.key}`;
+                                                                            const isDeclExpanded = Boolean(expandedDeclarations[declKey]);
+                                                                            const declBodyId = `ems-offer-decl-${teamItem.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+                                                                            return (
+                                                                                <div
+                                                                                    className={`ems-offer-declaration-box ems-offer-declaration-box--recorded${isDeclExpanded ? ' is-expanded' : ''}`}
+                                                                                >
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="ems-offer-declaration-box__toggle"
+                                                                                        aria-expanded={isDeclExpanded}
+                                                                                        aria-controls={declBodyId}
+                                                                                        onClick={() =>
+                                                                                            setExpandedDeclarations((prev) => ({
+                                                                                                ...prev,
+                                                                                                [declKey]: !prev[declKey],
+                                                                                            }))
+                                                                                        }
+                                                                                    >
+                                                                                        <span className="ems-offer-declaration-box__title">
+                                                                                            Agreed Acceptance Declaration
+                                                                                        </span>
+                                                                                        <span className="ems-offer-declaration-box__toggle-label" aria-hidden="true">
+                                                                                            {isDeclExpanded ? 'Hide' : 'View'}
+                                                                                            <span className="ems-offer-declaration-box__chevron">
+                                                                                                {isDeclExpanded ? '▲' : '▼'}
+                                                                                            </span>
+                                                                                        </span>
+                                                                                    </button>
+                                                                                    {isDeclExpanded && (
+                                                                                        <div id={declBodyId} className="ems-offer-declaration-box__body">
+                                                                                            <RichTextContent
+                                                                                                html={
+                                                                                                    offer.offer_acceptance_declaration ||
+                                                                                                    DEFAULT_ACCEPTANCE_DECLARATION
+                                                                                                }
+                                                                                                className="ems-offer-declaration-box__text"
+                                                                                            />
+                                                                                        </div>
+                                                                                    )}
                                                                                 </div>
-                                                                                <RichTextContent
-                                                                                    html={
-                                                                                        offer.offer_acceptance_declaration ||
-                                                                                        DEFAULT_ACCEPTANCE_DECLARATION
-                                                                                    }
-                                                                                    className="ems-offer-declaration-box__text"
-                                                                                />
-                                                                            </div>
-                                                                        )}
+                                                                            );
+                                                                        })()}
                                                                     </div>
                                                                 )}
 

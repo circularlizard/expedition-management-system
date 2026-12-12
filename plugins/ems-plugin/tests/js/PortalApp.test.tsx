@@ -958,10 +958,29 @@ describe('PortalApp', () => {
         const { container } = render(<PortalApp />);
 
         expect(await screen.findByText('Offer Accepted')).toBeDefined();
-        expect(screen.getByText('Agreed Acceptance Declaration')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Update Response' })).toBeDefined();
+        expect(screen.getByText('Changes close 15th January 2027')).toBeDefined();
+
+        // No duplicate blue Current status / change-of-mind box above Offer Accepted
+        expect(container.querySelector('.ems-offer-status-callout--open')).toBeNull();
+        expect(screen.queryByText(/Current status:/i)).toBeNull();
+        expect(screen.queryByText('You can update your response any time before 15th January 2027.')).toBeNull();
+
+        // Agreed Acceptance Declaration starts collapsed by default and expands/collapses on click
+        const declToggle = screen.getByRole('button', { name: /Agreed Acceptance Declaration/i });
+        expect(declToggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Attend all dates')).toBeNull();
+        expect(screen.queryByText('Pay on OSM')).toBeNull();
+
+        fireEvent.click(declToggle);
+        expect(declToggle).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByText('Attend all dates')).toBeDefined();
         expect(screen.getByText('Pay on OSM')).toBeDefined();
-        expect(screen.getByText('You can update your response any time before 15th January 2027.')).toBeDefined();
+        expect(container.querySelector('.ems-offer-declaration-box__text ul li')).not.toBeNull();
+
+        fireEvent.click(declToggle);
+        expect(declToggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByText('Attend all dates')).toBeNull();
 
         // Chronological order: March training -> June practice -> August qualifier
         const dateEls = Array.from(container.querySelectorAll('.ems-portal-nested-exp-card__dates')).map(

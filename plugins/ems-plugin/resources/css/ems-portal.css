@@ -2150,6 +2150,67 @@
     text-decoration: underline;
 }
 
+.ems-portal-root .ems-offer-declaration-box--recorded {
+    padding: 0;
+}
+
+.ems-portal-root .ems-offer-declaration-box__toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    margin: 0;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #003982;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: normal;
+    cursor: pointer;
+}
+
+.ems-portal-root .ems-offer-declaration-box__toggle:hover,
+.ems-portal-root .ems-offer-declaration-box__toggle:focus-visible {
+    background: #f1f5f9;
+    color: #003982;
+}
+
+.ems-portal-root .ems-offer-declaration-box__toggle:focus-visible {
+    outline: 2px solid #006ddf;
+    outline-offset: 2px;
+}
+
+.ems-portal-root .ems-offer-declaration-box__toggle .ems-offer-declaration-box__title {
+    margin-bottom: 0;
+}
+
+.ems-portal-root .ems-offer-declaration-box__toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #006ddf;
+    flex-shrink: 0;
+}
+
+.ems-portal-root .ems-offer-declaration-box__chevron {
+    font-size: 10px;
+    line-height: 1;
+}
+
+.ems-portal-root .ems-offer-declaration-box__body {
+    padding: 0 14px 14px 14px;
+}
+
 .ems-portal-root .ems-offer-declaration-box--recorded .ems-offer-declaration-box__text {
     margin-bottom: 0;
 }
