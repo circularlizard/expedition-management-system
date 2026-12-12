@@ -1888,9 +1888,11 @@
     transition: all 0.15s ease;
 }
 
-.ems-portal-root .ems-offer-mode-btn:hover:not(:disabled) {
+.ems-portal-root .ems-offer-mode-btn:hover:not(:disabled),
+.ems-portal-root .ems-offer-mode-btn:focus-visible:not(:disabled) {
     border-color: #006ddf;
     background: #eff6ff;
+    color: #003982;
 }
 
 .ems-portal-root .ems-offer-mode-btn:disabled {
