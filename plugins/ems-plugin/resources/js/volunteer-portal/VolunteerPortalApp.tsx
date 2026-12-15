@@ -13,7 +13,7 @@ import type {
 import { AvailabilityMatrix } from './AvailabilityMatrix';
 import { ComplianceForm } from './ComplianceForm';
 import { DEFAULT_NON_EVENT_ROLES } from './constants';
-import { filterVolunteerEvents, isTrainingEvent } from './dateUtils';
+import { filterVolunteerEvents, getVisibleEventLimitFields, isTrainingEvent } from './dateUtils';
 import { LoggedOutLoginGate } from './LoggedOutLoginGate';
 import { NonEventRolesPicker } from './NonEventRolesPicker';
 import { ReturningPortalView } from './ReturningPortalView';
@@ -301,22 +301,47 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         return Number.parseInt(trimmed, 10);
     };
 
+    const visibleEvents = useMemo(
+        () =>
+            filterVolunteerEvents(events, {
+                stageFilter,
+                transportFilter,
+                awardFilter,
+                scopeFilter: activeScope,
+            }),
+        [events, stageFilter, transportFilter, awardFilter, activeScope]
+    );
+
+    const visibleLimitFields = useMemo(
+        () => getVisibleEventLimitFields(visibleEvents),
+        [visibleEvents]
+    );
+
     const eventLimitErrors = useMemo(() => {
         const errs: Partial<
             Record<'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents', string>
         > = {};
-        if (parseOptionalLimit(maxPracticeEvents) === 'invalid') {
+        if (
+            visibleLimitFields.maxPracticeEvents &&
+            parseOptionalLimit(maxPracticeEvents) === 'invalid'
+        ) {
             errs.maxPracticeEvents = 'Max Practice events must be a whole number of 0 or greater.';
         }
-        if (parseOptionalLimit(maxQualifierEvents) === 'invalid') {
+        if (
+            visibleLimitFields.maxQualifierEvents &&
+            parseOptionalLimit(maxQualifierEvents) === 'invalid'
+        ) {
             errs.maxQualifierEvents =
                 'Max Qualifier events must be a whole number of 0 or greater.';
         }
-        if (parseOptionalLimit(maxTotalEvents) === 'invalid') {
+        if (
+            visibleLimitFields.maxTotalEvents &&
+            parseOptionalLimit(maxTotalEvents) === 'invalid'
+        ) {
             errs.maxTotalEvents = 'Max Total events overall must be a whole number of 0 or greater.';
         }
         return errs;
-    }, [maxPracticeEvents, maxQualifierEvents, maxTotalEvents]);
+    }, [maxPracticeEvents, maxQualifierEvents, maxTotalEvents, visibleLimitFields]);
 
     const handleChangeEntry = (eventId: number, entry: VolunteerAvailabilityEntryDTO) => {
         setAvailabilityByEventId((prev) => ({
@@ -407,13 +432,13 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
         if (holdsAdultRole === false && !holdsScoutsPvg) {
             errs.push('Please select your Scouts PVG status.');
         }
-        const limitChecks: Array<[string, string]> = [
-            ['Max Practice events', maxPracticeEvents],
-            ['Max Qualifier events', maxQualifierEvents],
-            ['Max Total events overall', maxTotalEvents],
+        const limitChecks: Array<[boolean, string, string]> = [
+            [visibleLimitFields.maxPracticeEvents, 'Max Practice events', maxPracticeEvents],
+            [visibleLimitFields.maxQualifierEvents, 'Max Qualifier events', maxQualifierEvents],
+            [visibleLimitFields.maxTotalEvents, 'Max Total events overall', maxTotalEvents],
         ];
-        limitChecks.forEach(([label, raw]) => {
-            if (parseOptionalLimit(raw) === 'invalid') {
+        limitChecks.forEach(([isVisible, label, raw]) => {
+            if (isVisible && parseOptionalLimit(raw) === 'invalid') {
                 errs.push(`${label} must be a whole number of 0 or greater.`);
             }
         });
@@ -532,13 +557,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
     const { hasVisibleExpeditions, hasVisibleTraining } = useMemo(() => {
         let hasExp = false;
         let hasTrn = false;
-        const filtered = filterVolunteerEvents(events, {
-            stageFilter,
-            transportFilter,
-            awardFilter,
-            scopeFilter: activeScope,
-        });
-        filtered.forEach((ev) => {
+        visibleEvents.forEach((ev) => {
             if (isTrainingEvent(ev.stage)) {
                 hasTrn = true;
             } else {
@@ -546,7 +565,7 @@ export const VolunteerPortalApp: React.FC<VolunteerPortalAppProps> = ({ configOv
             }
         });
         return { hasVisibleExpeditions: hasExp, hasVisibleTraining: hasTrn };
-    }, [events, stageFilter, transportFilter, awardFilter, activeScope]);
+    }, [visibleEvents]);
 
     if (loading) {
         return (

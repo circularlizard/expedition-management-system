@@ -283,6 +283,30 @@ export function matchesEventScope(ev: VolunteerPortalEventDTO, scope?: string): 
     return haystack === normalizedScope || `-${haystack}-`.includes(`-${normalizedScope}-`);
 }
 
+export type EventLimitField = 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents';
+
+export function getVisibleEventLimitFields(
+    listedEvents: VolunteerPortalEventDTO[]
+): Record<EventLimitField, boolean> {
+    let practiceCount = 0;
+    let qualifierCount = 0;
+
+    for (const ev of listedEvents) {
+        const stage = normalizeStage(ev.stage);
+        if (stage === 'practice') {
+            practiceCount += 1;
+        } else if (stage === 'qualifier') {
+            qualifierCount += 1;
+        }
+    }
+
+    return {
+        maxPracticeEvents: practiceCount >= 2,
+        maxQualifierEvents: qualifierCount >= 2,
+        maxTotalEvents: listedEvents.length >= 2,
+    };
+}
+
 export function filterVolunteerEvents(
     events: VolunteerPortalEventDTO[],
     filters: {

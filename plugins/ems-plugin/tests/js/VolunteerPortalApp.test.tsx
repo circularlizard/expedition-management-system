@@ -873,6 +873,36 @@ describe('VolunteerPortalApp', () => {
 
         const eventsWithLocation = [
             {
+                id: 400,
+                title: 'Pentlands Silver Practice 1',
+                code: 'PSP-27-1',
+                stage: 'practice',
+                awardLevel: 'Silver',
+                transportMode: 'Hillwalking',
+                startDate: '2027-04-10',
+                endDate: '2027-04-12',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Pentland Hills',
+                generalLocation: 'Pentland Hills',
+                details: 'Practice 1.',
+            },
+            {
+                id: 402,
+                title: 'Pentlands Silver Practice 2',
+                code: 'PSP-27-2',
+                stage: 'practice',
+                awardLevel: 'Silver',
+                transportMode: 'Hillwalking',
+                startDate: '2027-05-08',
+                endDate: '2027-05-10',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Lammermuirs',
+                generalLocation: 'Lammermuir Hills',
+                details: 'Practice 2.',
+            },
+            {
                 id: 401,
                 title: 'Pentlands Gold Qualifier',
                 code: 'PGQ-27',
@@ -886,6 +916,21 @@ describe('VolunteerPortalApp', () => {
                 location: '55.864200, -3.188300',
                 generalLocation: 'Pentland Hills',
                 details: 'Meet at Flotterstone.',
+            },
+            {
+                id: 403,
+                title: 'Cairngorms Gold Qualifier 2',
+                code: 'CGQ-27',
+                stage: 'qualifier',
+                awardLevel: 'Gold',
+                transportMode: 'Hillwalking',
+                startDate: '2027-07-02',
+                endDate: '2027-07-05',
+                startTime: '08:00',
+                endTime: '17:00',
+                location: 'Cairngorms',
+                generalLocation: 'Cairngorms',
+                details: 'Qualifier 2.',
             },
         ];
 
@@ -992,10 +1037,42 @@ describe('VolunteerPortalApp', () => {
     });
 
     it('keeps unchecked overnight chips unselected, highlights Browse support roles, and enforces whole-number event limits', async () => {
+        const multiCategoryEvents: VolunteerPortalEventDTO[] = [
+            ...SAMPLE_EVENTS,
+            {
+                id: 104,
+                title: 'Bronze Practice Weekend 2',
+                code: 'PRC-04',
+                stage: 'practice',
+                awardLevel: 'bronze',
+                transportMode: 'Foot',
+                startDate: '2026-06-20',
+                endDate: '2026-06-21',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Moorfoots',
+                details: 'Second practice weekend.',
+            },
+            {
+                id: 105,
+                title: 'Silver Qualifier Expedition 2',
+                code: 'QLF-05',
+                stage: 'qualifier',
+                awardLevel: 'silver',
+                transportMode: 'Foot',
+                startDate: '2026-08-14',
+                endDate: '2026-08-16',
+                startTime: '09:00',
+                endTime: '16:00',
+                location: 'Ochil Hills',
+                details: 'Second qualifier weekend.',
+            },
+        ];
+
         fetchMock
             .mockResolvedValueOnce({
                 ok: true,
-                json: async () => createNewPortalState(),
+                json: async () => createNewPortalState(multiCategoryEvents),
             })
             .mockResolvedValueOnce({
                 ok: true,
@@ -1684,12 +1761,12 @@ describe('VolunteerPortalApp', () => {
             within(rolesSection).getByText(/1 role selected: Kit & Logistics Support/i)
         ).toBeInTheDocument();
 
-        // Re-expanding Expeditions preserves selections and shows max event limits inside the Expeditions body
+        // Re-expanding Expeditions preserves selections and shows only applicable max event limits inside the Expeditions body
         fireEvent.click(showExpBtn);
         expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
         const expBody = document.getElementById('ems-vp-expeditions-body')!;
-        expect(within(expBody).getByLabelText(/Max Practice events/i)).toBeInTheDocument();
-        expect(within(expBody).getByLabelText(/Max Qualifier events/i)).toBeInTheDocument();
+        expect(within(expBody).queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
+        expect(within(expBody).queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
         expect(within(expBody).getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
         const silverRowReopened = screen.getByText('Silver Practice Expedition').closest('article')!;
         expect(within(silverRowReopened).getByRole('button', { name: 'Yes' })).toHaveAttribute(
@@ -1817,5 +1894,155 @@ describe('VolunteerPortalApp', () => {
         const payload = JSON.parse(postCall[1].body as string) as VolunteerSignupPayloadDTO;
         expect(payload.permitsQualifications).toEqual(['scouts_first_response', 'dofe_assessor']);
         expect(payload.permitsOtherDetails).toBe('Valid until 2028');
+    });
+
+    it('hides category max-event inputs when fewer than 2 events of that type are listed and omits the limits block when only 1 event is listed overall', async () => {
+        const singleEventOnly: VolunteerPortalEventDTO[] = [SAMPLE_EVENTS[1]]; // 1 Practice only
+
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => createNewPortalState(singleEventOnly),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 95,
+                    isUpdate: false,
+                    accountExists: false,
+                }),
+            });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
+        });
+
+        expect(screen.queryByText(/Optional Event Limit Preferences/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Total events overall/i)).not.toBeInTheDocument();
+
+        // Submitting with only 1 event listed succeeds cleanly without false limit validation errors
+        fireEvent.change(screen.getByLabelText(/First Name/i), { target: { value: 'Alex' } });
+        fireEvent.change(screen.getByLabelText(/Last Name/i), { target: { value: 'Kerr' } });
+        fireEvent.change(screen.getByLabelText(/Email Address/i), { target: { value: 'alex@example.org' } });
+        const adultRoleGroup = screen.getByRole('group', {
+            name: /Do you currently hold an adult role in Scouts/i,
+        });
+        fireEvent.click(within(adultRoleGroup).getByLabelText(/^Yes$/i));
+        fireEvent.change(screen.getByLabelText(/Scouts Membership Number/i), { target: { value: '998877' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Thank You for Volunteering/i)).toBeInTheDocument();
+        });
+    });
+
+    it('shows Max Practice and Max Total when 2+ practice events and 1 qualifier event are listed, and does not validate hidden caps', async () => {
+        const twoPracticeOneQualifier: VolunteerPortalEventDTO[] = [
+            SAMPLE_EVENTS[1], // Practice 1
+            {
+                ...SAMPLE_EVENTS[1],
+                id: 202,
+                title: 'Silver Practice Expedition 2',
+                code: 'PRC-09',
+                startDate: '2026-07-04',
+                endDate: '2026-07-06',
+            },
+            SAMPLE_EVENTS[2], // Qualifier 1
+        ];
+
+        fetchMock
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    ...createNewPortalState(twoPracticeOneQualifier),
+                    profile: {
+                        id: 50,
+                        pathway: 'expeditions',
+                        firstName: 'Robin',
+                        lastName: 'Watt',
+                        email: 'robin@example.org',
+                        holdsAdultRole: true,
+                        scoutsMembershipNumber: '112233',
+                        permitsQualifications: [],
+                        nonEventRoles: [],
+                        maxPracticeEvents: 1,
+                        maxQualifierEvents: 1,
+                        maxTotalEvents: 2,
+                    },
+                }),
+            })
+            .mockResolvedValueOnce({
+                ok: true,
+                json: async () => ({
+                    success: true,
+                    volunteerId: 50,
+                    isUpdate: true,
+                    accountExists: true,
+                }),
+            });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Silver Practice Expedition 2')).toBeInTheDocument();
+        });
+
+        expect(screen.getByLabelText(/Max Practice events/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
+
+        // Filtering to Qualifier (1 event) hides the entire Optional Event Limit Preferences block
+        fireEvent.change(screen.getByLabelText(/^Stage$/i), { target: { value: 'qualifier' } });
+        expect(screen.queryByText(/Optional Event Limit Preferences/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Total events overall/i)).not.toBeInTheDocument();
+
+        // Reset filter and submit
+        fireEvent.change(screen.getByLabelText(/^Stage$/i), { target: { value: 'all' } });
+        fireEvent.click(screen.getByRole('button', { name: /Submit Volunteer Availability/i }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/Volunteer Availability Updated/i)).toBeInTheDocument();
+        });
+    });
+
+    it('shows Max Total events overall when 2+ training events and 0 expedition events are listed', async () => {
+        const twoTrainingOnly: VolunteerPortalEventDTO[] = [
+            SAMPLE_EVENTS[0],
+            {
+                ...SAMPLE_EVENTS[0],
+                id: 302,
+                title: 'Silver Training Weekend',
+                code: 'TRN-02',
+                awardLevel: 'silver',
+                startDate: '2026-05-16',
+                endDate: '2026-05-17',
+            },
+        ];
+
+        fetchMock.mockResolvedValueOnce({
+            ok: true,
+            json: async () => createNewPortalState(twoTrainingOnly),
+        });
+
+        render(<VolunteerPortalApp />);
+        await skipLoggedOutGate();
+
+        await waitFor(() => {
+            expect(screen.getByText('Silver Training Weekend')).toBeInTheDocument();
+        });
+
+        expect(screen.getByText(/Optional Event Limit Preferences/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
     });
 });

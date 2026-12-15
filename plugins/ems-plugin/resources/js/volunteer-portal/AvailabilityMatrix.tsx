@@ -15,13 +15,15 @@ import {
     getAwardKey,
     getExpeditionPartialSlots,
     getStageKey,
+    getVisibleEventLimitFields,
     isTrainingEvent,
     matchesEventScope,
     normalizeScopeSlug,
     sortEventsChronologically,
+    type EventLimitField,
 } from './dateUtils';
 
-export type EventLimitField = 'maxPracticeEvents' | 'maxQualifierEvents' | 'maxTotalEvents';
+export type { EventLimitField };
 
 export interface AvailabilityMatrixProps {
     events: VolunteerPortalEventDTO[];
@@ -260,6 +262,95 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
         () => sortEventsChronologically(visibleEvents.filter((ev) => isTrainingEvent(ev.stage))),
         [visibleEvents]
     );
+
+    const visibleLimitFields = useMemo(
+        () => getVisibleEventLimitFields(visibleEvents),
+        [visibleEvents]
+    );
+
+    const visibleLimitInputs = useMemo(
+        () =>
+            (
+                [
+                    {
+                        field: 'maxPracticeEvents',
+                        id: 'ems-vp-max-practice',
+                        label: 'Max Practice events',
+                        value: maxPracticeEvents,
+                    },
+                    {
+                        field: 'maxQualifierEvents',
+                        id: 'ems-vp-max-qualifier',
+                        label: 'Max Qualifier events',
+                        value: maxQualifierEvents,
+                    },
+                    {
+                        field: 'maxTotalEvents',
+                        id: 'ems-vp-max-total',
+                        label: 'Max Total events overall',
+                        value: maxTotalEvents,
+                    },
+                ] as Array<{
+                    field: EventLimitField;
+                    id: string;
+                    label: string;
+                    value: string;
+                }>
+            ).filter((limit) => visibleLimitFields[limit.field]),
+        [maxPracticeEvents, maxQualifierEvents, maxTotalEvents, visibleLimitFields]
+    );
+
+    const limitsPanel =
+        onChangeEventLimit && visibleLimitInputs.length > 0 ? (
+            <div className="ems-vp-limits-panel">
+                <h3 className="ems-vp-subsection-title">Optional Event Limit Preferences</h3>
+                <p className="ems-vp-section-help">
+                    If you are available for multiple events, let us know the maximum number of
+                    events you would like to be allocated to.
+                </p>
+                <div className="ems-vp-limits-grid">
+                    {visibleLimitInputs.map((limit) => {
+                        const fieldError = eventLimitErrors[limit.field];
+                        const errorId = `${limit.id}-error`;
+                        return (
+                            <div key={limit.field} className="ems-vp-field">
+                                <label htmlFor={limit.id} className="ems-vp-label">
+                                    {limit.label}
+                                </label>
+                                <input
+                                    id={limit.id}
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    placeholder="No limit"
+                                    value={limit.value}
+                                    aria-invalid={Boolean(fieldError)}
+                                    aria-describedby={fieldError ? errorId : undefined}
+                                    onKeyDown={(e) => {
+                                        if (
+                                            e.key === 'e' ||
+                                            e.key === 'E' ||
+                                            e.key === '+' ||
+                                            e.key === '-' ||
+                                            e.key === '.'
+                                        ) {
+                                            e.preventDefault();
+                                        }
+                                    }}
+                                    onChange={(e) => onChangeEventLimit(limit.field, e.target.value)}
+                                    className={`ems-vp-input${fieldError ? ' is-invalid' : ''}`}
+                                />
+                                {fieldError && (
+                                    <p id={errorId} className="ems-vp-inline-error" role="alert">
+                                        {fieldError}
+                                    </p>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        ) : null;
 
     const renderEventRow = (ev: VolunteerPortalEventDTO) => {
         const entry = availabilityByEventId[ev.id];
@@ -641,92 +732,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                                 {expeditionEvents.map(renderEventRow)}
                             </div>
 
-                            {onChangeEventLimit && (
-                                <div className="ems-vp-limits-panel">
-                                    <h3 className="ems-vp-subsection-title">
-                                        Optional Event Limit Preferences
-                                    </h3>
-                                    <p className="ems-vp-section-help">
-                                        If you are available for multiple weekends, let us know the maximum number
-                                        of Practice, Qualifier, or Total events you would like to be allocated to.
-                                    </p>
-                                    <div className="ems-vp-limits-grid">
-                                        {(
-                                            [
-                                                {
-                                                    field: 'maxPracticeEvents',
-                                                    id: 'ems-vp-max-practice',
-                                                    label: 'Max Practice events',
-                                                    value: maxPracticeEvents,
-                                                },
-                                                {
-                                                    field: 'maxQualifierEvents',
-                                                    id: 'ems-vp-max-qualifier',
-                                                    label: 'Max Qualifier events',
-                                                    value: maxQualifierEvents,
-                                                },
-                                                {
-                                                    field: 'maxTotalEvents',
-                                                    id: 'ems-vp-max-total',
-                                                    label: 'Max Total events overall',
-                                                    value: maxTotalEvents,
-                                                },
-                                            ] as Array<{
-                                                field: EventLimitField;
-                                                id: string;
-                                                label: string;
-                                                value: string;
-                                            }>
-                                        ).map((limit) => {
-                                            const fieldError = eventLimitErrors[limit.field];
-                                            const errorId = `${limit.id}-error`;
-                                            return (
-                                                <div key={limit.field} className="ems-vp-field">
-                                                    <label htmlFor={limit.id} className="ems-vp-label">
-                                                        {limit.label}
-                                                    </label>
-                                                    <input
-                                                        id={limit.id}
-                                                        type="text"
-                                                        inputMode="numeric"
-                                                        pattern="[0-9]*"
-                                                        placeholder="No limit"
-                                                        value={limit.value}
-                                                        aria-invalid={Boolean(fieldError)}
-                                                        aria-describedby={fieldError ? errorId : undefined}
-                                                        onKeyDown={(e) => {
-                                                            if (
-                                                                e.key === 'e' ||
-                                                                e.key === 'E' ||
-                                                                e.key === '+' ||
-                                                                e.key === '-' ||
-                                                                e.key === '.'
-                                                            ) {
-                                                                e.preventDefault();
-                                                            }
-                                                        }}
-                                                        onChange={(e) =>
-                                                            onChangeEventLimit(limit.field, e.target.value)
-                                                        }
-                                                        className={`ems-vp-input${
-                                                            fieldError ? ' is-invalid' : ''
-                                                        }`}
-                                                    />
-                                                    {fieldError && (
-                                                        <p
-                                                            id={errorId}
-                                                            className="ems-vp-inline-error"
-                                                            role="alert"
-                                                        >
-                                                            {fieldError}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
+                            {limitsPanel}
                         </div>
                     )}
                 </section>
@@ -764,6 +770,7 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                     {trainingExpanded && (
                         <div id="ems-vp-training-body" className="ems-vp-section-body ems-vp-matrix-list">
                             {trainingEvents.map(renderEventRow)}
+                            {expeditionEvents.length === 0 && limitsPanel}
                         </div>
                     )}
                 </section>
