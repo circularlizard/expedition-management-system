@@ -191,6 +191,26 @@ class TeamController {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/teams/bulk-move',
+			array(
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => array( $this, 'bulk_move_teams' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/teams/bulk-copy',
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'bulk_copy_teams' ),
+				'permission_callback' => array( $this, 'check_permission' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/teams/resync-qualifier',
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
@@ -953,6 +973,102 @@ class TeamController {
 		$target_expedition_id = (int) ( $body['target_expedition_id'] ?? 0 );
 		$team_code            = sanitize_text_field( (string) ( $body['team_code'] ?? '' ) );
 
+		$result = $this->perform_copy_team_to_event( $source_team_id, $target_expedition_id, $team_code );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new \WP_REST_Response( $result, 201 );
+	}
+
+	/**
+	 * Copy multiple teams to target expedition(s), strictly creating draft teams/members.
+	 */
+	public function bulk_copy_teams( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$body  = $this->get_request_body( $request );
+		$items = array();
+
+		if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
+			foreach ( $body['items'] as $entry ) {
+				if ( ! is_array( $entry ) ) {
+					continue;
+				}
+				$src_id = absint( $entry['source_team_id'] ?? $entry['team_id'] ?? 0 );
+				$tgt_id = absint( $entry['target_expedition_id'] ?? $entry['target_event_id'] ?? 0 );
+				$code   = sanitize_text_field( (string) ( $entry['team_code'] ?? '' ) );
+				if ( $src_id > 0 && $tgt_id > 0 ) {
+					$items[] = array(
+						'source_team_id'       => $src_id,
+						'target_expedition_id' => $tgt_id,
+						'team_code'            => $code,
+					);
+				}
+			}
+		} elseif ( isset( $body['team_ids'] ) && is_array( $body['team_ids'] ) ) {
+			$tgt_id = absint( $body['target_expedition_id'] ?? $body['target_event_id'] ?? 0 );
+			if ( $tgt_id <= 0 ) {
+				return $this->error( 'ems_invalid_expedition', 'target_expedition_id is required.', 400 );
+			}
+			foreach ( $body['team_ids'] as $raw_id ) {
+				$src_id = absint( $raw_id );
+				if ( $src_id > 0 ) {
+					$items[] = array(
+						'source_team_id'       => $src_id,
+						'target_expedition_id' => $tgt_id,
+						'team_code'            => '',
+					);
+				}
+			}
+		}
+
+		if ( empty( $items ) ) {
+			return $this->error( 'ems_invalid_request', 'At least one valid team and target expedition is required.', 400 );
+		}
+
+		$created       = array();
+		$failed        = array();
+		$total_members = 0;
+
+		foreach ( $items as $item ) {
+			$res = $this->perform_copy_team_to_event(
+				$item['source_team_id'],
+				$item['target_expedition_id'],
+				$item['team_code']
+			);
+			if ( is_wp_error( $res ) ) {
+				$failed[] = array(
+					'source_team_id' => $item['source_team_id'],
+					'code'           => $res->get_error_code(),
+					'message'        => $res->get_error_message(),
+				);
+				continue;
+			}
+			$res['source_team_id'] = $item['source_team_id'];
+			$total_members        += (int) ( $res['copied_count'] ?? 0 );
+			$created[]             = $res;
+		}
+
+		return new \WP_REST_Response(
+			array(
+				'created_count'        => count( $created ),
+				'total_members_copied' => $total_members,
+				'failed_count'         => count( $failed ),
+				'created'              => $created,
+				'failed'               => $failed,
+			),
+			201
+		);
+	}
+
+	/**
+	 * Shared helper to copy a single team to a target expedition as draft (no emails sent).
+	 *
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private function perform_copy_team_to_event( int $source_team_id, int $target_expedition_id, string $team_code = '' ) {
+		if ( $source_team_id <= 0 ) {
+			return $this->error( 'ems_invalid_team', 'Valid source team ID is required.', 400 );
+		}
 		if ( $target_expedition_id <= 0 ) {
 			return $this->error( 'ems_invalid_expedition', 'target_expedition_id is required.', 400 );
 		}
@@ -999,14 +1115,13 @@ class TeamController {
 			++$copied;
 		}
 
-		return new \WP_REST_Response(
-			array(
-				'created'      => true,
-				'team_post_id' => $new_team_id,
-				'name'         => (string) get_post_meta( $new_team_id, 'ems_team_code', true ) ?: (string) get_the_title( $new_team_id ),
-				'copied_count' => $copied,
-			),
-			201
+		return array(
+			'created'             => true,
+			'team_post_id'        => $new_team_id,
+			'target_expedition_id'=> $target_expedition_id,
+			'name'                => (string) get_post_meta( $new_team_id, 'ems_team_code', true ) ?: (string) get_the_title( $new_team_id ),
+			'copied_count'        => $copied,
+			'notification_status' => 'draft',
 		);
 	}
 
@@ -1018,6 +1133,72 @@ class TeamController {
 		$body            = $this->get_request_body( $request );
 		$target_event_id = absint( $body['target_event_id'] ?? $body['target_expedition_id'] ?? 0 );
 
+		$result = $this->perform_move_team( $team_id, $target_event_id, false );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return new \WP_REST_Response( $result, 200 );
+	}
+
+	/**
+	 * Move multiple teams to a target expedition event, optionally skipping teams with notified members.
+	 */
+	public function bulk_move_teams( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$body            = $this->get_request_body( $request );
+		$raw_team_ids    = isset( $body['team_ids'] ) && is_array( $body['team_ids'] ) ? $body['team_ids'] : array();
+		$target_event_id = absint( $body['target_event_id'] ?? $body['target_expedition_id'] ?? 0 );
+		$draft_only      = ! empty( $body['draft_only'] );
+
+		$team_ids = array_values( array_unique( array_filter( array_map( 'absint', $raw_team_ids ) ) ) );
+		if ( empty( $team_ids ) || $target_event_id <= 0 ) {
+			return $this->error( 'ems_invalid_request', 'Valid team_ids and target_event_id are required.', 400 );
+		}
+
+		$moved   = array();
+		$skipped = array();
+		$failed  = array();
+
+		foreach ( $team_ids as $team_id ) {
+			$res = $this->perform_move_team( $team_id, $target_event_id, $draft_only );
+			if ( is_wp_error( $res ) ) {
+				if ( $res->get_error_code() === 'ems_team_has_notified_members' ) {
+					$skipped[] = array(
+						'team_post_id' => $team_id,
+						'reason'       => 'notified_members',
+						'message'      => $res->get_error_message(),
+					);
+				} else {
+					$failed[] = array(
+						'team_post_id' => $team_id,
+						'code'         => $res->get_error_code(),
+						'message'      => $res->get_error_message(),
+					);
+				}
+				continue;
+			}
+			$moved[] = $res;
+		}
+
+		return new \WP_REST_Response(
+			array(
+				'moved_count'   => count( $moved ),
+				'skipped_count' => count( $skipped ),
+				'failed_count'  => count( $failed ),
+				'moved'         => $moved,
+				'skipped'       => $skipped,
+				'failed'        => $failed,
+			),
+			200
+		);
+	}
+
+	/**
+	 * Shared helper to move a single team to a target expedition event.
+	 *
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private function perform_move_team( int $team_id, int $target_event_id, bool $draft_only ) {
 		if ( $team_id <= 0 || $target_event_id <= 0 ) {
 			return $this->error( 'ems_invalid_request', 'Valid team ID and target_event_id are required.', 400 );
 		}
@@ -1067,6 +1248,25 @@ class TeamController {
 			}
 		}
 
+		global $wpdb;
+		$tm_table = $wpdb->prefix . 'ems_team_members';
+
+		if ( $draft_only ) {
+			$notified_count = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$tm_table} WHERE team_post_id = %d AND notification_status = 'notified'",
+					$team_id
+				)
+			);
+			if ( $notified_count > 0 ) {
+				return $this->error(
+					'ems_team_has_notified_members',
+					'Team skipped because it contains notified members.',
+					409
+				);
+			}
+		}
+
 		$target_event_code = (string) ( $target['ems_event_code'] ?? $target['ems_expedition_code'] ?? '' );
 
 		try {
@@ -1075,8 +1275,6 @@ class TeamController {
 			return $this->error( 'ems_team_already_in_event', $e->getMessage(), 409 );
 		}
 
-		global $wpdb;
-		$tm_table = $wpdb->prefix . 'ems_team_members';
 		$wpdb->query(
 			$wpdb->prepare(
 				"UPDATE {$tm_table} SET notification_status = 're_notify_needed' WHERE team_post_id = %d AND notification_status = 'notified'",
@@ -1093,17 +1291,14 @@ class TeamController {
 		$updated  = $this->teams->get_by_id( $team_id );
 		$new_code = (string) ( $updated['ems_team_code'] ?? $updated['post_title'] ?? '' );
 
-		return new \WP_REST_Response(
-			array(
-				'moved'           => true,
-				'team_post_id'    => $team_id,
-				'name'            => $new_code,
-				'ems_team_code'   => $new_code,
-				'from_event_id'   => $source_event_id,
-				'to_event_id'     => $target_event_id,
-				're_notify_count' => $re_notify_count,
-			),
-			200
+		return array(
+			'moved'           => true,
+			'team_post_id'    => $team_id,
+			'name'            => $new_code,
+			'ems_team_code'   => $new_code,
+			'from_event_id'   => $source_event_id,
+			'to_event_id'     => $target_event_id,
+			're_notify_count' => $re_notify_count,
 		);
 	}
 

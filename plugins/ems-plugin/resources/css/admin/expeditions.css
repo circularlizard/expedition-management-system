@@ -1669,6 +1669,183 @@
     font-style: italic;
 }
 
+/* ─── Teams Tab: Sticky Toolbar, Collapsible Event Sections & Bulk Actions ── */
+.ems-teams-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ems-teams-toolbar--sticky {
+    position: sticky;
+    top: 32px;
+    z-index: 25;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.ems-teams-toolbar__filters {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.ems-select-all-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #334155;
+    cursor: pointer;
+}
+
+.ems-bulk-actions-bar {
+    position: sticky;
+    top: 132px;
+    z-index: 24;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 12px;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(30, 64, 175, 0.1);
+}
+
+.ems-bulk-actions-bar__count {
+    font-size: 13px;
+    color: #1e3a8a;
+}
+
+@media (max-width: 782px) {
+    .ems-teams-toolbar--sticky {
+        top: 46px;
+    }
+    .ems-bulk-actions-bar {
+        top: 46px;
+    }
+}
+
+.ems-event-team-group {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ems-event-team-group--collapsed {
+    gap: 0;
+}
+
+.ems-event-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #e2e8f0;
+    font-size: 14px;
+    color: #0f172a;
+}
+
+.ems-event-group-header__left,
+.ems-event-group-header__right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ems-event-group-toggle,
+.ems-team-collapse-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    color: #475569;
+    text-decoration: none;
+}
+
+.ems-event-group-toggle:hover,
+.ems-team-collapse-btn:hover {
+    color: #0f172a;
+}
+
+.ems-team-card--selected {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 1px #2563eb;
+}
+
+.ems-bulk-modal {
+    border-radius: 8px;
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.ems-bulk-modal .ems-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.ems-bulk-modal .ems-modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+}
+
+.ems-bulk-modal .ems-modal-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.ems-bulk-warning-box {
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-radius: 6px;
+    padding: 10px 12px;
+}
+
+.ems-bulk-preview-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.ems-bulk-preview-row {
+    padding: 8px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+    font-size: 12.5px;
+}
+
+.ems-bulk-preview-row--skipped {
+    opacity: 0.72;
+    background: #f8fafc;
+}
+
+
 
 
 
