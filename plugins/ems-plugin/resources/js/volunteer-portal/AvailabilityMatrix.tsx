@@ -770,7 +770,6 @@ export const AvailabilityMatrix: React.FC<AvailabilityMatrixProps> = ({
                     {trainingExpanded && (
                         <div id="ems-vp-training-body" className="ems-vp-section-body ems-vp-matrix-list">
                             {trainingEvents.map(renderEventRow)}
-                            {expeditionEvents.length === 0 && limitsPanel}
                         </div>
                     )}
                 </section>

@@ -1761,13 +1761,14 @@ describe('VolunteerPortalApp', () => {
             within(rolesSection).getByText(/1 role selected: Kit & Logistics Support/i)
         ).toBeInTheDocument();
 
-        // Re-expanding Expeditions preserves selections and shows only applicable max event limits inside the Expeditions body
+        // Re-expanding Expeditions preserves selections and omits the event limits block when no category has 2+ events
         fireEvent.click(showExpBtn);
         expect(screen.getByText('Silver Practice Expedition')).toBeInTheDocument();
         const expBody = document.getElementById('ems-vp-expeditions-body')!;
+        expect(within(expBody).queryByText(/Optional Event Limit Preferences/i)).not.toBeInTheDocument();
         expect(within(expBody).queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
         expect(within(expBody).queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
-        expect(within(expBody).getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
+        expect(within(expBody).queryByLabelText(/Max Total events overall/i)).not.toBeInTheDocument();
         const silverRowReopened = screen.getByText('Silver Practice Expedition').closest('article')!;
         expect(within(silverRowReopened).getByRole('button', { name: 'Yes' })).toHaveAttribute(
             'aria-pressed',
@@ -2014,7 +2015,7 @@ describe('VolunteerPortalApp', () => {
         });
     });
 
-    it('shows Max Total events overall when 2+ training events and 0 expedition events are listed', async () => {
+    it('hides the entire Optional Event Limit Preferences block when only 2 training events (or 1 of each type) are listed', async () => {
         const twoTrainingOnly: VolunteerPortalEventDTO[] = [
             SAMPLE_EVENTS[0],
             {
@@ -2040,8 +2041,8 @@ describe('VolunteerPortalApp', () => {
             expect(screen.getByText('Silver Training Weekend')).toBeInTheDocument();
         });
 
-        expect(screen.getByText(/Optional Event Limit Preferences/i)).toBeInTheDocument();
-        expect(screen.getByLabelText(/Max Total events overall/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Optional Event Limit Preferences/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Max Total events overall/i)).not.toBeInTheDocument();
         expect(screen.queryByLabelText(/Max Practice events/i)).not.toBeInTheDocument();
         expect(screen.queryByLabelText(/Max Qualifier events/i)).not.toBeInTheDocument();
     });

@@ -300,10 +300,13 @@ export function getVisibleEventLimitFields(
         }
     }
 
+    const hasMultiplePractice = practiceCount >= 2;
+    const hasMultipleQualifier = qualifierCount >= 2;
+
     return {
-        maxPracticeEvents: practiceCount >= 2,
-        maxQualifierEvents: qualifierCount >= 2,
-        maxTotalEvents: listedEvents.length >= 2,
+        maxPracticeEvents: hasMultiplePractice,
+        maxQualifierEvents: hasMultipleQualifier,
+        maxTotalEvents: hasMultiplePractice || hasMultipleQualifier,
     };
 }
 
