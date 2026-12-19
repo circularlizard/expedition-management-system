@@ -238,6 +238,12 @@ export const OfferConfirmApp: React.FC = () => {
                                         <span className="ems-portal-meta-grid__value ems-offer-dates-value">{offer.qualifier_dates}</span>
                                     </div>
                                 )}
+                                {offer.expedition_cost && offer.expedition_cost.trim() !== '' && (
+                                    <div className="ems-offer-dates-row">
+                                        <span className="ems-portal-meta-grid__label">Expedition Cost</span>
+                                        <span className="ems-portal-meta-grid__value ems-offer-dates-value">{offer.expedition_cost}</span>
+                                    </div>
+                                )}
                             </div>
                         )}
 

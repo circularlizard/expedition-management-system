@@ -5,8 +5,8 @@ import { Expedition, OSMEvent } from './types';
 import { EventForm } from './EventForm';
 
 interface EventsDashboardProps {
-    onSelectEvent: (event: Expedition) => void;
-    onEditEvent?: (event: Expedition) => void;
+    onSelectEvent: (event: Expedition, visibleEvents?: Expedition[]) => void;
+    onEditEvent?: (event: Expedition, visibleEvents?: Expedition[]) => void;
     osmEvents?: OSMEvent[];
     osmEventsLoading?: boolean;
     onCreateEvent?: () => void;
@@ -295,7 +295,7 @@ export const EventsDashboard: React.FC<EventsDashboardProps> = ({
                                 <tr
                                     key={event.ID}
                                     className={`ems-row-hoverable${event.ems_status === 'archived' ? ' ems-table-row--archived' : ''}`}
-                                    onClick={() => onSelectEvent(event)}
+                                    onClick={() => onSelectEvent(event, sortedEvents)}
                                 >
                                     <td>
                                         <a
@@ -304,7 +304,7 @@ export const EventsDashboard: React.FC<EventsDashboardProps> = ({
                                             onClick={(e) => {
                                                 e.preventDefault();
                                                 e.stopPropagation();
-                                                onSelectEvent(event);
+                                                onSelectEvent(event, sortedEvents);
                                             }}
                                         >
                                             <strong>{code}</strong>
@@ -370,7 +370,7 @@ export const EventsDashboard: React.FC<EventsDashboardProps> = ({
                                                     className="button button-small"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        onEditEvent(event);
+                                                        onEditEvent(event, sortedEvents);
                                                     }}
                                                 >
                                                     Edit

@@ -169,4 +169,141 @@ class ExpeditionOfferDispatcherDatesTest extends EMSTestCase {
 			Email_Template_Registry::resolve_portal_url()
 		);
 	}
+
+	public function test_expedition_cost_resolves_from_qualifier_only_and_blank_when_unaligned_or_empty(): void {
+		Functions\when( 'get_bloginfo' )->justReturn( 'SE Explorer Expeditions' );
+		Functions\when( 'home_url' )->alias(
+			static fn( string $path = '' ) => 'https://example.com' . $path
+		);
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, mixed $default = false ) {
+				if ( $key === 'ems_expedition_place_offer_parent_body' ) {
+					return '<p>Cost:{{expedition_cost}}</p>';
+				}
+				return $default;
+			}
+		);
+		Functions\when( 'get_permalink' )->justReturn( false );
+		Functions\when( 'apply_filters' )->alias(
+			static fn( string $hook, $value ) => $value
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( int $post_id, string $key, bool $single = false ) {
+				$meta = array(
+					101 => array(
+						'ems_type'          => 'practice',
+						'ems_start_date'    => '2027-06-05',
+						'_ems_cost_display' => '£95',
+					),
+					201 => array(
+						'_ems_stage'        => 'qualifier',
+						'ems_start_date'    => '2027-07-18',
+						'_ems_cost_display' => '£120–150',
+					),
+					202 => array(
+						'ems_type'          => 'qualifying',
+						'ems_start_date'    => '2027-08-01',
+						'_ems_cost_display' => '',
+					),
+					301 => array(
+						'ems_type'          => 'training',
+						'ems_start_date'    => '2027-05-01',
+						'_ems_cost_display' => '£30',
+					),
+				);
+				return $meta[ $post_id ][ $key ] ?? '';
+			}
+		);
+
+		$wpdb = new class {
+			public string $prefix = 'wp_';
+			public string $posts = 'wp_posts';
+			public string $postmeta = 'wp_postmeta';
+
+			public function prepare( string $query, mixed ...$args ): string {
+				return $query;
+			}
+
+			/**
+			 * @return array<int, array<string, mixed>>
+			 */
+			public function get_results( string $query, string $output = ARRAY_A ): array {
+				return array(
+					// Signup 701: Practice (£95) + Qualifier (£120–150) -> should resolve £120–150
+					array(
+						'expedition_signup_id' => 701,
+						'team_post_id'         => 11,
+						'expedition_id'        => 101,
+						'exp_type'             => 'practice',
+					),
+					array(
+						'expedition_signup_id' => 701,
+						'team_post_id'         => 12,
+						'expedition_id'        => 201,
+						'exp_type'             => 'qualifying',
+					),
+					// Signup 702: Practice (£95) + Training (£30), NO Qualifier -> must resolve ""
+					array(
+						'expedition_signup_id' => 702,
+						'team_post_id'         => 13,
+						'expedition_id'        => 101,
+						'exp_type'             => 'practice',
+					),
+					array(
+						'expedition_signup_id' => 702,
+						'team_post_id'         => 14,
+						'expedition_id'        => 301,
+						'exp_type'             => 'training',
+					),
+					// Signup 703: Practice (£95) + Qualifier with blank cost -> must resolve "" (no fallback)
+					array(
+						'expedition_signup_id' => 703,
+						'team_post_id'         => 15,
+						'expedition_id'        => 101,
+						'exp_type'             => 'practice',
+					),
+					array(
+						'expedition_signup_id' => 703,
+						'team_post_id'         => 16,
+						'expedition_id'        => 202,
+						'exp_type'             => 'qualifying',
+					),
+				);
+			}
+		};
+
+		$dispatcher    = new ExpeditionOfferDispatcher( $wpdb, new Email_Template_Registry(), new Email_Template_Service() );
+		$resolveMethod = new \ReflectionMethod( ExpeditionOfferDispatcher::class, 'resolve_expedition_dates_for_explorers' );
+		$resolveMethod->setAccessible( true );
+		$buildMethod   = new \ReflectionMethod( ExpeditionOfferDispatcher::class, 'build_replacements' );
+		$buildMethod->setAccessible( true );
+		$renderMethod  = new \ReflectionMethod( ExpeditionOfferDispatcher::class, 'render_offer_email' );
+		$renderMethod->setAccessible( true );
+
+		$explorers = array(
+			array( 'expedition_signup_id' => 701, 'first_name' => 'A', 'last_name' => 'One', 'availability_override' => '' ),
+			array( 'expedition_signup_id' => 702, 'first_name' => 'B', 'last_name' => 'Two', 'availability_override' => '' ),
+			array( 'expedition_signup_id' => 703, 'first_name' => 'C', 'last_name' => 'Three', 'availability_override' => '' ),
+		);
+
+		$resolved = $resolveMethod->invoke( $dispatcher, $explorers );
+
+		$this->assertSame( '£120–150', $resolved[701]['expedition_cost'] );
+		$this->assertSame( '', $resolved[702]['expedition_cost'] );
+		$this->assertSame( '', $resolved[703]['expedition_cost'] );
+
+		$rep701 = $buildMethod->invoke( $dispatcher, $explorers[0], $resolved[701], '', '31 Dec' );
+		$rep702 = $buildMethod->invoke( $dispatcher, $explorers[1], $resolved[702], '', '31 Dec' );
+		$rep703 = $buildMethod->invoke( $dispatcher, $explorers[2], $resolved[703], '', '31 Dec' );
+
+		$this->assertSame( '£120–150', $rep701['{{expedition_cost}}'] );
+		$this->assertSame( '', $rep702['{{expedition_cost}}'] );
+		$this->assertSame( '', $rep703['{{expedition_cost}}'] );
+
+		$rendered701 = $renderMethod->invoke( $dispatcher, $rep701, 'expedition_place_offer_parent' );
+		$rendered702 = $renderMethod->invoke( $dispatcher, $rep702, 'expedition_place_offer_parent' );
+
+		$this->assertSame( '<p>Cost:£120–150</p>', $rendered701['message'] );
+		$this->assertSame( '<p>Cost:</p>', $rendered702['message'] );
+	}
 }

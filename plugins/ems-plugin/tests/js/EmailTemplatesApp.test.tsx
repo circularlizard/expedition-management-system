@@ -118,4 +118,50 @@ describe('EmailTemplatesApp', () => {
             expect(screen.getByLabelText('Subject')).toHaveValue('Default OSM Subject');
         });
     });
+
+    it('exposes {{expedition_cost}} in token picker and renders sample value in Live Preview', async () => {
+        const offerTemplates = [
+            {
+                slug: 'expedition_place_offer_parent',
+                label: 'Expedition Place Offer (Parent / Networker)',
+                category: 'Expeditions & Teams',
+                description: 'Place offer email sent to parents.',
+                subject: '[{{site_name}}] Place Offer — Team {{team_code}}',
+                reply_to: '',
+                body: '<p>Hi {{explorer_name}}, Team {{team_code}}.</p>',
+                default_subject: '[{{site_name}}] Place Offer — Team {{team_code}}',
+                default_body: '<p>Hi {{explorer_name}}, Team {{team_code}}.</p>',
+                is_customized: false,
+                tokens: [
+                    { token: '{{explorer_name}}', label: 'Explorer Name', description: 'Full name', example: 'Amy Brown' },
+                    { token: '{{team_code}}', label: 'Team Code', description: 'Assigned team code', example: 'B-FOOT-01' },
+                    { token: '{{expedition_cost}}', label: 'Expedition Cost', description: 'Programme cost from aligned Qualifying expedition', example: '£120–150' },
+                    { token: '{{site_name}}', label: 'Site Name', description: 'Site title', example: 'SE Explorer Expeditions' },
+                ],
+            },
+        ];
+
+        global.fetch = vi.fn().mockResolvedValue({
+            ok: true,
+            json: async () => offerTemplates,
+        }) as any;
+
+        render(<EmailTemplatesApp />);
+
+        await waitFor(() => {
+            expect(screen.getByText('{{expedition_cost}}')).toBeInTheDocument();
+        });
+
+        // Insert {{expedition_cost}} into body via the shortcode picker
+        fireEvent.change(screen.getByLabelText('Insert Shortcode'), {
+            target: { value: '{{expedition_cost}}' },
+        });
+
+        expect((screen.getByLabelText('Email HTML Body') as HTMLTextAreaElement).value).toContain('{{expedition_cost}}');
+
+        const previewRegion = screen.getByLabelText('Live Email Preview');
+        expect(previewRegion).toHaveTextContent('SE Explorer Expeditions');
+        expect(previewRegion).toHaveTextContent('Amy Brown');
+        expect(previewRegion).toHaveTextContent('£120–150');
+    });
 });

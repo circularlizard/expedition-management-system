@@ -75,7 +75,16 @@ class Email_Template_RegistryTest extends EMSTestCase {
 			$this->assertContains( '{{training_dates}}', $tokens );
 			$this->assertContains( '{{practice_dates}}', $tokens );
 			$this->assertContains( '{{qualifier_dates}}', $tokens );
+			$this->assertContains( '{{expedition_cost}}', $tokens );
 			$this->assertStringContainsString( '{{training_dates}}', $tpl['default_body'] );
 		}
+
+		$receipt = $registry->get( 'offer_response_receipt' );
+		$this->assertNotNull( $receipt );
+		$this->assertContains( '{{expedition_cost}}', array_column( $receipt['tokens'], 'token' ) );
+
+		$reminder = $registry->get( 'place_offer_reminder' );
+		$this->assertNotNull( $reminder );
+		$this->assertContains( '{{expedition_cost}}', array_column( $reminder['tokens'], 'token' ) );
 	}
 }

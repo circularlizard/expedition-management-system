@@ -5,6 +5,7 @@ namespace EMS\Modules\Notifications;
 
 use EMS\Core\Audit_Logger;
 use EMS\Core\Event_Bus;
+use EMS\Data\Expedition_Repository;
 use EMS\Modules\Notifications\Services\NotificationDispatcher;
 use EMS\Modules\Notifications\Services\OfferActionTokenService;
 use EMS\Modules\Notifications\Services\TemplateRecipientResolver;
@@ -114,6 +115,7 @@ class Public_Offer_Token_Controller {
 				'training_dates'               => (string) ( $row['training_dates'] ?? 'TBC' ),
 				'practice_dates'               => (string) ( $row['practice_dates'] ?? 'TBC' ),
 				'qualifier_dates'              => (string) ( $row['qualifier_dates'] ?? 'TBC' ),
+				'expedition_cost'              => (string) ( $row['expedition_cost'] ?? '' ),
 				'date_conflict_pending'        => ( (string) ( $row['availability_override'] ?? '' ) ) === 'date_conflict_pending',
 				'offer_status'                 => (string) ( $row['offer_status'] ?? 'pending' ),
 				'actor_role'                   => $payload['actor_role'],
@@ -286,11 +288,12 @@ class Public_Offer_Token_Controller {
 			$wpdb->prepare(
 				"SELECT tm.team_post_id, tm.cohort_id, t.post_parent AS expedition_id,
 				        COALESCE(NULLIF(pm_code.meta_value, ''), t.post_title, '') AS team_code,
-				        COALESCE(NULLIF(pm_type.meta_value, ''), '') AS exp_type
+				        COALESCE(NULLIF(pm_type.meta_value, ''), NULLIF(pm_stage.meta_value, ''), '') AS exp_type
 				 FROM {$tmTable} tm
 				 LEFT JOIN {$posts} t ON t.ID = tm.team_post_id
 				 LEFT JOIN {$postmeta} pm_code ON (pm_code.post_id = t.ID AND pm_code.meta_key = 'ems_team_code')
 				 LEFT JOIN {$postmeta} pm_type ON (pm_type.post_id = t.post_parent AND pm_type.meta_key = 'ems_type')
+				 LEFT JOIN {$postmeta} pm_stage ON (pm_stage.post_id = t.post_parent AND pm_stage.meta_key = '_ems_stage')
 				 WHERE tm.expedition_signup_id = %d",
 				$signupId
 			),
@@ -351,6 +354,7 @@ class Public_Offer_Token_Controller {
 		$row['qualifier_dates'] = ! empty( $qualifierExpIds )
 			? implode( "\n", array_map( fn( int $eid ): string => $this->format_expedition_dates( $eid ), $qualifierExpIds ) )
 			: 'TBC';
+		$row['expedition_cost'] = Expedition_Repository::resolve_qualifier_cost_display( $qualifierExpIds, true );
 
 		return $row;
 	}
@@ -416,6 +420,7 @@ class Public_Offer_Token_Controller {
 			'{{offer_status}}'         => $newStatus,
 			'{{responded_actor_role}}' => $actorRole,
 			'{{query_message}}'        => $note,
+			'{{expedition_cost}}'      => (string) ( $row['expedition_cost'] ?? '' ),
 			'{{site_name}}'            => $siteName,
 		);
 

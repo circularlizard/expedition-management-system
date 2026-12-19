@@ -90,13 +90,14 @@ All 11 entrypoints compile to `assets/js/[name].js` with `assets/build-manifest.
 
 #### Emails, Broadcasts, Offer Tokens & Chasers
 - `GET /email-templates`, `PUT /email-templates/{slug}`, `POST /email-templates/{slug}/reset`, `POST /email-templates/{slug}/test`, `GET|POST /notifications/templates`, `PATCH|PUT|DELETE /notifications/templates/{id}` (`Email_Templates_Controller`, `manage_options`).
+  - Place Offer templates (`expedition_place_offer`, `expedition_place_offer_parent`, `expedition_place_offer_explorer`, `offer_response_receipt`, `place_offer_reminder`) support `{{expedition_cost}}`, resolved strictly from the aligned Qualifying expedition's `_ems_cost_display` meta (or `""` when unaligned/unset; never falls back to Practice or Training costs).
 - `POST /notifications/broadcast/preview`, `POST /notifications/broadcast/dispatch`, `GET /notifications/batches/{batchId}`, `GET /notifications/logs`, `POST /notifications/leader-invite/preview`, `POST /notifications/leader-invite/dispatch` (`Broadcast_Controller`, `manage_options`).
 - `GET /public/offer-token`, `POST /public/offer-token/respond` (`Public_Offer_Token_Controller`, signed HMAC token).
 - `GET /signups/chaser-history`, `POST /signups/send-chaser`, `GET /signups/{type}/{id}/history` (`Signup_Chaser_Controller`, `manage_options`).
 
 #### Sign-ups, Explorers & Expedition Admin (`manage_options`)
 - `GET /explorer/{scout_id}`, `GET /explorers/360`, `GET /team/{team_id}`, `GET /patrol/{patrol}`, `GET|POST /events/{id}/training-requirements` (`Admin_View_Controller`).
-- `GET|POST /events`, `POST|PUT|PATCH|DELETE /events/{id}`, `GET|POST /events/{id}/whatsapp` (`Expedition_Admin_Controller`).
+- `GET|POST /events`, `POST|PUT|PATCH|DELETE /events/{id}` (supports `suppress_notifications: true` on update to persist silently without dispatching `ems.expedition.updated`), `GET|POST /events/{id}/whatsapp` (`Expedition_Admin_Controller`).
 - `GET|POST /events/{event_id}/teams`, `POST|PUT|PATCH /teams/{id}/move`, `POST /teams/{id}/duplicate` (`Expedition_Admin_Controller`).
 - `POST|PUT|PATCH /explorers/{scout_id}/move-team`, `POST|PUT|PATCH /explorers/{scout_id}/first-aid`, `GET|POST /explorers/{scout_id}/asn`, `GET /explorers/{scout_id}/profile`, `POST /explorers/{scout_id}/sync-contacts-from-osm`, `GET /explorers` (`Expedition_Admin_Controller`).
 - `GET /expedition-board`, `GET /osm-events` (`Expedition_Admin_Controller`).

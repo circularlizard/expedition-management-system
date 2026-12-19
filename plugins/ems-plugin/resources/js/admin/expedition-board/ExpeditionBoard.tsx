@@ -49,6 +49,7 @@ const ExpeditionBoard: React.FC = () => {
 
     const [activeTab, setActiveTab] = useState<BoardTab>('dashboard');
     const [selectedEvent, setSelectedEvent] = useState<Expedition | null>(null);
+    const [eventListContext, setEventListContext] = useState<Expedition[]>([]);
     const [initialEdit, setInitialEdit] = useState(false);
 
     const [planningLevels, setPlanningLevels] = useState<PlanningLevel[]>(['silver']);
@@ -93,14 +94,24 @@ const ExpeditionBoard: React.FC = () => {
         }
     }, [data]);
 
-    const handleSelectEvent = (event: Expedition) => {
+    const handleSelectEvent = (event: Expedition, visibleEvents?: Expedition[]) => {
         setSelectedEvent(event);
+        if (visibleEvents && visibleEvents.length > 0) {
+            setEventListContext(visibleEvents);
+        } else if (data?.seasons?.[0]?.events) {
+            setEventListContext(data.seasons[0].events);
+        }
         setInitialEdit(false);
         setActiveTab('detail');
     };
 
-    const handleEditEvent = (event: Expedition) => {
+    const handleEditEvent = (event: Expedition, visibleEvents?: Expedition[]) => {
         setSelectedEvent(event);
+        if (visibleEvents && visibleEvents.length > 0) {
+            setEventListContext(visibleEvents);
+        } else if (data?.seasons?.[0]?.events) {
+            setEventListContext(data.seasons[0].events);
+        }
         setInitialEdit(true);
         setActiveTab('detail');
     };
@@ -191,7 +202,26 @@ const ExpeditionBoard: React.FC = () => {
 
     const handleEventUpdated = (updated: Expedition) => {
         setSelectedEvent(updated);
+        setEventListContext((prev) =>
+            prev.map((ev) => (ev.ID === updated.ID ? { ...ev, ...updated } : ev))
+        );
         refetch();
+    };
+
+    const handleNavigateEvent = (
+        targetEvent: Expedition,
+        opts?: { keepEditing?: boolean; savedEvent?: Expedition }
+    ) => {
+        if (opts?.savedEvent) {
+            const saved = opts.savedEvent;
+            setEventListContext((prev) =>
+                prev.map((ev) => (ev.ID === saved.ID ? { ...ev, ...saved } : ev))
+            );
+            refetch();
+        }
+        setSelectedEvent(targetEvent);
+        setInitialEdit(Boolean(opts?.keepEditing));
+        setActiveTab('detail');
     };
 
     if (loading) return <p>Loading board…</p>;
@@ -262,8 +292,10 @@ const ExpeditionBoard: React.FC = () => {
                             onBack={handleBack}
                             osmEvents={osmEvents}
                             allEvents={data.seasons[0]?.events ?? []}
+                            eventList={eventListContext.length > 0 ? eventListContext : (data.seasons[0]?.events ?? [])}
                             lastSync={data.last_sync ?? null}
                             onEventUpdated={handleEventUpdated}
+                            onNavigateEvent={handleNavigateEvent}
                             initialEdit={initialEdit}
                             onOpenTeamBuilder={handleOpenTeamBuilder}
                         />

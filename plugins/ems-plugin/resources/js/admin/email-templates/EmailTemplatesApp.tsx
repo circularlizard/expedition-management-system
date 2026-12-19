@@ -217,6 +217,31 @@ export const EmailTemplatesInner: React.FC = () => {
         setBody((prev) => `${prev}${prev ? ' ' : ''}${token}`);
     };
 
+    const livePreview = useMemo(() => {
+        if (!selectedTemplate) {
+            return { subject: '', bodyHtml: '' };
+        }
+        const byName: Record<string, string> = {};
+        selectedTemplate.tokens.forEach((tok) => {
+            const key = tok.token.replace(/^\{\{|\}\}$/g, '').trim().toLowerCase();
+            if (key && tok.example !== undefined) {
+                byName[key] = tok.example;
+            }
+        });
+        const replaceTokens = (raw: string): string =>
+            raw.replace(/\{\{\s*([a-z0-9_]+)(?:\s+levels\s*=\s*(?:"|&quot;|')([^"&']*)(?:"|&quot;|'))?\s*\}\}/gi, (match, name) => {
+                const k = String(name).toLowerCase();
+                return Object.prototype.hasOwnProperty.call(byName, k) ? byName[k] : match;
+            });
+
+        const previewSubject = replaceTokens(subject);
+        const previewBody = replaceTokens(body)
+            .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+            .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
+        return { subject: previewSubject, bodyHtml: previewBody };
+    }, [selectedTemplate, subject, body]);
+
     const handleEditTemplateFromCron = (slug: string) => {
         const tpl = templates.find((t) => t.slug === slug);
         if (tpl) {
@@ -377,6 +402,22 @@ export const EmailTemplatesInner: React.FC = () => {
                                         shortcodes={selectedTemplate.tokens}
                                     />
                                 </div>
+
+                                <ModuleErrorBoundary moduleName="Template Live Preview">
+                                    <div className="ems-email-templates-preview ems-mb-16" aria-label="Live Email Preview">
+                                        <div className="ems-email-templates-preview__header">
+                                            <strong>Live Preview (Sample Values)</strong>
+                                        </div>
+                                        <div className="ems-email-templates-preview__subject">
+                                            <span className="ems-meta-text">Subject: </span>
+                                            <span>{livePreview.subject || '—'}</span>
+                                        </div>
+                                        <div
+                                            className="ems-email-templates-preview__body"
+                                            dangerouslySetInnerHTML={{ __html: livePreview.bodyHtml }}
+                                        />
+                                    </div>
+                                </ModuleErrorBoundary>
 
                                 <div className="ems-email-templates-test-box ems-mb-16">
                                     <label htmlFor="ems-tpl-test-to" className="ems-font-semibold">

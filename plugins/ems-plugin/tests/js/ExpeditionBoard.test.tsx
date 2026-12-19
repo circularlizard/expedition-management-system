@@ -177,4 +177,100 @@ describe('ExpeditionBoard', () => {
         fireEvent.click(screen.getByRole('link', { name: 'H-SP1' }));
         expect(screen.getByRole('button', { name: 'Edit Event' })).toBeInTheDocument();
     });
+
+    it('Save & Next respects the current sorted events list order, suppresses emails, and handles boundaries', async () => {
+        const eventA = {
+            ID: 10,
+            post_title: 'Alpha Qualifier',
+            ems_event_code: 'A-SQ1',
+            ems_type: 'qualifying' as const,
+            ems_transport: 'hillwalking' as const,
+            ems_level: 'silver' as const,
+            ems_start_date: '2027-06-01',
+            ems_end_date: '2027-06-03',
+            _ems_cost_display: '£110',
+            teams: [],
+        };
+        const eventZ = {
+            ID: 20,
+            post_title: 'Zulu Qualifier',
+            ems_event_code: 'Z-SQ2',
+            ems_type: 'qualifying' as const,
+            ems_transport: 'hillwalking' as const,
+            ems_level: 'silver' as const,
+            ems_start_date: '2027-07-01',
+            ems_end_date: '2027-07-03',
+            _ems_cost_display: '£120–150',
+            teams: [],
+        };
+        const twoEventsBoard = {
+            ...mockBoardData,
+            seasons: [{ ...mockBoardData.seasons[0], events: [eventA, eventZ] }],
+        };
+        const twoEventsPayload = { events: [eventA, eventZ] };
+
+        (global.fetch as any).mockImplementation((url: string, init?: RequestInit) => {
+            if (url.includes('/expedition-board')) {
+                return Promise.resolve({ ok: true, json: async () => twoEventsBoard });
+            }
+            if (url.includes('/osm-events')) {
+                return Promise.resolve({ ok: true, json: async () => [] });
+            }
+            if (url.includes('/events/20') && init?.method === 'PATCH') {
+                const body = JSON.parse(String(init.body));
+                return Promise.resolve({ ok: true, json: async () => ({ ...eventZ, ...body }) });
+            }
+            if (url.includes('/events')) {
+                return Promise.resolve({ ok: true, json: async () => twoEventsPayload });
+            }
+            return Promise.reject(new Error('Unknown request: ' + url));
+        });
+
+        render(<ExpeditionBoard />);
+
+        await waitFor(() => {
+            expect(screen.getByText('A-SQ1')).toBeInTheDocument();
+            expect(screen.getByText('Z-SQ2')).toBeInTheDocument();
+        });
+
+        // Sort by Expedition code descending (click twice: asc then desc -> Z-SQ2 first, A-SQ1 second)
+        const expHeader = screen.getByText('Expedition');
+        fireEvent.click(expHeader);
+        fireEvent.click(expHeader);
+
+        const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+        // Click Edit on the first sorted row (Z-SQ2)
+        fireEvent.click(editButtons[0]);
+
+        expect(screen.getByRole('heading', { name: 'Edit Event' })).toBeInTheDocument();
+        expect(screen.getByLabelText('Event position')).toHaveTextContent('1 of 2');
+        expect((screen.getByLabelText(/Event Code/i) as HTMLInputElement).value).toBe('Z-SQ2');
+
+        // Edit cost and click Save & Next
+        fireEvent.change(screen.getByLabelText(/Expedition Cost/i), { target: { value: '£135–160' } });
+        fireEvent.click(screen.getAllByRole('button', { name: /Save & Next →/i })[0]);
+
+        // Advances to A-SQ1 (2 of 2) and disables Save & Next on last item
+        await waitFor(() => {
+            expect((screen.getByLabelText(/Event Code/i) as HTMLInputElement).value).toBe('A-SQ1');
+        });
+        expect(screen.getByLabelText('Event position')).toHaveTextContent('2 of 2');
+        expect(screen.getByRole('button', { name: /Save & Next \(Last\)/i })).toBeDisabled();
+
+        // Verify PATCH for Z-SQ2 included suppress_notifications: true and updated cost
+        const patchCall = (global.fetch as any).mock.calls.find(
+            (c: any) => c[0].includes('/events/20') && c[1]?.method === 'PATCH'
+        );
+        expect(patchCall).toBeDefined();
+        const patchBody = JSON.parse(patchCall[1].body);
+        expect(patchBody.suppress_notifications).toBe(true);
+        expect(patchBody._ems_cost_display).toBe('£135–160');
+
+        // Clicking Previous returns to Z-SQ2 with the updated cost retained
+        fireEvent.click(screen.getByRole('button', { name: /← Previous/i }));
+        await waitFor(() => {
+            expect((screen.getByLabelText(/Event Code/i) as HTMLInputElement).value).toBe('Z-SQ2');
+        });
+        expect((screen.getByLabelText(/Expedition Cost/i) as HTMLInputElement).value).toBe('£135–160');
+    });
 });

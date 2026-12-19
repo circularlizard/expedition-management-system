@@ -3,6 +3,7 @@ namespace EMS\Modules\Notifications\Services;
 
 use EMS\Core\Audit_Logger;
 use EMS\Core\Event_Bus;
+use EMS\Data\Expedition_Repository;
 use EMS\Modules\Notifications\Email_Template_Registry;
 use EMS\Modules\Notifications\Email_Template_Service;
 
@@ -157,6 +158,7 @@ class ExpeditionOfferDispatcher {
 				'training_dates'  => 'TBC',
 				'practice_dates'  => 'TBC',
 				'qualifier_dates' => 'TBC',
+				'expedition_cost' => '',
 				'team_code'       => (string) ( $explorer['team_code'] ?? '' ),
 			);
 
@@ -302,6 +304,7 @@ class ExpeditionOfferDispatcher {
 				'training_dates'  => 'TBC',
 				'practice_dates'  => 'TBC',
 				'qualifier_dates' => 'TBC',
+				'expedition_cost' => '',
 				'team_code'       => (string) ( $explorer['team_code'] ?? '' ),
 			);
 
@@ -572,7 +575,7 @@ class ExpeditionOfferDispatcher {
 				t.post_title AS team_title,
 				exp.ID AS expedition_id,
 				pm_trans.meta_value AS expedition_transport,
-				pm_type.meta_value AS expedition_type,
+				COALESCE(NULLIF(pm_type.meta_value, ''), NULLIF(pm_stage.meta_value, ''), '') AS expedition_type,
 				pm_tcode.meta_value AS team_code
 			FROM {$team_members_table} tm
 			INNER JOIN {$posts_table} t ON t.ID = tm.team_post_id
@@ -582,6 +585,7 @@ class ExpeditionOfferDispatcher {
 			LEFT JOIN {$wpdb->prefix}ems_units u ON (s.unit_id > 0 AND s.unit_id = u.unit_id)
 			LEFT JOIN {$postmeta_table} pm_trans ON pm_trans.post_id = exp.ID AND pm_trans.meta_key = 'ems_transport'
 			LEFT JOIN {$postmeta_table} pm_type ON pm_type.post_id = exp.ID AND pm_type.meta_key = 'ems_type'
+			LEFT JOIN {$postmeta_table} pm_stage ON pm_stage.post_id = exp.ID AND pm_stage.meta_key = '_ems_stage'
 			LEFT JOIN {$postmeta_table} pm_tcode ON pm_tcode.post_id = t.ID AND pm_tcode.meta_key = 'ems_team_code'
 			LEFT JOIN {$postmeta_table} pm_lic ON pm_lic.post_id = exp.ID AND pm_lic.meta_key = 'ems_lic_email'";
 
@@ -842,10 +846,10 @@ class ExpeditionOfferDispatcher {
 	}
 
 	/**
-	 * Resolve Training/Practice/Qualifier expedition dates and team code per explorer.
+	 * Resolve Training/Practice/Qualifier expedition dates, Qualifier-only cost, and team code per explorer.
 	 *
 	 * @param array<int, array<string, mixed>> $explorers
-	 * @return array<int, array{training_dates: string, practice_dates: string, qualifier_dates: string, team_code: string, earliest_date: ?string}>
+	 * @return array<int, array{training_dates: string, practice_dates: string, qualifier_dates: string, expedition_cost: string, team_code: string, earliest_date: ?string}>
 	 */
 	private function resolve_expedition_dates_for_explorers( array $explorers ): array {
 		$resolved = array();
@@ -863,10 +867,11 @@ class ExpeditionOfferDispatcher {
 			$postmeta = $wpdb->postmeta;
 			$sql      = $wpdb->prepare(
 				"SELECT tm.expedition_signup_id, tm.team_post_id, t.post_parent AS expedition_id,
-				        COALESCE(NULLIF(pm_type.meta_value, ''), '') AS exp_type
+				        COALESCE(NULLIF(pm_type.meta_value, ''), NULLIF(pm_stage.meta_value, ''), '') AS exp_type
 				 FROM {$tm_table} tm
 				 INNER JOIN {$posts} t ON t.ID = tm.team_post_id
 				 LEFT JOIN {$postmeta} pm_type ON (pm_type.post_id = t.post_parent AND pm_type.meta_key = 'ems_type')
+				 LEFT JOIN {$postmeta} pm_stage ON (pm_stage.post_id = t.post_parent AND pm_stage.meta_key = '_ems_stage')
 				 WHERE tm.expedition_signup_id IN ({$ph})
 				   AND tm.team_post_id > 0",
 				...$all_sids
@@ -977,6 +982,7 @@ class ExpeditionOfferDispatcher {
 			$qualifier_dates = ! empty( $qualifier_exp_ids )
 				? implode( '<br>', array_map( fn( int $eid ): string => $this->format_expedition_date_range( $eid ), $qualifier_exp_ids ) )
 				: 'Not assigned';
+			$expedition_cost = Expedition_Repository::resolve_qualifier_cost_display( $qualifier_exp_ids, true );
 
 			$earliest = null;
 			foreach ( array_merge( $training_exp_ids, $practice_exp_ids, $qualifier_exp_ids ) as $eid ) {
@@ -990,6 +996,7 @@ class ExpeditionOfferDispatcher {
 				'training_dates'  => $training_dates,
 				'practice_dates'  => $practice_dates,
 				'qualifier_dates' => $qualifier_dates,
+				'expedition_cost' => $expedition_cost,
 				'team_code'       => $team_code,
 				'earliest_date'   => $earliest,
 			);
@@ -1079,7 +1086,7 @@ class ExpeditionOfferDispatcher {
 
 	/**
 	 * @param array<string, mixed>                         $explorer
-	 * @param array{training_dates?: string, practice_dates: string, qualifier_dates: string, team_code: string, earliest_date?: ?string} $dates
+	 * @param array{training_dates?: string, practice_dates: string, qualifier_dates: string, expedition_cost?: string, team_code: string, earliest_date?: ?string} $dates
 	 * @param array<string, string>                        $actionUrls
 	 * @return array<string, string>
 	 */
@@ -1110,6 +1117,7 @@ class ExpeditionOfferDispatcher {
 			'{{training_dates}}'       => $dates['training_dates'] ?? 'Not assigned',
 			'{{practice_dates}}'       => $dates['practice_dates'],
 			'{{qualifier_dates}}'      => $dates['qualifier_dates'],
+			'{{expedition_cost}}'      => (string) ( $dates['expedition_cost'] ?? '' ),
 			'{{teammates_list}}'       => $teammates_html,
 			'{{date_conflict_notice}}' => $date_conflict_notice,
 			'{{portal_offer_url}}'     => $portal_offer_url,

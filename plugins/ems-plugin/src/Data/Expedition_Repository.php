@@ -66,6 +66,7 @@ class Expedition_Repository {
 			'ems_route_status',
 			'_ems_exclude_from_volunteer_portal',
 			'ems_volunteer_scopes',
+			'_ems_cost_display',
 		);
 
 		if ( isset( $data['ems_route_days'] ) && is_array( $data['ems_route_days'] ) ) {
@@ -91,6 +92,10 @@ class Expedition_Repository {
 			$raw_exclude = $data['_ems_exclude_from_volunteer_portal'];
 			$is_excluded = $raw_exclude === true || $raw_exclude === 1 || $raw_exclude === '1' || $raw_exclude === 'true';
 			$data['_ems_exclude_from_volunteer_portal'] = $is_excluded ? '1' : '0';
+		}
+
+		if ( array_key_exists( '_ems_cost_display', $data ) ) {
+			$data['_ems_cost_display'] = trim( sanitize_text_field( (string) ( $data['_ems_cost_display'] ?? '' ) ) );
 		}
 
 		foreach ( $meta_fields as $key ) {
@@ -156,6 +161,7 @@ class Expedition_Repository {
 			'ems_route_status',
 			'_ems_exclude_from_volunteer_portal',
 			'ems_volunteer_scopes',
+			'_ems_cost_display',
 		);
 
 		if ( array_key_exists( 'ems_route_days', $data ) ) {
@@ -181,6 +187,10 @@ class Expedition_Repository {
 			$raw_exclude = $data['_ems_exclude_from_volunteer_portal'];
 			$is_excluded = $raw_exclude === true || $raw_exclude === 1 || $raw_exclude === '1' || $raw_exclude === 'true';
 			$data['_ems_exclude_from_volunteer_portal'] = $is_excluded ? '1' : '0';
+		}
+
+		if ( array_key_exists( '_ems_cost_display', $data ) ) {
+			$data['_ems_cost_display'] = trim( sanitize_text_field( (string) ( $data['_ems_cost_display'] ?? '' ) ) );
 		}
 
 		foreach ( $meta_fields as $key ) {
@@ -390,6 +400,7 @@ class Expedition_Repository {
 			'ems_route_status',
 			'_ems_exclude_from_volunteer_portal',
 			'ems_volunteer_scopes',
+			'_ems_cost_display',
 		);
 
 		foreach ( $meta_fields as $key ) {
@@ -419,8 +430,72 @@ class Expedition_Repository {
 		$raw_exclude = $result['_ems_exclude_from_volunteer_portal'] ?? '';
 		$result['_ems_exclude_from_volunteer_portal'] = ( $raw_exclude === '1' || $raw_exclude === 1 || $raw_exclude === true || $raw_exclude === 'true' ) ? '1' : '0';
 		$result['ems_volunteer_scopes']               = trim( (string) ( $result['ems_volunteer_scopes'] ?? '' ) );
+		$result['_ems_cost_display']                  = trim( (string) ( $result['_ems_cost_display'] ?? '' ) );
 
 		return $result;
+	}
+
+	/**
+	 * Determines whether an expedition post represents a Qualifier stage.
+	 *
+	 * Checks `_ems_stage` (`qualifier` / `qualifying`) and `ems_type` (`qualifying` / `qualifier`).
+	 */
+	public static function is_qualifier_expedition( int $expedition_post_id, ?string $known_stage = null ): bool {
+		if ( $expedition_post_id <= 0 ) {
+			return false;
+		}
+
+		$meta_stage = function_exists( 'get_post_meta' )
+			? strtolower( trim( (string) get_post_meta( $expedition_post_id, '_ems_stage', true ) ) )
+			: '';
+		if ( $meta_stage !== '' ) {
+			return in_array( $meta_stage, array( 'qualifier', 'qualifying' ), true );
+		}
+
+		$meta_type = function_exists( 'get_post_meta' )
+			? strtolower( trim( (string) get_post_meta( $expedition_post_id, 'ems_type', true ) ) )
+			: '';
+		if ( $meta_type !== '' ) {
+			return in_array( $meta_type, array( 'qualifying', 'qualifier' ), true );
+		}
+
+		if ( $known_stage !== null && $known_stage !== '' ) {
+			return in_array( strtolower( trim( $known_stage ) ), array( 'qualifying', 'qualifier' ), true );
+		}
+
+		return false;
+	}
+
+	/**
+	 * Resolves the Qualifier-only `_ems_cost_display` value across candidate expedition IDs.
+	 *
+	 * Enforces the programme rule: `{{expedition_cost}}` is sourced strictly from aligned Qualifier
+	 * expeditions and resolves to `""` (blank) when unaligned, non-qualifier, or empty.
+	 *
+	 * @param array<int, int> $qualifier_expedition_ids Candidate Qualifier expedition post IDs.
+	 * @param bool            $assume_qualifier_when_stage_meta_empty True when IDs already came from a qualifier stage query.
+	 * @return string
+	 */
+	public static function resolve_qualifier_cost_display( array $qualifier_expedition_ids, bool $assume_qualifier_when_stage_meta_empty = true ): string {
+		if ( empty( $qualifier_expedition_ids ) || ! function_exists( 'get_post_meta' ) ) {
+			return '';
+		}
+
+		foreach ( $qualifier_expedition_ids as $raw_id ) {
+			$eid = (int) $raw_id;
+			if ( $eid <= 0 ) {
+				continue;
+			}
+			if ( ! self::is_qualifier_expedition( $eid, $assume_qualifier_when_stage_meta_empty ? 'qualifier' : null ) ) {
+				continue;
+			}
+			$cost = trim( (string) get_post_meta( $eid, '_ems_cost_display', true ) );
+			if ( $cost !== '' ) {
+				return $cost;
+			}
+		}
+
+		return '';
 	}
 
 	/**

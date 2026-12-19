@@ -33,6 +33,21 @@ class CPT_Registry {
 				'supports'     => array( 'title', 'custom-fields', 'page-attributes' ),
 			)
 		);
+
+		if ( function_exists( 'register_post_meta' ) ) {
+			register_post_meta(
+				'expedition',
+				'_ems_cost_display',
+				array(
+					'type'              => 'string',
+					'single'            => true,
+					'default'           => '',
+					'show_in_rest'      => true,
+					'sanitize_callback' => 'sanitize_text_field',
+					'auth_callback'     => static fn(): bool => current_user_can( 'manage_options' ),
+				)
+			);
+		}
 	}
 
 	public function get_expedition_meta_fields(): array {
@@ -121,6 +136,7 @@ class CPT_Registry {
 			),
 			'_ems_exclude_from_volunteer_portal' => array( 'type' => 'boolean' ),
 			'ems_volunteer_scopes'              => array( 'type' => 'string' ),
+			'_ems_cost_display'                 => array( 'type' => 'string' ),
 		);
 	}
 

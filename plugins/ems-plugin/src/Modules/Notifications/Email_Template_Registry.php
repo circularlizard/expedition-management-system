@@ -456,6 +456,12 @@ class Email_Template_Registry {
 						'example'     => '20–21 Jun 2026 (09:00 – 17:00)',
 					),
 					array(
+						'token'       => '{{expedition_cost}}',
+						'label'       => 'Expedition Cost',
+						'description' => 'Programme/expedition cost from the aligned Qualifying expedition (blank if unaligned or unset)',
+						'example'     => '£120–150',
+					),
+					array(
 						'token'       => '{{teammates_list}}',
 						'label'       => 'Teammates List',
 						'description' => 'HTML list of other explorers in the same cohort/team',
@@ -526,6 +532,12 @@ class Email_Template_Registry {
 						'example'     => 'https://example.com/expedition-portal/',
 					),
 					array(
+						'token'       => '{{expedition_cost}}',
+						'label'       => 'Expedition Cost',
+						'description' => 'Programme/expedition cost from the aligned Qualifying expedition (blank if unaligned or unset)',
+						'example'     => '£120–150',
+					),
+					array(
 						'token'       => '{{site_name}}',
 						'label'       => 'Site Name',
 						'description' => 'WordPress site title',
@@ -550,6 +562,7 @@ class Email_Template_Registry {
 			array( 'token' => '{{training_dates}}', 'label' => 'Training Dates', 'description' => 'Training event dates and times', 'example' => '8 May 2027 (09:00 – 17:00)' ),
 			array( 'token' => '{{practice_dates}}', 'label' => 'Practice Dates', 'description' => 'Practice expedition dates and times', 'example' => '16–17 May 2026 (09:00 – 17:00)' ),
 			array( 'token' => '{{qualifier_dates}}', 'label' => 'Qualifier Dates', 'description' => 'Qualifying expedition dates and times', 'example' => '20–21 Jun 2026 (09:00 – 17:00)' ),
+			array( 'token' => '{{expedition_cost}}', 'label' => 'Expedition Cost', 'description' => 'Programme/expedition cost from the aligned Qualifying expedition (blank if unaligned or unset)', 'example' => '£120–150' ),
 			array( 'token' => '{{teammates_list}}', 'label' => 'Teammates List', 'description' => 'HTML list of teammates', 'example' => '<ul><li>Chris Davis</li></ul>' ),
 			array( 'token' => '{{date_conflict_notice}}', 'label' => 'Date Conflict Notice', 'description' => 'Optional date conflict notice', 'example' => '' ),
 			array( 'token' => '{{portal_offer_url}}', 'label' => 'Portal Offer URL', 'description' => 'Link to the Participant Portal', 'example' => 'https://example.com/expedition-portal/' ),
@@ -629,6 +642,7 @@ class Email_Template_Registry {
 					array( 'token' => '{{team_code}}', 'label' => 'Team Code', 'description' => 'Team code', 'example' => 'B-FOOT-01' ),
 					array( 'token' => '{{offer_status}}', 'label' => 'Offer Status', 'description' => 'accepted / queried / declined', 'example' => 'accepted' ),
 					array( 'token' => '{{responded_actor_role}}', 'label' => 'Actor Role', 'description' => 'parent / networker', 'example' => 'parent' ),
+					array( 'token' => '{{expedition_cost}}', 'label' => 'Expedition Cost', 'description' => 'Programme/expedition cost from the aligned Qualifying expedition (blank if unaligned or unset)', 'example' => '£120–150' ),
 					array( 'token' => '{{site_name}}', 'label' => 'Site Name', 'description' => 'Site title', 'example' => $live_site_name ),
 				),
 			)

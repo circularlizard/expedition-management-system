@@ -74,6 +74,7 @@ export interface Expedition {
     ems_route_not_required?: string | boolean;
     _ems_exclude_from_volunteer_portal?: string | boolean;
     ems_volunteer_scopes?: string;
+    _ems_cost_display?: string;
     ems_osm_event_id?: number | string;
     ems_status?: string;
     ems_route_status?: string;

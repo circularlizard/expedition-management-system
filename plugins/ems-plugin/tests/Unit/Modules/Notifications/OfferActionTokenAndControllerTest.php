@@ -227,4 +227,114 @@ class OfferActionTokenAndControllerTest extends EMSTestCase {
 		$this->assertSame( 'parent', $data['responded_actor_role'] );
 		$this->assertSame( array( 'amy@example.com' ), $mailed );
 	}
+
+	public function test_offer_confirmation_receipt_renders_qualifier_cost_and_blanks_unaligned(): void {
+		Functions\when( 'wp_salt' )->justReturn( 'test-auth-salt-123456' );
+		Functions\when( 'sanitize_textarea_field' )->returnArg();
+		Functions\when( 'current_time' )->justReturn( '2026-06-02 14:00:00' );
+		Functions\when( 'is_email' )->alias( static fn( $e ) => is_string( $e ) && str_contains( $e, '@' ) );
+		Functions\when( 'get_bloginfo' )->justReturn( 'SE Explorer Expeditions' );
+		Functions\when( 'get_option' )->alias(
+			static function ( string $key, mixed $default = false ) {
+				if ( $key === DeadlinePolicyService::OPTION_NAME ) {
+					return array(
+						'place_offer' => array(
+							'communicated_date' => '2099-06-10',
+							'hard_cutoff_date'  => '2099-06-15',
+							'grace_days'        => 0,
+						),
+					);
+				}
+				if ( $key === 'ems_offer_response_receipt_body' ) {
+					return '<p>Confirmed {{team_code}} | Cost:[{{expedition_cost}}]</p>';
+				}
+				return $default;
+			}
+		);
+		Functions\when( 'get_post_meta' )->alias(
+			static function ( int $post_id, string $key, bool $single = false ) {
+				$meta = array(
+					501 => array( 'ems_type' => 'practice', '_ems_cost_display' => '£85' ),
+					502 => array( 'ems_type' => 'qualifying', '_ems_cost_display' => '£120–150' ),
+				);
+				return $meta[ $post_id ][ $key ] ?? '';
+			}
+		);
+
+		$captured_bodies = array();
+		Functions\when( 'wp_mail' )->alias(
+			static function ( $to, $subject, $body ) use ( &$captured_bodies ) {
+				$captured_bodies[] = $body;
+				return true;
+			}
+		);
+
+		$wpdb = Mockery::mock( 'wpdb' );
+		$wpdb->prefix   = 'wp_';
+		$wpdb->posts    = 'wp_posts';
+		$wpdb->postmeta = 'wp_postmeta';
+		$wpdb->shouldReceive( 'prepare' )->andReturnArg( 0 );
+		$wpdb->shouldReceive( 'insert' )->andReturn( 1 );
+		$wpdb->shouldReceive( 'query' )->andReturn( 1 );
+
+		$base_row = array(
+			'id'                      => 412,
+			'team_post_id'            => 55,
+			'scout_id'                => 9001,
+			'expedition_signup_id'    => 104,
+			'notified_at'             => '2026-06-01 10:00:00',
+			'offer_status'            => 'pending',
+			'availability_override'   => 'matched',
+			'first_name'              => 'Amy',
+			'last_name'               => 'Brown',
+			'dofe_level'              => 'silver',
+			'transport_mode'          => 'foot',
+			'team_code'               => 'S-FOOT-01',
+			'resolved_explorer_email' => 'amy@example.com',
+			'resolved_parent_email'   => 'parent@example.com',
+		);
+
+		// First respond: aligned to Practice + Qualifier -> £120–150
+		$wpdb->shouldReceive( 'get_row' )->once()->andReturn( $base_row );
+		$wpdb->shouldReceive( 'get_results' )->once()->andReturn(
+			array(
+				array( 'team_post_id' => 54, 'cohort_id' => 1, 'expedition_id' => 501, 'team_code' => 'S-P1', 'exp_type' => 'practice' ),
+				array( 'team_post_id' => 55, 'cohort_id' => 1, 'expedition_id' => 502, 'team_code' => 'S-Q1', 'exp_type' => 'qualifying' ),
+			)
+		);
+
+		$tokenSvc   = new OfferActionTokenService();
+		$token      = $tokenSvc->generateToken( 412, 104, 'parent', strtotime( '2026-06-01 10:00:00' ) );
+		$controller = new Public_Offer_Token_Controller( $wpdb, $tokenSvc );
+
+		$req = Mockery::mock( \WP_REST_Request::class );
+		$req->shouldReceive( 'get_json_params' )->andReturn(
+			array( 't' => $token, 'action' => 'accept', 'declaration_accepted' => true )
+		);
+		$res = $controller->respond_with_token( $req );
+		$this->assertInstanceOf( \WP_REST_Response::class, $res );
+		$this->assertSame( 200, $res->get_status() );
+		$this->assertSame( '<p>Confirmed S-P1 / S-Q1 | Cost:[£120–150]</p>', $captured_bodies[0] ?? '' );
+
+		// Second respond: Practice-only (no Qualifier) -> blank ""
+		$wpdb2 = Mockery::mock( 'wpdb' );
+		$wpdb2->prefix   = 'wp_';
+		$wpdb2->posts    = 'wp_posts';
+		$wpdb2->postmeta = 'wp_postmeta';
+		$wpdb2->shouldReceive( 'prepare' )->andReturnArg( 0 );
+		$wpdb2->shouldReceive( 'insert' )->andReturn( 1 );
+		$wpdb2->shouldReceive( 'query' )->andReturn( 1 );
+		$wpdb2->shouldReceive( 'get_row' )->twice()->andReturn( $base_row, null );
+		$wpdb2->shouldReceive( 'get_results' )->once()->andReturn(
+			array(
+				array( 'team_post_id' => 54, 'cohort_id' => 1, 'expedition_id' => 501, 'team_code' => 'S-P1', 'exp_type' => 'practice' ),
+			)
+		);
+
+		$controller2 = new Public_Offer_Token_Controller( $wpdb2, $tokenSvc );
+		$res2        = $controller2->respond_with_token( $req );
+		$this->assertInstanceOf( \WP_REST_Response::class, $res2 );
+		$this->assertSame( 200, $res2->get_status() );
+		$this->assertSame( '<p>Confirmed S-P1 | Cost:[]</p>', $captured_bodies[1] ?? '' );
+	}
 }

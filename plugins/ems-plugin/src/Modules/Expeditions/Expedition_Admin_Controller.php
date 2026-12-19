@@ -322,13 +322,31 @@ class Expedition_Admin_Controller {
 			return $this->error( 'ems_event_not_found', 'Event not found.', 404 );
 		}
 
+		$raw_suppress           = $body['suppress_notifications'] ?? $request->get_param( 'suppress_notifications' );
+		$suppress_notifications = $raw_suppress === true || $raw_suppress === 1 || $raw_suppress === '1' || $raw_suppress === 'true';
+		unset( $body['suppress_notifications'] );
+
 		$valid = $this->validate_event( $body, false );
 		if ( is_wp_error( $valid ) ) {
 			return $this->error( $valid->get_error_code(), $valid->get_error_message(), 400 );
 		}
 
 		$this->expeditions->update( $id, $body );
-		return new \WP_REST_Response( $this->expeditions->get_by_id( $id ) );
+		$updated = $this->expeditions->get_by_id( $id );
+
+		if ( ! $suppress_notifications && class_exists( \EMS\Core\Event_Bus::class ) ) {
+			\EMS\Core\Event_Bus::dispatch(
+				'ems.expedition.updated',
+				(object) array(
+					'expedition_id' => $id,
+					'event'         => $updated,
+					'updated_by'    => get_current_user_id(),
+					'updated_at'    => current_time( 'mysql' ),
+				)
+			);
+		}
+
+		return new \WP_REST_Response( $updated );
 	}
 
 	public function delete_event( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {

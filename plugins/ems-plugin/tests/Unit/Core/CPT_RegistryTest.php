@@ -181,4 +181,27 @@ class CPT_RegistryTest extends EMSTestCase {
         $this->assertArrayHasKey( 'ems_volunteer_scopes', $fields );
         $this->assertSame( 'string', $fields['ems_volunteer_scopes']['type'] );
     }
+
+    public function test_expedition_meta_registers_cost_display_field(): void {
+        $registry = new CPT_Registry();
+        $fields   = $registry->get_expedition_meta_fields();
+
+        $this->assertArrayHasKey( '_ems_cost_display', $fields );
+        $this->assertSame( 'string', $fields['_ems_cost_display']['type'] );
+
+        $registered_meta = [];
+        Functions\when( 'register_post_type' )->justReturn( null );
+        Functions\when( 'register_post_meta' )->alias(
+            static function ( string $post_type, string $meta_key, array $args ) use ( &$registered_meta ): bool {
+                $registered_meta[ $post_type . ':' . $meta_key ] = $args;
+                return true;
+            }
+        );
+
+        $registry->register();
+
+        $this->assertArrayHasKey( 'expedition:_ems_cost_display', $registered_meta );
+        $this->assertTrue( $registered_meta['expedition:_ems_cost_display']['show_in_rest'] );
+        $this->assertTrue( $registered_meta['expedition:_ems_cost_display']['single'] );
+    }
 }

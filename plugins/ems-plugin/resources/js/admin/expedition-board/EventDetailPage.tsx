@@ -9,20 +9,23 @@ import {
     faLock
 } from '@fortawesome/free-solid-svg-icons';
 import { Expedition, Team, Member, Explorer, FirstAidLevel, OSMEvent, ExpeditionRouteDay, RouteWaypoint } from './types';
-import { EventForm } from './EventForm';
+import { EventForm, EventFormNavigation } from './EventForm';
 import { OSMReadOnlyMap } from './OSMReadOnlyMap';
 import { EventRosterPanel } from '../volunteers/EventRosterPanel';
 import { RichTextEditor } from './RichTextEditor';
 import { OSMMapPicker, ActiveWaypointTarget } from './OSMMapPicker';
 import { RouteDeadlineInput, formatRouteDeadlineWithOffset, isRouteNotRequired } from './RouteDeadlineInput';
+import { ModuleErrorBoundary } from '../../shared/ModuleErrorBoundary';
 
 interface EventDetailPageProps {
     event: Expedition;
     onBack: () => void;
     osmEvents?: OSMEvent[];
     allEvents?: Expedition[];
+    eventList?: Expedition[];
     lastSync?: string | null;
     onEventUpdated?: (updated: Expedition) => void;
+    onNavigateEvent?: (targetEvent: Expedition, opts?: { keepEditing?: boolean; savedEvent?: Expedition }) => void;
     initialEdit?: boolean;
     onOpenTeamBuilder?: (opts: { level?: string; transport?: string; view?: 'team-builder' | 'date-grid' }) => void;
 }
@@ -220,7 +223,8 @@ const OverviewTab: React.FC<{
     editing: boolean;
     onCancelEdit: () => void;
     onUpdated?: (e: Expedition) => void;
-}> = ({ event, osmEvents = [], lastSync = null, editing, onCancelEdit, onUpdated }) => {
+    navigation?: EventFormNavigation;
+}> = ({ event, osmEvents = [], lastSync = null, editing, onCancelEdit, onUpdated, navigation }) => {
     const matchedOsm = osmEvents?.find(e => Number(e.event_id) === Number(event.ems_osm_event_id) || Number(e.id) === Number(event.ems_osm_event_id));
     const osmEventDisplay = matchedOsm ? matchedOsm.name : (event.ems_osm_event_id ? `#${event.ems_osm_event_id}` : 'Not linked');
 
@@ -237,16 +241,19 @@ const OverviewTab: React.FC<{
     return (
         <div>
             {editing ? (
-                <EventForm
-                    seasonId={0}
-                    initialEvent={event}
-                    osmEvents={osmEvents}
-                    onSaved={(u) => {
-                        onCancelEdit();
-                        onUpdated?.(u);
-                    }}
-                    onCancel={onCancelEdit}
-                />
+                <ModuleErrorBoundary moduleName="Edit Event Form">
+                    <EventForm
+                        seasonId={0}
+                        initialEvent={event}
+                        osmEvents={osmEvents}
+                        onSaved={(u) => {
+                            onCancelEdit();
+                            onUpdated?.(u);
+                        }}
+                        onCancel={onCancelEdit}
+                        navigation={navigation}
+                    />
+                </ModuleErrorBoundary>
             ) : (
                 <>
                     {/* 4-Card Operational Summary Strip */}
@@ -301,6 +308,9 @@ const OverviewTab: React.FC<{
                                 <FieldVal label="Start Date & Time" value={`${formatDate(event.ems_start_date)}${event.ems_start_time ? ` · ${event.ems_start_time}` : ''}`} />
                                 <FieldVal label="End Date & Time" value={`${formatDate(event.ems_end_date)}${event.ems_end_time ? ` · ${event.ems_end_time}` : ''}`} />
                                 <FieldVal label="Duration" value={formatDuration(event.ems_start_date, event.ems_end_date)} />
+                                {event.ems_type === 'qualifying' && (
+                                    <FieldVal label="Expedition Cost" value={event._ems_cost_display || undefined} />
+                                )}
                             </div>
                         </div>
 
@@ -1356,8 +1366,10 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
     onBack,
     osmEvents = [],
     allEvents = [],
+    eventList,
     lastSync = null,
     onEventUpdated,
+    onNavigateEvent,
     initialEdit = false,
     onOpenTeamBuilder,
 }) => {
@@ -1374,6 +1386,33 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
         setEvent(updated);
         onEventUpdated?.(updated);
     };
+
+    const orderedEvents = eventList && eventList.length > 0 ? eventList : [];
+    const currentIndex = orderedEvents.findIndex((item) => item.ID === event.ID);
+    const editNavigation: EventFormNavigation | undefined =
+        orderedEvents.length > 0 && currentIndex >= 0 && onNavigateEvent
+            ? {
+                  currentIndex,
+                  totalCount: orderedEvents.length,
+                  hasPrevious: currentIndex > 0,
+                  hasNext: currentIndex < orderedEvents.length - 1,
+                  onPrevious: () => {
+                      if (currentIndex > 0) {
+                          onNavigateEvent(orderedEvents[currentIndex - 1], { keepEditing: true });
+                      }
+                  },
+                  onSaveAndNext: (saved: Expedition) => {
+                      if (currentIndex < orderedEvents.length - 1) {
+                          onNavigateEvent(orderedEvents[currentIndex + 1], {
+                              keepEditing: true,
+                              savedEvent: saved,
+                          });
+                      } else {
+                          handleUpdated(saved);
+                      }
+                  },
+              }
+            : undefined;
 
     const handleArchiveEventDetail = async () => {
         const isArchive = event.ems_status !== 'archived';
@@ -1499,6 +1538,7 @@ export const EventDetailPage: React.FC<EventDetailPageProps> = ({
                         editing={editing}
                         onCancelEdit={() => setEditing(false)}
                         onUpdated={handleUpdated}
+                        navigation={editNavigation}
                     />
                 )}
                 {activeTab === 'teams' && (

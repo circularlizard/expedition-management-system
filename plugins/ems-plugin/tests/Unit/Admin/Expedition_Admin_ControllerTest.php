@@ -1675,6 +1675,81 @@ class Expedition_Admin_ControllerTest extends EMSTestCase {
         $this->assertSame( [], $data['events'][0]['teams'] );
         $this->assertSame( 'H-TM', $data['events'][1]['event_code'] );
     }
+
+    public function test_update_event_dispatches_event_normally_and_suppresses_when_silent_flag_set(): void {
+        Functions\when( 'current_user_can' )->justReturn( true );
+
+        $mail_calls = 0;
+        Functions\when( 'wp_mail' )->alias(
+            static function () use ( &$mail_calls ): bool {
+                ++$mail_calls;
+                return true;
+            }
+        );
+
+        // 1. Silent update (Save & Next) suppresses ems.expedition.updated and strips flag before repository update.
+        $expeditions_silent = \Mockery::mock( Expedition_Repository::class );
+        $expeditions_silent->shouldReceive( 'get_by_id' )->with( 20 )->andReturn(
+            array(
+                'ID'                => 20,
+                'ems_event_code'    => 'H-SQ1',
+                'ems_type'          => 'qualifying',
+                '_ems_cost_display' => '£120–150',
+                'ems_route_deadline' => '2027-07-01',
+            )
+        );
+        $expeditions_silent->shouldReceive( 'update' )->once()->with(
+            20,
+            array(
+                'post_title'        => 'Silver Qualifier 1',
+                '_ems_cost_display' => '£120–150',
+                'ems_route_deadline' => '2027-07-01',
+            )
+        )->andReturn( true );
+
+        \Brain\Monkey\Actions\expectDone( 'ems.expedition.updated' )->never();
+
+        $controller = $this->create_controller( null, $expeditions_silent );
+        $silent_req = $this->json_request(
+            array(
+                'post_title'             => 'Silver Qualifier 1',
+                '_ems_cost_display'      => '£120–150',
+                'ems_route_deadline'     => '2027-07-01',
+                'suppress_notifications' => true,
+            )
+        );
+        $silent_req->set_param( 'id', 20 );
+
+        $silent_resp = $controller->update_event( $silent_req );
+        $this->assertSame( 200, $silent_resp->get_status() );
+        $this->assertSame( '£120–150', $silent_resp->get_data()['_ems_cost_display'] );
+        $this->assertSame( 0, $mail_calls );
+    }
+
+    public function test_update_event_dispatches_expedition_updated_on_normal_save(): void {
+        Functions\when( 'current_user_can' )->justReturn( true );
+
+        $expeditions = \Mockery::mock( Expedition_Repository::class );
+        $expeditions->shouldReceive( 'get_by_id' )->with( 21 )->andReturn(
+            array(
+                'ID'             => 21,
+                'ems_event_code' => 'H-SQ2',
+            )
+        );
+        $expeditions->shouldReceive( 'update' )->once()->with(
+            21,
+            array( '_ems_cost_display' => 'TBC' )
+        )->andReturn( true );
+
+        \Brain\Monkey\Actions\expectDone( 'ems.expedition.updated' )->once();
+
+        $controller = $this->create_controller( null, $expeditions );
+        $req        = $this->json_request( array( '_ems_cost_display' => 'TBC' ) );
+        $req->set_param( 'id', 21 );
+
+        $resp = $controller->update_event( $req );
+        $this->assertSame( 200, $resp->get_status() );
+    }
 }
 
 

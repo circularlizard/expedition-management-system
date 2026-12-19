@@ -2,12 +2,22 @@ import React, { useState, useEffect } from 'react';
 import { Expedition, OSMEvent } from './types';
 import { RouteDeadlineInput, isRouteNotRequired } from './RouteDeadlineInput';
 
+export interface EventFormNavigation {
+    currentIndex: number;
+    totalCount: number;
+    hasPrevious: boolean;
+    hasNext: boolean;
+    onPrevious?: () => void;
+    onSaveAndNext?: (savedEvent: Expedition) => void;
+}
+
 interface EventFormProps {
     seasonId: number;
     initialEvent?: Expedition | null;
     osmEvents?: OSMEvent[];
     onSaved?: (savedEvent: Expedition) => void;
     onCancel?: () => void;
+    navigation?: EventFormNavigation;
 }
 
 const calculateDefaultRouteDeadline = (startDateStr: string): string => {
@@ -24,7 +34,14 @@ const calculateDefaultRouteDeadline = (startDateStr: string): string => {
     return finalDate.toISOString().split('T')[0];
 };
 
-export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, osmEvents = [], onSaved, onCancel }) => {
+export const EventForm: React.FC<EventFormProps> = ({
+    seasonId,
+    initialEvent,
+    osmEvents = [],
+    onSaved,
+    onCancel,
+    navigation,
+}) => {
     const config = window.emsExpeditionBoard;
     const [formData, setFormData] = useState<Record<string, string>>({
         post_title: '',
@@ -33,6 +50,7 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
         ems_transport: 'hillwalking',
         ems_level: 'silver',
         ems_first_aid_level: 'none',
+        _ems_cost_display: '',
         ems_start_date: '',
         ems_end_date: '',
         ems_start_time: '',
@@ -75,6 +93,7 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                 ems_transport: initialEvent.ems_transport || 'hillwalking',
                 ems_level: initialEvent.ems_level || 'silver',
                 ems_first_aid_level: initialEvent.ems_first_aid_level || 'none',
+                _ems_cost_display: initialEvent._ems_cost_display || '',
                 ems_start_date: initialEvent.ems_start_date || '',
                 ems_end_date: initialEvent.ems_end_date || '',
                 ems_start_time: initialEvent.ems_start_time || '',
@@ -108,6 +127,7 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
             };
             setFormData(populated);
             setInitialFormData(populated);
+            setErrors({});
             setRouteOverrideManual(false);
         }
     }, [initialEvent]);
@@ -161,19 +181,33 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
         return Object.keys(next).length === 0;
     };
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    const submitEvent = async (mode: 'save' | 'save_and_next') => {
         if (!validate()) return;
 
         setSaving(true);
-        const payload = {
+        setErrors((prev) => {
+            if (!prev.form) return prev;
+            const copy = { ...prev };
+            delete copy.form;
+            return copy;
+        });
+
+        const payload: Record<string, unknown> = {
             ...formData,
             season_id: seasonId,
             ems_osm_event_id: formData.ems_osm_event_id ? Number(formData.ems_osm_event_id) : '',
         };
 
+        if (formData.ems_type !== 'qualifying') {
+            delete payload._ems_cost_display;
+        }
+
         if (payload.season_id === 0) {
-            delete (payload as any).season_id;
+            delete payload.season_id;
+        }
+
+        if (mode === 'save_and_next') {
+            payload.suppress_notifications = true;
         }
 
         const url = initialEvent ? `${config.root_url}/events/${initialEvent.ID}` : `${config.root_url}/events`;
@@ -189,22 +223,31 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                 body: JSON.stringify(payload),
             });
 
-            if (!response.ok) {
-                const body = await response.json();
+            const body = await response.json().catch(() => ({}));
+
+            if (!response.ok || (body && typeof body === 'object' && body.code && body.message)) {
                 if (body?.code === 'ems_event_code_exists') {
                     setErrors((prev) => ({ ...prev, ems_event_code: 'Event code already exists' }));
                     return;
                 }
-                throw new Error(`HTTP ${response.status}`);
+                throw new Error(typeof body?.message === 'string' && body.message ? body.message : `HTTP ${response.status}`);
             }
 
-            const saved = await response.json();
-            onSaved?.(saved);
+            if (mode === 'save_and_next' && navigation?.onSaveAndNext) {
+                navigation.onSaveAndNext(body as Expedition);
+            } else {
+                onSaved?.(body as Expedition);
+            }
         } catch (err) {
             setErrors((prev) => ({ ...prev, form: err instanceof Error ? err.message : 'Failed to save' }));
         } finally {
             setSaving(false);
         }
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        await submitEvent('save');
     };
 
     const todayStr = new Date().toISOString().split('T')[0];
@@ -213,16 +256,52 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
         <form onSubmit={handleSubmit} noValidate className="ems-event-form ems-form-wrapper--lg">
             {initialEvent && (
                 <div className="ems-event-form__header">
-                    <h2 className="ems-event-form__header-title">Edit Event</h2>
+                    <div className="ems-event-form__header-meta">
+                        <h2 className="ems-event-form__header-title">Edit Event</h2>
+                        {navigation && navigation.totalCount > 0 && (
+                            <span className="ems-event-form__position" aria-label="Event position">
+                                {navigation.currentIndex + 1} of {navigation.totalCount}
+                            </span>
+                        )}
+                    </div>
                     <div className="ems-event-form__header-actions">
+                        {navigation?.onPrevious && (
+                            <button
+                                type="button"
+                                className="button"
+                                onClick={navigation.onPrevious}
+                                disabled={saving || !navigation.hasPrevious}
+                            >
+                                ← Previous
+                            </button>
+                        )}
                         {onCancel && (
-                            <button type="button" className="button ems-btn-cancel" onClick={onCancel}>
+                            <button type="button" className="button ems-btn-cancel" onClick={onCancel} disabled={saving}>
                                 Cancel
                             </button>
                         )}
                         <button type="submit" className="button button-primary" disabled={saving}>
                             {saving ? 'Saving…' : 'Save Changes'}
                         </button>
+                        {navigation?.onSaveAndNext && (
+                            <button
+                                type="button"
+                                className="button ems-btn-save-next"
+                                onClick={() => void submitEvent('save_and_next')}
+                                disabled={saving || !navigation.hasNext}
+                                title={
+                                    navigation.hasNext
+                                        ? 'Save all fields silently (no update emails) and open next event'
+                                        : 'You are on the last event in this list'
+                                }
+                            >
+                                {saving
+                                    ? 'Saving…'
+                                    : navigation.hasNext
+                                    ? 'Save & Next →'
+                                    : 'Save & Next (Last)'}
+                            </button>
+                        )}
                     </div>
                 </div>
             )}
@@ -281,6 +360,22 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                                 <option value="full_first_aid">Full First Aid</option>
                             </select>
                         </label>
+                        {formData.ems_type === 'qualifying' && (
+                            <label className="ems-form-group ems-form-group--span2">
+                                <div className="ems-form-label">Expedition Cost</div>
+                                <input
+                                    type="text"
+                                    name="_ems_cost_display"
+                                    value={formData._ems_cost_display}
+                                    onChange={handleChange}
+                                    className="ems-form-input"
+                                    placeholder="e.g. £120–150 or TBC"
+                                />
+                                <span className="ems-form-help">
+                                    Programme cost stored on the Qualifying expedition only; used by <code>&#123;&#123;expedition_cost&#125;&#125;</code> in Place Offer emails.
+                                </span>
+                            </label>
+                        )}
                     </div>
                 </div>
 
@@ -449,13 +544,27 @@ export const EventForm: React.FC<EventFormProps> = ({ seasonId, initialEvent, os
                     <span className="ems-event-form__dirty-label">You have unsaved changes.</span>
                     <div className="ems-event-form__header-actions">
                         {onCancel && (
-                            <button type="button" className="button ems-btn-cancel" onClick={onCancel}>
+                            <button type="button" className="button ems-btn-cancel" onClick={onCancel} disabled={saving}>
                                 Cancel
                             </button>
                         )}
                         <button type="submit" className="button button-primary" disabled={saving}>
                             {saving ? 'Saving…' : 'Save Changes'}
                         </button>
+                        {navigation?.onSaveAndNext && (
+                            <button
+                                type="button"
+                                className="button ems-btn-save-next"
+                                onClick={() => void submitEvent('save_and_next')}
+                                disabled={saving || !navigation.hasNext}
+                            >
+                                {saving
+                                    ? 'Saving…'
+                                    : navigation.hasNext
+                                    ? 'Save & Next →'
+                                    : 'Save & Next (Last)'}
+                            </button>
+                        )}
                     </div>
                 </div>
             )}

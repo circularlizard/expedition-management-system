@@ -133,12 +133,16 @@ class DeadlineReminderCron {
 
 		$rows = $wpdb->get_results(
 			"SELECT tm.id, tm.team_post_id, tm.scout_id, tm.expedition_signup_id,
+			        t.post_parent AS expedition_id,
+			        COALESCE(NULLIF(pm_type.meta_value, ''), NULLIF(pm_stage.meta_value, ''), '') AS exp_type,
 			        COALESCE(NULLIF(pm_code.meta_value, ''), t.post_title) AS team_code,
 			        es.explorer_first_name, es.explorer_last_name,
 			        es.explorer_email, es.parent_email
 			 FROM {$tm_table} tm
 			 INNER JOIN {$posts} t ON t.ID = tm.team_post_id
 			 LEFT JOIN {$postmeta} pm_code ON pm_code.post_id = t.ID AND pm_code.meta_key = 'ems_team_code'
+			 LEFT JOIN {$postmeta} pm_type ON pm_type.post_id = t.post_parent AND pm_type.meta_key = 'ems_type'
+			 LEFT JOIN {$postmeta} pm_stage ON pm_stage.post_id = t.post_parent AND pm_stage.meta_key = '_ems_stage'
 			 LEFT JOIN {$es_table} es ON es.id = tm.expedition_signup_id
 			 WHERE tm.notification_status = 'notified'
 			   AND tm.offer_status = 'pending'
@@ -148,6 +152,18 @@ class DeadlineReminderCron {
 			 ORDER BY tm.id ASC",
 			ARRAY_A
 		) ?: array();
+
+		$qualifier_ids_by_part = array();
+		foreach ( $rows as $candidate ) {
+			$c_esid = (int) ( $candidate['expedition_signup_id'] ?? 0 );
+			$c_sid  = (int) ( $candidate['scout_id'] ?? 0 );
+			$c_part = $c_esid > 0 ? "es:{$c_esid}" : "sc:{$c_sid}";
+			$c_eid  = (int) ( $candidate['expedition_id'] ?? 0 );
+			$c_type = strtolower( trim( (string) ( $candidate['exp_type'] ?? '' ) ) );
+			if ( $c_eid > 0 && in_array( $c_type, array( 'qualifying', 'qualifier' ), true ) ) {
+				$qualifier_ids_by_part[ $c_part ][] = $c_eid;
+			}
+		}
 
 		$sent    = 0;
 		$skipped = 0;
@@ -224,11 +240,17 @@ class DeadlineReminderCron {
 			}
 			$team_code = trim( (string) ( $row['team_code'] ?? '' ) ) ?: 'Your Team';
 
+			$expedition_cost = \EMS\Data\Expedition_Repository::resolve_qualifier_cost_display(
+				$qualifier_ids_by_part[ $id_part ] ?? array(),
+				true
+			);
+
 			$tokens = array(
 				'{{explorer_name}}'       => $explorer_name,
 				'{{team_code}}'           => $team_code,
 				'{{acceptance_deadline}}' => $comm_date,
 				'{{portal_offer_url}}'    => $portal_url,
+				'{{expedition_cost}}'     => $expedition_cost,
 				'{{site_name}}'           => $site_name,
 			);
 

@@ -188,6 +188,7 @@ export interface SelectableExpeditionDTO {
   start_date?: string;
   end_date?: string;
   available_count: number;
+  cost_display?: string;
 }
 
 export interface DuplicateSignupWarningDTO {
@@ -429,6 +430,7 @@ export interface PublicOfferTokenDTO {
   training_dates?: string | null;
   practice_dates: string | null;
   qualifier_dates: string | null;
+  expedition_cost?: string;
   date_conflict_pending: boolean;
   offer_status: OfferStatus | string;
   actor_role: 'parent' | 'networker' | 'explorer' | string;

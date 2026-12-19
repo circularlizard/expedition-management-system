@@ -274,4 +274,89 @@ class Expedition_RepositoryTest extends EMSTestCase {
         $this->assertSame( '1', $updated['_ems_exclude_from_volunteer_portal'] );
         $this->assertSame( 'pentland, silver', $updated['ems_volunteer_scopes'] );
     }
+
+    public function test_saves_and_round_trips_cost_display_on_qualifier_event(): void {
+        $meta_store = array();
+        Functions\when( 'wp_insert_post' )->justReturn( 91 );
+        Functions\when( 'wp_update_post' )->justReturn( 91 );
+        Functions\when( 'is_wp_error' )->justReturn( false );
+        Functions\when( 'get_post' )->alias(
+            static function ( $id ) {
+                return (object) [
+                    'ID'          => (int) $id,
+                    'post_type'   => 'expedition',
+                    'post_title'  => 'Silver Qualifier 1',
+                    'post_status' => 'publish',
+                    'post_parent' => 0,
+                ];
+            }
+        );
+        Functions\when( 'update_post_meta' )->alias(
+            static function ( $post_id, $key, $value ) use ( &$meta_store ) {
+                $meta_store[ $key ] = $value;
+                return true;
+            }
+        );
+        Functions\when( 'delete_post_meta' )->alias(
+            static function ( $post_id, $key ) use ( &$meta_store ) {
+                unset( $meta_store[ $key ] );
+                return true;
+            }
+        );
+        Functions\when( 'get_post_meta' )->alias(
+            static function ( $post_id, $key, $single = true ) use ( &$meta_store ) {
+                return $meta_store[ $key ] ?? '';
+            }
+        );
+
+        $repo = new Expedition_Repository();
+        $id   = $repo->create(
+            array(
+                'post_title'        => 'Silver Qualifier 1',
+                'ems_event_code'    => 'H-SQ1',
+                'ems_type'          => 'qualifying',
+                'ems_start_date'    => '2027-07-10',
+                'ems_end_date'      => '2027-07-12',
+                '_ems_cost_display' => '  £120–150  ',
+            )
+        );
+
+        $created = $repo->get_by_id( $id );
+        $this->assertIsArray( $created );
+        $this->assertSame( '£120–150', $created['_ems_cost_display'] );
+
+        // Additive update without _ems_cost_display preserves existing value
+        $repo->update( $id, array( 'ems_lic_name' => 'Alex Leader' ) );
+        $after_additive = $repo->get_by_id( $id );
+        $this->assertSame( '£120–150', $after_additive['_ems_cost_display'] );
+
+        // Updating to free-text note persists cleanly
+        $repo->update( $id, array( '_ems_cost_display' => 'TBC (approx £140)' ) );
+        $after_update = $repo->get_by_id( $id );
+        $this->assertSame( 'TBC (approx £140)', $after_update['_ems_cost_display'] );
+
+        // Clearing to empty removes meta and returns blank string
+        $repo->update( $id, array( '_ems_cost_display' => '' ) );
+        $after_clear = $repo->get_by_id( $id );
+        $this->assertSame( '', $after_clear['_ems_cost_display'] );
+    }
+
+    public function test_resolve_qualifier_cost_display_strictly_requires_qualifier_stage(): void {
+        Functions\when( 'get_post_meta' )->alias(
+            static function ( int $post_id, string $key, bool $single = false ) {
+                $store = array(
+                    10 => array( 'ems_type' => 'practice', '_ems_cost_display' => '£90' ),
+                    11 => array( '_ems_stage' => 'training', '_ems_cost_display' => '£40' ),
+                    12 => array( '_ems_stage' => 'qualifier', '_ems_cost_display' => '£120–150' ),
+                    13 => array( 'ems_type' => 'qualifying', '_ems_cost_display' => '' ),
+                );
+                return $store[ $post_id ][ $key ] ?? '';
+            }
+        );
+
+        $this->assertSame( '£120–150', Expedition_Repository::resolve_qualifier_cost_display( array( 12 ) ) );
+        $this->assertSame( '', Expedition_Repository::resolve_qualifier_cost_display( array( 10, 11 ) ) );
+        $this->assertSame( '', Expedition_Repository::resolve_qualifier_cost_display( array( 13 ) ) );
+        $this->assertSame( '', Expedition_Repository::resolve_qualifier_cost_display( array() ) );
+    }
 }
